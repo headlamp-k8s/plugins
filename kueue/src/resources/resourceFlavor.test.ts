@@ -6,9 +6,9 @@ describe('ResourceFlavor formatters', () => {
   it('formats node labels', () => {
     expect(renderNodeLabels({})).toBe('-');
     expect(renderNodeLabels({ 'kubernetes.io/arch': 'amd64' })).toBe('kubernetes.io/arch=amd64');
-    expect(
-      renderNodeLabels({ 'kubernetes.io/arch': 'amd64', 'cloud.provider/spot': 'true' })
-    ).toBe('kubernetes.io/arch=amd64, cloud.provider/spot=true');
+    expect(renderNodeLabels({ 'kubernetes.io/arch': 'amd64', 'cloud.provider/spot': 'true' })).toBe(
+      'kubernetes.io/arch=amd64, cloud.provider/spot=true'
+    );
   });
 
   it('formats node taints', () => {
@@ -37,7 +37,13 @@ describe('ResourceFlavor formatters', () => {
   it('renders tolerationSeconds while preserving an explicit zero', () => {
     expect(
       renderTolerations([
-        { key: 'spot', operator: 'Equal', value: 'true', effect: 'NoExecute', tolerationSeconds: 0 },
+        {
+          key: 'spot',
+          operator: 'Equal',
+          value: 'true',
+          effect: 'NoExecute',
+          tolerationSeconds: 0,
+        },
       ])
     ).toBe('spot=true:NoExecute (0s)');
     expect(
