@@ -16,7 +16,6 @@
 
 import {
   EmptyContent,
-  Link,
   Loader,
   SectionBox,
   SimpleTable,
@@ -33,8 +32,12 @@ import { renderFlavorNominalQuota } from '../../resources/clusterQueueFormatters
 import { LocalQueue } from '../../resources/localQueue';
 import { AdmissionCheckState, Workload } from '../../resources/workload';
 import { getWorkloadBlocker, renderText } from '../../resources/workloadFormatters';
-import { kueueRouteNames } from '../../utils/kueueRoutes';
-import { renderCohortLink } from './KueueResourceLinks';
+import {
+  renderClusterQueueLink,
+  renderCohortLink,
+  renderLocalQueueLink,
+  renderWorkloadLink,
+} from './KueueResourceLinks';
 
 interface AdmissionCheckClusterQueueRow {
   clusterQueue: ClusterQueue;
@@ -118,9 +121,12 @@ export function RelatedLocalQueuesSection({
         columns={[
           {
             label: 'Name',
-            getter: (localQueue: LocalQueue) => (
-              <Link kubeObject={localQueue}>{localQueue.metadata.name}</Link>
-            ),
+            getter: (localQueue: LocalQueue) =>
+              renderLocalQueueLink(
+                localQueue.metadata.name,
+                localQueue.metadata.namespace,
+                localQueue.cluster
+              ),
           },
           {
             label: 'Namespace',
@@ -178,9 +184,8 @@ export function FlavorClusterQueuesSection({
         columns={[
           {
             label: 'Name',
-            getter: (clusterQueue: ClusterQueue) => (
-              <Link kubeObject={clusterQueue}>{clusterQueue.metadata.name}</Link>
-            ),
+            getter: (clusterQueue: ClusterQueue) =>
+              renderClusterQueueLink(clusterQueue.metadata.name, clusterQueue.cluster),
           },
           {
             label: 'Nominal Quota',
@@ -236,9 +241,8 @@ export function AdmissionCheckClusterQueuesSection({
         columns={[
           {
             label: 'Name',
-            getter: (row: AdmissionCheckClusterQueueRow) => (
-              <Link kubeObject={row.clusterQueue}>{row.clusterQueue.metadata.name}</Link>
-            ),
+            getter: (row: AdmissionCheckClusterQueueRow) =>
+              renderClusterQueueLink(row.clusterQueue.metadata.name, row.clusterQueue.cluster),
           },
           {
             label: 'Flavors',
@@ -293,9 +297,12 @@ export function AdmissionCheckWorkloadsSection({
         columns={[
           {
             label: 'Name',
-            getter: (row: AdmissionCheckWorkloadRow) => (
-              <Link kubeObject={row.workload}>{row.workload.metadata.name}</Link>
-            ),
+            getter: (row: AdmissionCheckWorkloadRow) =>
+              renderWorkloadLink(
+                row.workload.metadata.name,
+                row.workload.metadata.namespace,
+                row.workload.cluster
+              ),
           },
           {
             label: 'Namespace',
@@ -441,9 +448,12 @@ function RelatedWorkloadsTable({
           {
             label: 'Name',
             gridTemplate: 'minmax(min-content, auto)',
-            getter: (workload: Workload) => (
-              <Link kubeObject={workload}>{workload.metadata.name}</Link>
-            ),
+            getter: (workload: Workload) =>
+              renderWorkloadLink(
+                workload.metadata.name,
+                workload.metadata.namespace,
+                workload.cluster
+              ),
           },
           {
             label: 'Namespace',
@@ -453,23 +463,12 @@ function RelatedWorkloadsTable({
           {
             label: 'LocalQueue',
             gridTemplate: 'minmax(min-content, auto)',
-            getter: (workload: Workload) => {
-              const workloadNamespace = workload.metadata.namespace;
-
-              if (!workload.queueName || !workloadNamespace) {
-                return '-';
-              }
-
-              return (
-                <Link
-                  routeName={kueueRouteNames.localQueueDetail}
-                  params={{ namespace: workloadNamespace, name: workload.queueName }}
-                  activeCluster={workload.cluster}
-                >
-                  {workload.queueName}
-                </Link>
-              );
-            },
+            getter: (workload: Workload) =>
+              renderLocalQueueLink(
+                workload.queueName,
+                workload.metadata.namespace,
+                workload.cluster
+              ),
           },
           {
             label: 'Priority',

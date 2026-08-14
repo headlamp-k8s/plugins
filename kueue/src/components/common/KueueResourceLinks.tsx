@@ -21,9 +21,23 @@ import type {
   KubeObjectInterface,
   KubeOwnerReference,
 } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import { Link as MuiLink } from '@mui/material';
 import { Fragment } from 'react';
 import { renderParentNameDisplay } from '../../resources/cohortFormatters';
 import { kueueRouteNames } from '../../utils/kueueRoutes';
+import { openClusterQueueActivity } from '../clusterqueues/Detail';
+import { openLocalQueueActivity } from '../localqueues/Detail';
+import { openResourceFlavorActivity } from '../resourceflavors/Detail';
+import { openWorkloadActivity } from '../workloads/Detail';
+
+/** Render a resource name as a link that opens its details in a side panel. */
+export function renderSidePanelLink(label: string, onOpen: () => void) {
+  return (
+    <MuiLink component="button" sx={{ textAlign: 'left' }} onClick={onOpen}>
+      {label}
+    </MuiLink>
+  );
+}
 
 /** Render an AdmissionCheck reference as a detail-page link when present. */
 export function renderAdmissionCheckLink(admissionCheckName?: string, cluster?: string) {
@@ -68,54 +82,45 @@ export function renderParentCohortLink(parentName?: string, cluster?: string) {
   return renderCohortLink(parentName, cluster);
 }
 
-/** Render a ResourceFlavor reference as a detail-page link when present. */
+/** Render a ResourceFlavor reference as a side-panel link when present. */
 export function renderResourceFlavorLink(flavorName?: string, cluster?: string) {
   if (!flavorName) {
     return '-';
   }
 
-  return (
-    <Link
-      routeName={kueueRouteNames.resourceFlavorDetail}
-      params={{ name: flavorName }}
-      activeCluster={cluster}
-    >
-      {flavorName}
-    </Link>
-  );
+  return renderSidePanelLink(flavorName, () => openResourceFlavorActivity(flavorName, cluster));
 }
 
-/** Render a ClusterQueue reference as a detail-page link when present. */
+/** Render a ClusterQueue reference as a side-panel link when present. */
 export function renderClusterQueueLink(clusterQueueName?: string, cluster?: string) {
   if (!clusterQueueName) {
     return '-';
   }
 
-  return (
-    <Link
-      routeName={kueueRouteNames.clusterQueueDetail}
-      params={{ name: clusterQueueName }}
-      activeCluster={cluster}
-    >
-      {clusterQueueName}
-    </Link>
+  return renderSidePanelLink(clusterQueueName, () =>
+    openClusterQueueActivity(clusterQueueName, cluster)
   );
 }
 
-/** Render a LocalQueue reference as a detail-page link when present. */
+/** Render a LocalQueue reference as a side-panel link when present. */
 export function renderLocalQueueLink(queueName?: string, namespace?: string, cluster?: string) {
   if (!queueName || !namespace) {
     return '-';
   }
 
-  return (
-    <Link
-      routeName={kueueRouteNames.localQueueDetail}
-      params={{ namespace, name: queueName }}
-      activeCluster={cluster}
-    >
-      {queueName}
-    </Link>
+  return renderSidePanelLink(queueName, () =>
+    openLocalQueueActivity(namespace, queueName, cluster)
+  );
+}
+
+/** Render a Workload reference as a side-panel link when present. */
+export function renderWorkloadLink(workloadName?: string, namespace?: string, cluster?: string) {
+  if (!workloadName || !namespace) {
+    return '-';
+  }
+
+  return renderSidePanelLink(workloadName, () =>
+    openWorkloadActivity(namespace, workloadName, cluster)
   );
 }
 

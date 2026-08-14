@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
+import { Icon } from '@iconify/react';
+import { Activity } from '@kinvolk/headlamp-plugin/lib';
 import {
   ConditionsSection,
   DateLabel,
   DetailsGrid,
-  Link,
   NameValueTable,
   SectionBox,
   SimpleTable,
@@ -34,7 +35,6 @@ import {
 } from '../../resources/clusterQueueFormatters';
 import { ResourceFlavor } from '../../resources/resourceFlavor';
 import type { PendingWorkloadSummaryItem } from '../../resources/workloadFormatters';
-import { kueueRouteNames } from '../../utils/kueueRoutes';
 import { usePendingWorkloads } from '../../utils/kueueVisibility';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import {
@@ -42,6 +42,7 @@ import {
   renderCohortLink,
   renderLocalQueueLink,
   renderResourceFlavorLink,
+  renderWorkloadLink,
 } from '../common/KueueResourceLinks';
 import { RelatedLocalQueuesSection, RelatedWorkloadsSection } from '../common/RelatedResources';
 
@@ -262,15 +263,8 @@ function PendingWorkloadsSection(props: { clusterQueue: ClusterQueue }) {
           },
           {
             label: 'Workload',
-            getter: (item: PendingWorkloadSummaryItem) => (
-              <Link
-                routeName={kueueRouteNames.workloadDetail}
-                params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
-                activeCluster={clusterQueue.cluster}
-              >
-                {item.metadata.name}
-              </Link>
-            ),
+            getter: (item: PendingWorkloadSummaryItem) =>
+              renderWorkloadLink(item.metadata.name, item.metadata.namespace, clusterQueue.cluster),
           },
           {
             label: 'Namespace',
@@ -388,6 +382,18 @@ function getConditionsSection(clusterQueue: ClusterQueue) {
     id: 'conditions',
     section: <ConditionsSection resource={clusterQueue.jsonData} />,
   };
+}
+
+/** Open a ClusterQueue's details in a side panel instead of navigating away. */
+export function openClusterQueueActivity(name: string, cluster?: string) {
+  Activity.launch({
+    id: `kueue-clusterqueue-${cluster ?? ''}-${name}`,
+    location: 'split-right',
+    icon: <Icon icon="mdi:queue-first-in-last-out" />,
+    title: name,
+    cluster,
+    content: <ClusterQueueDetail name={name} cluster={cluster} />,
+  });
 }
 
 /** Detail view for a cluster-scoped Kueue ClusterQueue resource. */
