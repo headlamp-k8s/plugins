@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConditionsSection, DetailsGrid } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import { AdmissionCheck } from '../../resources/admissionCheck';
@@ -36,13 +37,14 @@ function getConditionsSection(admissionCheck: AdmissionCheck) {
 }
 
 export default function AdmissionCheckDetail(props: { name?: string; cluster?: string }) {
+  const { t } = useTranslation();
   const params = useParams<{ name: string }>();
   const { name = params.name, cluster } = props;
 
   return (
     <KueueAdminResourceAccess
       resourceClass={AdmissionCheck}
-      resourceLabel="AdmissionChecks"
+      resourceLabel={t('AdmissionChecks')}
       verb="get"
       cluster={cluster}
     >
@@ -55,19 +57,19 @@ export default function AdmissionCheckDetail(props: { name?: string; cluster?: s
           admissionCheck
             ? [
                 {
-                  name: 'Controller',
+                  name: t('Controller'),
                   value: admissionCheck.controllerName,
                 },
                 {
-                  name: 'Parameters',
+                  name: t('Parameters'),
                   value: admissionCheck.parametersDisplay,
                 },
                 {
-                  name: 'Status',
+                  name: t('Status'),
                   value: admissionCheck.statusDisplay,
                 },
                 {
-                  name: 'Retry Delay (Minutes)',
+                  name: t('Retry Delay (Minutes)'),
                   value: admissionCheck.retryDelayMinutes,
                 },
               ]

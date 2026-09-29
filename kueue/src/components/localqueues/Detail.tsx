@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConditionsSection, DetailsGrid } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import { LocalQueue } from '../../resources/localQueue';
@@ -38,17 +39,18 @@ export default function LocalQueueDetail(props: {
   namespace?: string;
   cluster?: string;
 }) {
+  const { t } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
   const { name = params.name, namespace = params.namespace, cluster } = props;
 
   return (
     <KueueAdminResourceAccess
       resourceClass={LocalQueue}
-      resourceLabel="LocalQueues"
+      resourceLabel={t('LocalQueues')}
       verb="get"
       namespace={namespace}
       cluster={cluster}
-      accessDescription="Kueue LocalQueues are namespaced user queue resources."
+      accessDescription={t('Kueue LocalQueues are namespaced user queue resources.')}
     >
       <DetailsGrid
         resourceType={LocalQueue}
@@ -60,27 +62,27 @@ export default function LocalQueueDetail(props: {
           localQueue
             ? [
                 {
-                  name: 'ClusterQueue',
+                  name: t('ClusterQueue'),
                   value: renderClusterQueueLink(localQueue.clusterQueueName, localQueue.cluster),
                 },
                 {
-                  name: 'Stop Policy',
+                  name: t('Stop Policy'),
                   value: localQueue.stopPolicyDisplay,
                 },
                 {
-                  name: 'Pending Workloads',
+                  name: t('Pending Workloads'),
                   value: localQueue.pendingWorkloads,
                 },
                 {
-                  name: 'Admitted Workloads',
+                  name: t('Admitted Workloads'),
                   value: localQueue.admittedWorkloads,
                 },
                 {
-                  name: 'Reserving Workloads',
+                  name: t('Reserving Workloads'),
                   value: localQueue.reservingWorkloads,
                 },
                 {
-                  name: 'Status',
+                  name: t('Status'),
                   value: localQueue.statusDisplay,
                 },
               ]
