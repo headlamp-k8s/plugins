@@ -781,11 +781,7 @@ export default function WorkloadDetail(props: {
   cluster?: string;
 }) {
   const params = useParams<{ namespace: string; name: string }>();
-  const {
-    namespace = params.namespace,
-    name = params.name,
-    cluster,
-  } = props;
+  const { namespace = params.namespace, name = params.name, cluster } = props;
 
   return (
     <KueueAdminResourceAccess

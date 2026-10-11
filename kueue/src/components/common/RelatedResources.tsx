@@ -51,14 +51,16 @@ interface AdmissionCheckWorkloadRow {
 
 interface RelatedLocalQueuesSectionProps {
   clusterQueueName: string;
-  cluster?: string;
+  /** Cluster the ClusterQueue was loaded from. */
+  cluster: string;
 }
 
 interface RelatedWorkloadsSectionProps {
+  /** Cluster the parent queue was loaded from. */
+  cluster: string;
   clusterQueueName?: string;
   localQueueName?: string;
   namespace?: string;
-  cluster?: string;
 }
 
 function getRelatedClusterQueueWorkloads(
@@ -329,30 +331,30 @@ export function AdmissionCheckWorkloadsSection({
 
 /** List Workloads related to either a ClusterQueue or a LocalQueue. */
 export function RelatedWorkloadsSection({
+  cluster,
   clusterQueueName,
   localQueueName,
   namespace,
-  cluster,
 }: RelatedWorkloadsSectionProps) {
   if (localQueueName) {
     return (
       <RelatedLocalQueueWorkloadsSection
+        cluster={cluster}
         localQueueName={localQueueName}
         namespace={namespace}
-        cluster={cluster}
       />
     );
   }
 
   return (
-    <RelatedClusterQueueWorkloadsSection clusterQueueName={clusterQueueName} cluster={cluster} />
+    <RelatedClusterQueueWorkloadsSection cluster={cluster} clusterQueueName={clusterQueueName} />
   );
 }
 
 function RelatedClusterQueueWorkloadsSection({
-  clusterQueueName,
   cluster,
-}: Pick<RelatedWorkloadsSectionProps, 'clusterQueueName' | 'cluster'>) {
+  clusterQueueName,
+}: Pick<RelatedWorkloadsSectionProps, 'cluster' | 'clusterQueueName'>) {
   const [localQueues, localQueuesError] = LocalQueue.useList({ cluster });
   const [workloads, workloadsError] = Workload.useList({ cluster });
 
@@ -389,11 +391,13 @@ function RelatedClusterQueueWorkloadsSection({
 }
 
 function RelatedLocalQueueWorkloadsSection({
+  cluster,
   localQueueName,
   namespace,
-  cluster,
-}: Pick<RelatedWorkloadsSectionProps, 'localQueueName' | 'namespace' | 'cluster'>) {
-  const [workloads, workloadsError] = Workload.useList({ namespace, cluster });
+}: Pick<RelatedWorkloadsSectionProps, 'cluster' | 'localQueueName' | 'namespace'>) {
+  const [workloads, workloadsError] = Workload.useList(
+    namespace ? { cluster, namespace } : { cluster }
+  );
 
   const relatedWorkloads = useMemo(() => {
     if (!workloads) {

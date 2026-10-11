@@ -53,11 +53,7 @@ export default function LocalQueueDetail(props: {
   cluster?: string;
 }) {
   const params = useParams<{ namespace: string; name: string }>();
-  const {
-    namespace = params.namespace,
-    name = params.name,
-    cluster,
-  } = props;
+  const { namespace = params.namespace, name = params.name, cluster } = props;
 
   return (
     <KueueAdminResourceAccess
@@ -112,9 +108,9 @@ export default function LocalQueueDetail(props: {
                   id: 'related-workloads',
                   section: (
                     <RelatedWorkloadsSection
+                      cluster={localQueue.cluster}
                       namespace={localQueue.metadata.namespace}
                       localQueueName={localQueue.metadata.name}
-                      cluster={localQueue.cluster}
                     />
                   ),
                 },
