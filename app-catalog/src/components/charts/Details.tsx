@@ -136,14 +136,16 @@ export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
       >
         {chart ? getTrustAnnouncement(chart, t) : ''}
       </Box>
-      <EditorDialog
-        openEditor={openEditor}
-        chart={chart}
-        handleEditor={open => {
-          setOpenEditor(open);
-        }}
-        chartProfile={vanillaHelmRepo}
-      />
+      {chart && (
+        <EditorDialog
+          openEditor={openEditor}
+          chart={chart}
+          handleEditor={open => {
+            setOpenEditor(open);
+          }}
+          chartProfile={vanillaHelmRepo}
+        />
+      )}
       <SectionBox
         title={
           <SectionHeader
