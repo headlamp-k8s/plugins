@@ -35,6 +35,7 @@ import {
 } from '../../resources/clusterQueueFormatters';
 import { ResourceFlavor } from '../../resources/resourceFlavor';
 import type { PendingWorkloadSummaryItem } from '../../resources/workloadFormatters';
+import { getKueueActivityId } from '../../utils/kueueActivity';
 import { usePendingWorkloads } from '../../utils/kueueVisibility';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import {
@@ -387,7 +388,7 @@ function getConditionsSection(clusterQueue: ClusterQueue) {
 /** Open a ClusterQueue's details in a side panel instead of navigating away. */
 export function openClusterQueueActivity(name: string, cluster?: string) {
   Activity.launch({
-    id: `kueue-clusterqueue-${cluster ?? ''}-${name}`,
+    id: getKueueActivityId('clusterqueue', cluster, name),
     location: 'split-right',
     icon: <Icon icon="mdi:queue-first-in-last-out" />,
     title: name,
