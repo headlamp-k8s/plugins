@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-import { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
+
+const { KubeObject } = K8s.cluster;
 
 export class Kustomization extends KubeObject {
   static kind = 'Kustomization';
