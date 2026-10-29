@@ -17,7 +17,7 @@
 import { createMuiTheme } from '@kinvolk/headlamp-plugin/lib/lib/themes';
 import hostStore from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
 import { ThemeProvider } from '@mui/material/styles';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SnackbarProvider } from 'notistack';
@@ -222,7 +222,6 @@ describe('areFluxManagedActionsAllowed', () => {
 
 describe('FluxSettings', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     admin.values = {};
     admin.hidden.clear();
     admin.disabled.clear();
@@ -234,7 +233,6 @@ describe('FluxSettings', () => {
     cleanup();
     delete clusters['0'];
     delete clusters[longClusterName];
-    vi.useRealTimers();
   });
 
   it('allows unbroken cluster names to wrap and keeps their switches usable', () => {
@@ -244,7 +242,6 @@ describe('FluxSettings', () => {
     const label = screen.getByText(longClusterName);
     expect(getComputedStyle(label).overflowWrap).toBe('anywhere');
     fireEvent.click(label);
-    act(() => vi.advanceTimersByTime(100));
 
     expect(areFluxManagedActionsAllowed(store.get(), longClusterName)).toBe(true);
     expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(false);
@@ -255,7 +252,6 @@ describe('FluxSettings', () => {
     renderSettings();
 
     fireEvent.click(screen.getByText('qa'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(true);
     expect(areFluxManagedActionsAllowed(store.get(), 'prod')).toBe(false);
@@ -269,7 +265,6 @@ describe('FluxSettings', () => {
     expect(clusterSwitch('0')).toHaveProperty('checked', false);
 
     fireEvent.click(clusterSwitch('qa'));
-    act(() => vi.advanceTimersByTime(100));
     view.unmount();
     renderSettings();
 
@@ -296,7 +291,6 @@ describe('FluxSettings', () => {
     renderSettings();
 
     fireEvent.click(clusterSwitch('prod'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()).toBe(saved);
     expect(clusterSwitch('prod')).toHaveProperty('checked', false);
@@ -309,13 +303,12 @@ describe('FluxSettings', () => {
     renderSettings();
 
     fireEvent.click(clusterSwitch('prod'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get().allowFluxManagedActions).toEqual({ qa: true, prod: true });
     expect(clusterSwitch('qa')).toHaveProperty('checked', true);
   });
 
-  it('shows the latest effective value when a pending save is rejected', () => {
+  it('shows the latest effective value when a save is rejected and admin settings change', () => {
     admin.schemaError = missingSchema;
     store.set({ ...store.get(), allowFluxManagedActions: { old: 'invalid' as never } });
     const saved = store.get();
@@ -325,7 +318,6 @@ describe('FluxSettings', () => {
     fireEvent.click(clusterSwitch('qa'));
     admin.values.allowFluxManagedActions = { qa: true };
     view.rerender(<FluxSettings />);
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()).toBe(saved);
     expect(screen.getByText(/could not save flux settings/i)).toBeTruthy();
@@ -350,7 +342,6 @@ describe('FluxSettings', () => {
     expect(clusterSwitch('qa')).toHaveProperty('checked', true);
     expect(clusterSwitch('prod')).toHaveProperty('checked', false);
     fireEvent.click(clusterSwitch('prod'));
-    act(() => vi.advanceTimersByTime(100));
     expect(store.get().allowFluxManagedActions).toEqual({ qa: true, offline: false, prod: true });
   });
 
@@ -364,7 +355,6 @@ describe('FluxSettings', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Repair resource actions' }));
       expect(store.get().allowFluxManagedActions).toEqual({});
       fireEvent.click(clusterSwitch('qa'));
-      act(() => vi.advanceTimersByTime(100));
       expect(store.get().allowFluxManagedActions).toEqual({ qa: true });
     }
   );
@@ -382,13 +372,11 @@ describe('FluxSettings', () => {
     expect(screen.queryByRole('button', { name: 'Repair resource actions' })).toBeNull();
   });
 
-  it('keeps both settings when switches are toggled within the save delay', () => {
+  it('keeps both settings when switches are toggled one after another', () => {
     renderSettings();
 
     fireEvent.click(linkHRelSwitch());
-    act(() => vi.advanceTimersByTime(50));
     fireEvent.click(clusterSwitch('qa'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()).toMatchObject({
       linkHRelToKs: true,
@@ -396,13 +384,11 @@ describe('FluxSettings', () => {
     });
   });
 
-  it('keeps every cluster when cluster switches are toggled within the save delay', () => {
+  it('keeps every cluster when cluster switches are toggled one after another', () => {
     renderSettings();
 
     fireEvent.click(clusterSwitch('qa'));
-    act(() => vi.advanceTimersByTime(50));
     fireEvent.click(clusterSwitch('prod'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()?.allowFluxManagedActions).toEqual({
       qa: true,
@@ -415,7 +401,6 @@ describe('FluxSettings', () => {
     renderSettings();
 
     fireEvent.click(clusterSwitch('prod'));
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()?.allowFluxManagedActions).toEqual({
       prod: true,
@@ -425,15 +410,23 @@ describe('FluxSettings', () => {
     expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(false);
   });
 
-  it('debounces repeated changes to the same switch', () => {
+  it('immediately saves repeated changes to the same switch', () => {
     renderSettings();
 
     fireEvent.click(linkHRelSwitch());
-    act(() => vi.advanceTimersByTime(50));
+    expect(store.get()?.linkHRelToKs).toBe(true);
     fireEvent.click(linkHRelSwitch());
-    act(() => vi.advanceTimersByTime(100));
 
     expect(store.get()?.linkHRelToKs).toBe(false);
+  });
+
+  it('keeps a change when the page is left right after a toggle', () => {
+    const { unmount } = renderSettings();
+
+    fireEvent.click(clusterSwitch('qa'));
+    unmount();
+
+    expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(true);
   });
 
   it('links each cluster switch to the warning', () => {
@@ -481,7 +474,6 @@ describe('FluxSettings', () => {
     ).toBeNull();
     expect((clusterSwitch('prod') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByText('prod'));
-    act(() => vi.advanceTimersByTime(100));
     expect(store.get()?.allowFluxManagedActions?.prod).not.toBe(true);
   });
 
