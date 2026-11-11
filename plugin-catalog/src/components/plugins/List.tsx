@@ -22,6 +22,7 @@ import {
   Alert,
   Badge,
   Box,
+  Button,
   Checkbox,
   FormControlLabel,
   IconButton,
@@ -217,6 +218,9 @@ export interface PurePluginListProps {
   onOfficialSwitchChange: (isChecked: boolean) => void;
   isVerifiedSwitchChecked: boolean;
   onVerifiedSwitchChange: (isChecked: boolean) => void;
+  /** Shown above the plugins when they couldn't be loaded. */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 interface CatalogFilterSwitchProps {
@@ -409,6 +413,8 @@ export function PurePluginList({
   onOfficialSwitchChange,
   isVerifiedSwitchChecked,
   onVerifiedSwitchChange,
+  error,
+  onRetry,
 }: PurePluginListProps) {
   const { t } = useTranslation();
   return (
@@ -465,6 +471,16 @@ export function PurePluginList({
           </Box>,
         ]}
       />
+      {error && <Alert severity="error">{error}</Alert>}
+      {/* Shown with the error, also when earlier results for the same filters are still on
+          screen, for example after switching a filter away and back. */}
+      {error && onRetry && (
+        <Box mt={2} mx="auto" maxWidth="max-content">
+          <Button variant="contained" onClick={onRetry}>
+            {t('Try again')}
+          </Button>
+        </Box>
+      )}
       <Box
         display="flex"
         flexWrap="wrap"
@@ -480,7 +496,7 @@ export function PurePluginList({
               <Typography align="center">{t('No plugins found')}</Typography>
             </Box>
           )
-        ) : (
+        ) : error ? null : (
           <Box mt={2} mx="auto" maxWidth="max-content">
             <Loader title={t('Loading')} />
           </Box>
@@ -506,6 +522,7 @@ export function PluginList() {
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<{ key: string; plugins: PluginPackage[] } | null>(null);
   const [error, setError] = useState<{ key: string } | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [page, setPage] = useState(1);
   const conf = usePluginCatalogConfig();
   const mode = useCatalogMode();
@@ -543,7 +560,7 @@ export function PluginList() {
     return () => {
       active = false;
     };
-  }, [mode, aksMode, onlyOfficial, onlyVerified, onlyAksOptimized, key]);
+  }, [mode, aksMode, onlyOfficial, onlyVerified, onlyAksOptimized, key, retryCount]);
 
   const allPlugins = result?.key === key ? result.plugins : null;
 
@@ -577,29 +594,31 @@ export function PluginList() {
   };
 
   return (
-    <>
-      {error?.key === key && <Alert severity="error">{t('Failed to fetch plugins')}</Alert>}
-      <PurePluginList
-        aksMode={aksMode}
-        plugins={paginatedPlugins}
-        totalPages={totalPages}
-        page={page}
-        search={search}
-        onSearchChange={handleSearchChange}
-        onPageChange={handlePageChange}
-        isOfficialSwitchChecked={aksMode ? onlyAksOptimized : onlyOfficial}
-        onOfficialSwitchChange={(isChecked: boolean) => {
-          configStore.update(
-            aksMode
-              ? { displayOnlyAksOptimizedPlugins: isChecked }
-              : { displayOnlyOfficialPlugins: isChecked }
-          );
-        }}
-        isVerifiedSwitchChecked={onlyVerified}
-        onVerifiedSwitchChange={(isChecked: boolean) => {
-          configStore.update({ displayOnlyVerifiedPlugins: isChecked });
-        }}
-      />
-    </>
+    <PurePluginList
+      aksMode={aksMode}
+      plugins={paginatedPlugins}
+      totalPages={totalPages}
+      page={page}
+      search={search}
+      onSearchChange={handleSearchChange}
+      onPageChange={handlePageChange}
+      isOfficialSwitchChecked={aksMode ? onlyAksOptimized : onlyOfficial}
+      onOfficialSwitchChange={(isChecked: boolean) => {
+        configStore.update(
+          aksMode
+            ? { displayOnlyAksOptimizedPlugins: isChecked }
+            : { displayOnlyOfficialPlugins: isChecked }
+        );
+      }}
+      isVerifiedSwitchChecked={onlyVerified}
+      onVerifiedSwitchChange={(isChecked: boolean) => {
+        configStore.update({ displayOnlyVerifiedPlugins: isChecked });
+      }}
+      error={error?.key === key ? t('Failed to fetch plugins') : null}
+      onRetry={() => {
+        setError(null);
+        setRetryCount(count => count + 1);
+      }}
+    />
   );
 }
