@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CertificateExpiryLabel } from './CertificateExpiryLabel';
@@ -74,6 +74,16 @@ describe('CertificateExpiryLabel', () => {
     expect(label.getAttribute('data-status')).toBe('warning');
     expect(label.textContent).toBe('15d');
     expect(label.parentElement?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('shows the localized expiration date in the tooltip', () => {
+    const futureDate = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
+    render(<CertificateExpiryLabel notAfter={futureDate} />);
+
+    const label = screen.getByTestId('status-label');
+    fireEvent.mouseOver(label.parentElement!);
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByRole('tooltip').textContent).toBe(`formatted-${futureDate}`);
   });
 
   it('renders with remaining suffix when showRemainingSuffix is true', () => {
