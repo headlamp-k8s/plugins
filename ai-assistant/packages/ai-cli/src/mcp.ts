@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
+import { createMultiServerMCPClient } from '@headlamp-k8s/ai-common/mcp/client/createMultiServerMCPClient';
 import type { MCPSettings } from '@headlamp-k8s/ai-common/mcp/types';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { MultiServerMCPClient } from '@langchain/mcp-adapters';
 
 /** Initialises MCP tools from MCPSettings. Returns a bound model and a cleanup fn. */
 export async function initMCPTools(
@@ -40,7 +40,7 @@ export async function initMCPTools(
 
   if (Object.keys(mcpServers).length === 0) return { model, cleanup: noop };
 
-  const client = new MultiServerMCPClient({ mcpServers });
+  const client = createMultiServerMCPClient({ mcpServers });
   const tools = await client.getTools();
   if (!tools?.length) {
     await client.close();

@@ -15,7 +15,8 @@
  */
 
 import type { DynamicStructuredTool } from '@langchain/core/tools';
-import { MultiServerMCPClient } from '@langchain/mcp-adapters';
+import type { MultiServerMCPClient } from '@langchain/mcp-adapters';
+import { createMultiServerMCPClient } from '../client/createMultiServerMCPClient';
 import {
   hasClusterDependentServers,
   makeMcpServers,
@@ -241,7 +242,7 @@ export class MCPClient {
           Object.keys(mcpServers)
         );
       }
-      this.client = new MultiServerMCPClient({
+      this.client = createMultiServerMCPClient({
         throwOnLoadError: false,
         prefixToolNameWithServerName: true,
         additionalToolNamePrefix: '',
