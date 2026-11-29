@@ -443,6 +443,11 @@ function redactKubernetesSecretValuesYaml(input: string): string {
  * object's own key column counts, so nested `kind` fields (annotations,
  * ownerReferences) are ignored and the key order does not matter.
  *
+ * Model input often holds several manifests in separate code fences with no
+ * `---` between them, so a fence line also starts a new top-level object. An
+ * object that has more than one `kind` (manifests pasted one after another)
+ * stays a Secret once one of them is a Secret.
+ *
  * @param lines - Lines of one YAML document, without line terminators.
  * @returns The object index of each line and the `kind` of each object
  *   (`null` when the object has no `kind`).
@@ -454,11 +459,22 @@ function yamlObjectKinds(lines: string[]): {
   const kinds: Array<string | null> = [null];
   const keyColumns: Array<number | null> = [null];
   const objectOfLine: number[] = [];
+  let root = 0;
   let current = 0;
   let itemsColumn: number | null = null;
   let dashColumn: number | null = null;
 
   for (const line of lines) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      kinds.push(null);
+      keyColumns.push(null);
+      root = kinds.length - 1;
+      current = root;
+      itemsColumn = null;
+      dashColumn = null;
+      objectOfLine.push(current);
+      continue;
+    }
     // A `-` alone on its line starts an item whose key column is the one of
     // its first key, on the next line.
     const dashOnlyMatch = line.match(/^(\s*)-\s*$/);
@@ -493,14 +509,14 @@ function yamlObjectKinds(lines: string[]): {
         } else if (!isItem && keyColumn <= itemsColumn) {
           itemsColumn = null;
           dashColumn = null;
-          current = 0;
+          current = root;
         }
       }
       if (keyColumns[current] === null) keyColumns[current] = keyColumn;
       if (keyColumn === keyColumns[current]) {
         const kindMatch = keyMatch[3].match(/^kind\s*:\s*["']?([^"'\s]+)["']?\s*$/);
-        if (kindMatch) kinds[current] = kindMatch[1];
-        if (current === 0 && !isItem && /^items\s*:\s*$/.test(keyMatch[3])) {
+        if (kindMatch && !isSecretKind(kinds[current])) kinds[current] = kindMatch[1];
+        if (current === root && !isItem && /^items\s*:\s*$/.test(keyMatch[3])) {
           itemsColumn = keyColumn;
           dashColumn = null;
         }
@@ -509,6 +525,16 @@ function yamlObjectKinds(lines: string[]): {
     objectOfLine.push(current);
   }
   return { objectOfLine, kinds };
+}
+
+/**
+ * Reports whether a YAML `kind` value is a Secret or a SecretList.
+ *
+ * @param kind - The `kind` of a YAML object, or `null` when it has none.
+ * @returns Whether the kind is `Secret` or `SecretList`.
+ */
+function isSecretKind(kind: string | null): boolean {
+  return kind !== null && /^Secret(List)?$/.test(kind);
 }
 
 /**
@@ -541,7 +567,7 @@ function redactSecretYamlDocument(input: string): string {
     const lastAppliedMatch = line.match(
       /^(\s*)(["']?)kubectl\.kubernetes\.io\/last-applied-configuration\2[ \t]*:(?:\s.*)?$/
     );
-    if (lastAppliedMatch && (objectKind === null || /^Secret(List)?$/.test(objectKind))) {
+    if (lastAppliedMatch && (objectKind === null || isSecretKind(objectKind))) {
       blockScalarIndent = lastAppliedMatch[1].length;
       return `${lastAppliedMatch[1]}${LAST_APPLIED_ANNOTATION}: [REDACTED]${eol}`;
     }

@@ -611,6 +611,59 @@ namespace: default`;
     expect(out).toContain('    name: db');
   });
 
+  it('redacts a Secret in one YAML code fence when a later fence holds a ConfigMap', () => {
+    const secret = [
+      '```yaml',
+      'apiVersion: v1',
+      'kind: Secret',
+      'metadata:',
+      '  annotations:',
+      '    kubectl.kubernetes.io/last-applied-configuration: |',
+      '      {"data":{"DATABASE_URL":"cG9zdGdyZXM6Ly8="},"kind":"Secret"}',
+      '  name: db',
+      '```',
+    ];
+    const configMap = [
+      '```yaml',
+      'apiVersion: v1',
+      'kind: ConfigMap',
+      'metadata:',
+      '  annotations:',
+      '    kubectl.kubernetes.io/last-applied-configuration: |',
+      '      {"kind":"ConfigMap","metadata":{"name":"settings"}}',
+      '  name: settings',
+      '```',
+    ];
+    for (const fences of [
+      [...secret, '', ...configMap],
+      [...configMap, '', ...secret],
+    ]) {
+      const out = redactSecrets(fences.join('\n'));
+      expect(out).not.toContain('cG9zdGdyZXM6Ly8=');
+      expect(out).toContain('{"kind":"ConfigMap","metadata":{"name":"settings"}}');
+      expect(out).toContain('  name: db');
+    }
+  });
+
+  it('keeps redacting a Secret followed by another manifest without a separator', () => {
+    const manifests = [
+      'apiVersion: v1',
+      'kind: Secret',
+      'metadata:',
+      '  annotations:',
+      '    kubectl.kubernetes.io/last-applied-configuration: |',
+      '      {"data":{"DATABASE_URL":"cG9zdGdyZXM6Ly8="},"kind":"Secret"}',
+      '  name: db',
+      'apiVersion: v1',
+      'kind: ConfigMap',
+      'metadata:',
+      '  name: settings',
+    ].join('\n');
+    const out = redactSecrets(manifests);
+    expect(out).not.toContain('cG9zdGdyZXM6Ly8=');
+    expect(out).toContain('  name: settings');
+  });
+
   it('redacts the last-applied-configuration annotation of a CRLF YAML Secret', () => {
     const secret = [
       'apiVersion: v1',
