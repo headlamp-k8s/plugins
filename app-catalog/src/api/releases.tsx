@@ -15,6 +15,8 @@
  */
 
 import { ApiProxy, getHeadlampAPIHeaders } from '@kinvolk/headlamp-plugin/lib';
+import { APP_CATALOG_HELM_REPOSITORY } from '../constants/catalog';
+import { addRepository, listRepositories } from './repository';
 
 const request = ApiProxy.request;
 
@@ -109,9 +111,51 @@ export function upgradeRelease(
   });
 }
 
-export function fetchChart(name: string) {
-  return request(`/helm/charts?filter=${name}`, {
+interface ChartVersion {
+  name: string;
+  version: string;
+  repository: string;
+}
+
+async function fetchChart(name: string): Promise<ChartVersion[]> {
+  const filter = name === APP_CATALOG_HELM_REPOSITORY ? `/${name}` : name;
+  const { charts } = await request(`/helm/charts?filter=${encodeURIComponent(filter)}`, {
     method: 'GET',
     headers: { ...getHeadlampAPIHeaders() },
   });
+  return (charts ?? []).filter(
+    (chart: ChartVersion) => chart.name === `${chart.repository}/${name}`
+  );
+}
+
+export async function fetchUpgradeCharts(name: string) {
+  const cached = await fetchChart(name);
+  if (!cached.length) return { charts: cached, refreshFailed: false };
+
+  try {
+    const chartRepositories = new Set(cached.map(chart => chart.repository));
+    const { repositories } = await listRepositories();
+    const matches = repositories.filter(repository => chartRepositories.has(repository.name));
+    if (!matches.length) return { charts: cached, refreshFailed: false };
+
+    // Registering an existing repository with the same URL refreshes its Helm index.
+    const results = await Promise.allSettled(
+      matches.map(repository => addRepository(repository.name, repository.url))
+    );
+    const refreshedRepositories = new Set(
+      matches.filter((_, index) => results[index].status === 'fulfilled').map(repo => repo.name)
+    );
+    if (!refreshedRepositories.size) return { charts: cached, refreshFailed: true };
+
+    const fresh = await fetchChart(name);
+    return {
+      charts: [
+        ...fresh.filter(chart => refreshedRepositories.has(chart.repository)),
+        ...cached.filter(chart => !refreshedRepositories.has(chart.repository)),
+      ],
+      refreshFailed: refreshedRepositories.size < matches.length,
+    };
+  } catch {
+    return { charts: cached, refreshFailed: true };
+  }
 }
