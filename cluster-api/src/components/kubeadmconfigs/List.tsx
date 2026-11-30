@@ -38,7 +38,11 @@ function KubeadmConfigsListWithData({ KubeadmConfigClass }: KubeadmConfigsListWi
             if (!name) return <>-</>;
 
             return (
-              <Link routeName="capicluster" params={{ name, namespace: kc.metadata?.namespace }}>
+              <Link
+                routeName="capicluster"
+                params={{ name, namespace: kc.metadata?.namespace }}
+                activeCluster={kc.cluster}
+              >
                 {name}
               </Link>
             );
@@ -71,6 +75,7 @@ function KubeadmConfigsListWithData({ KubeadmConfigClass }: KubeadmConfigsListWi
               <Link
                 routeName="secret"
                 params={{ name: secretName, namespace: kc.metadata?.namespace }}
+                activeCluster={kc.cluster}
               >
                 {secretName}
               </Link>

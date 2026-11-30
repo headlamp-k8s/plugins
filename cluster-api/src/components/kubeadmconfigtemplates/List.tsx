@@ -29,7 +29,11 @@ export function KCTListWithData({ KCTClass }: KCTListWithDataProps) {
             if (!name) return <>—</>;
 
             return (
-              <Link routeName="capicluster" params={{ name, namespace: item.metadata?.namespace }}>
+              <Link
+                routeName="capicluster"
+                params={{ name, namespace: item.metadata?.namespace }}
+                activeCluster={item.cluster}
+              >
                 {name}
               </Link>
             );
@@ -51,6 +55,7 @@ export function KCTListWithData({ KCTClass }: KCTListWithDataProps) {
               <Link
                 routeName="clusterclass"
                 params={{ name: cc.name, namespace: item.metadata?.namespace }}
+                activeCluster={item.cluster}
               >
                 {cc.name}
               </Link>

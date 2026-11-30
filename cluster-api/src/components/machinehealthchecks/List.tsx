@@ -34,6 +34,7 @@ function MachineHealthChecksListWithData({
                 name: mhc.metadata?.labels?.['cluster.x-k8s.io/cluster-name'],
                 namespace: mhc.metadata?.namespace,
               }}
+              activeCluster={mhc.cluster}
             >
               {mhc.metadata?.labels?.['cluster.x-k8s.io/cluster-name']}
             </Link>

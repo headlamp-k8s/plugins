@@ -24,10 +24,12 @@ const OWNER_ROUTE: Record<string, string> = {
  * Helper to generate a link to the owner of a machine.
  * Supports KCP, MachineSet, MachineDeployment, and MachinePool.
  *
- * @param machine - The machine object or a partial object with metadata.
+ * @param machine - The machine object or a partial object with metadata. Its `cluster`, when
+ *   set, is the Headlamp cluster the machine was listed from, so the link opens the owner there.
  * @returns A Link component, the owner name as text, or null if no owner exists.
  */
 function getOwnerLink(machine: {
+  cluster?: string;
   metadata?: { ownerReferences?: Array<{ kind?: string; name?: string }>; namespace?: string };
 }) {
   const owner = machine.metadata?.ownerReferences?.[0];
@@ -41,6 +43,7 @@ function getOwnerLink(machine: {
         name: owner.name,
         namespace: machine.metadata?.namespace ?? '',
       }}
+      activeCluster={machine.cluster}
     >
       {owner.name}
     </Link>
@@ -96,6 +99,7 @@ export function MachineListRenderer(props: MachineListRendererProps) {
                 name: machine.metadata?.labels?.['cluster.x-k8s.io/cluster-name'],
                 namespace: machine.metadata?.namespace,
               }}
+              activeCluster={machine.cluster}
             >
               {machine.metadata?.labels?.['cluster.x-k8s.io/cluster-name']}
             </Link>

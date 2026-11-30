@@ -45,6 +45,7 @@ function ClustersListWithData({ ClusterClass }: ClustersListWithDataProps) {
                   name: className,
                   namespace: cluster.metadata?.namespace,
                 }}
+                activeCluster={cluster.cluster}
               >
                 {className}
               </Link>
