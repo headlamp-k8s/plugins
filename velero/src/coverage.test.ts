@@ -11,6 +11,19 @@ import {
 import { getNextScheduledRun } from './cron';
 
 describe('scheduleCoversWorkload', () => {
+  test('a schedule never covers a workload in another cluster', () => {
+    const schedule = { name: 'daily', cluster: 'prod', phase: 'Enabled', template: {} };
+    const target = { namespace: 'apps', labels: {}, resourceKind: 'deployments' as const };
+
+    expect(scheduleCoversWorkload(schedule, { ...target, cluster: 'prod' })).toBe(true);
+    expect(scheduleCoversWorkload(schedule, { ...target, cluster: 'dev' })).toBe(false);
+    // An unknown cluster on either side does not rule the schedule out.
+    expect(scheduleCoversWorkload(schedule, target)).toBe(true);
+    expect(
+      scheduleCoversWorkload({ ...schedule, cluster: undefined }, { ...target, cluster: 'dev' })
+    ).toBe(true);
+  });
+
   test('matches namespace and resource type with no label selector', () => {
     const covered = scheduleCoversWorkload(
       {
@@ -804,6 +817,52 @@ describe('getCoveringSchedules', () => {
     expect(results[0].nextScheduledRun).toBeUndefined();
   });
 
+  test('only counts schedules from the workload cluster, with that cluster backups', () => {
+    // Same Schedule name in two selected clusters; only `prod` covers namespace apps.
+    const schedules = [
+      {
+        name: 'daily',
+        cluster: 'prod',
+        cronSchedule: '0 7 * * *',
+        phase: 'Enabled',
+        template: { includedNamespaces: ['apps'] },
+      },
+      {
+        name: 'daily',
+        cluster: 'dev',
+        cronSchedule: '0 7 * * *',
+        phase: 'Enabled',
+        template: { includedNamespaces: ['apps'] },
+      },
+    ];
+    const backups = [
+      {
+        name: 'prod-backup',
+        cluster: 'prod',
+        scheduleName: 'daily',
+        phase: 'Completed',
+        completionTimestamp: '2026-07-02T10:00:00Z',
+      },
+      {
+        name: 'dev-backup',
+        cluster: 'dev',
+        scheduleName: 'daily',
+        phase: 'Failed',
+        completionTimestamp: '2026-07-01T10:00:00Z',
+      },
+    ];
+    const target = { namespace: 'apps', labels: {}, resourceKind: 'deployments' as const };
+
+    const devResults = getCoveringSchedules(schedules, backups, { ...target, cluster: 'dev' });
+    expect(devResults).toHaveLength(1);
+    expect(devResults[0].lastBackup?.name).toBe('dev-backup');
+
+    // A cluster without a covering Schedule is not covered by another cluster's.
+    expect(
+      getCoveringSchedules([schedules[0]], backups, { ...target, cluster: 'dev' })
+    ).toHaveLength(0);
+  });
+
   test('partial namespace coverage only matches labeled workloads', () => {
     const schedule = {
       name: 'labeled-default',
@@ -874,6 +933,22 @@ describe('getSchedulesForNamespace', () => {
           completionTimestamp: '2026-07-02T07:05:00Z',
         },
       },
+    ]);
+  });
+
+  test('only returns schedules from the given cluster', () => {
+    const schedules = [
+      { name: 'prod-apps', cluster: 'prod', phase: 'Enabled', template: {} },
+      { name: 'dev-apps', cluster: 'dev', phase: 'Enabled', template: {} },
+    ];
+
+    expect(getSchedulesForNamespace(schedules, [], 'apps', 'dev').map(r => r.scheduleName)).toEqual(
+      ['dev-apps']
+    );
+    // Without a cluster (single-cluster callers), every schedule is still considered.
+    expect(getSchedulesForNamespace(schedules, [], 'apps').map(r => r.scheduleName)).toEqual([
+      'prod-apps',
+      'dev-apps',
     ]);
   });
 });

@@ -10,6 +10,11 @@ export const VELERO_EXCLUDE_FROM_BACKUP_LABEL = 'velero.io/exclude-from-backup';
 
 /** A Headlamp workload whose Velero schedule coverage should be evaluated. */
 export interface WorkloadTarget {
+  /**
+   * Headlamp cluster the workload is in. When set, only Schedules from this cluster can
+   * cover it: a Schedule backs up the cluster it runs in, never another selected one.
+   */
+  cluster?: string;
   namespace: string;
   labels: Record<string, string>;
   resourceKind: 'deployments' | 'statefulsets' | 'persistentvolumeclaims';
@@ -205,6 +210,14 @@ function namespaceIncluded(template: VeleroBackupTemplate, namespace: string): b
   return included.some(pattern => matchesNamespaceGlob(pattern, namespace));
 }
 
+/**
+ * True when the Schedule runs in the given cluster. A missing cluster on either side
+ * means it is unknown (single-cluster callers and tests), which does not rule it out.
+ */
+function scheduleInCluster(schedule: ScheduleCoverageInput, cluster: string | undefined): boolean {
+  return !cluster || !schedule.cluster || schedule.cluster === cluster;
+}
+
 function isExcludedFromBackup(labels: Record<string, string>): boolean {
   return labels[VELERO_EXCLUDE_FROM_BACKUP_LABEL] === 'true';
 }
@@ -289,7 +302,8 @@ function labelsMatch(template: VeleroBackupTemplate, labels: Record<string, stri
  * label selectors (`matchLabels`, `matchExpressions`, `orLabelSelectors`),
  * and the `velero.io/exclude-from-backup` label.
  *
- * FailedValidation schedules never cover (Velero will not create backups).
+ * FailedValidation schedules never cover (Velero will not create backups), and
+ * neither do schedules from another cluster than the workload's.
  * Paused schedules still "match" the template so they can be shown as paused;
  * callers decide how to present them via {@link ScheduleCoverageResult.paused}.
  */
@@ -298,6 +312,10 @@ export function scheduleCoversWorkload(
   target: WorkloadTarget
 ): boolean {
   if (schedule.phase === 'FailedValidation') {
+    return false;
+  }
+
+  if (!scheduleInCluster(schedule, target.cluster)) {
     return false;
   }
 
@@ -461,17 +479,20 @@ export function getCoveringSchedules(
  * Returns schedules whose backup template *targets* the namespace (include/exclude
  * namespace filters only). This is not object-level coverage: resource includes and
  * label selectors are not evaluated against objects in the namespace.
+ * When `cluster` is set, only schedules from that cluster are returned.
  */
 export function getSchedulesForNamespace(
   schedules: ScheduleCoverageInput[],
   backups: BackupCoverageInput[],
-  namespace: string
+  namespace: string,
+  cluster?: string
 ): ScheduleCoverageResult[] {
   const latestBySchedule = buildLatestBackupBySchedule(backups);
   return schedules
     .filter(
       schedule =>
         schedule.phase !== 'FailedValidation' &&
+        scheduleInCluster(schedule, cluster) &&
         namespaceIncluded(schedule.template ?? {}, namespace)
     )
     .map(schedule =>
