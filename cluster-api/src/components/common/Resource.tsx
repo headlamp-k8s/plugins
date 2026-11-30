@@ -77,7 +77,10 @@ function OwnedMachinesSectionWithData({
   namespace: string | undefined;
   MachineClass: typeof Machine;
 }) {
-  const [machines, error] = MachineClass.useList(namespace ? { namespace } : undefined);
+  // Only the owner's own Headlamp cluster: management clusters often reuse names such as
+  // workload-md-0, so a same-named owner elsewhere must not lend this one its Machines.
+  const cluster = resource.cluster || undefined;
+  const [machines, error] = MachineClass.useList(namespace ? { namespace, cluster } : { cluster });
 
   const ownedMachines = useMemo(() => {
     if (!machines) return null;
