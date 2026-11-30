@@ -70,7 +70,7 @@ The catalog was reviewed against first-party documentation on **November 30, 202
 | OpenAI               | Suggestions include `gpt-6.2-astra` and `gpt-6.2-sol`, using the existing GPT-6 Responses API routing for tool calling. The default remains `gpt-5.6-terra`. GPT-4.1/4o variants retire January 14, 2027; GPT-5.1 retires April 1, 2027.                                                                                                               |
 | Azure OpenAI         | `o3`, `o3-mini`, and `o4-mini` retired November 19, 2026. The `gpt-5.4` default and suggestions are unchanged. GPT-6 additions are deferred pending verification of Responses-only tool calling with the installed SDK and pinned `2025-04-01-preview` API. Set the model to match your actual deployment; catalog changes do not migrate deployments. |
 | Anthropic            | Claude Opus, Sonnet, and Haiku 5.5 remain suggested, with the Sonnet 5 default unchanged. Fable 5.2 is deferred: it requires always-on adaptive thinking, but the installed SDK sends `thinking: {type: "disabled"}` through the current factory. It also forbids sampling parameters and forced tool choices.                                         |
-| Mistral              | Medium 3.5 and Large 3, including their documented aliases, are deprecated and retire April 30, 2027. New configurations default to the GA `mistral-small-2603`. `mistral-large-4` is an opt-in **public preview**, not the default.                                                                                                                   |
+| Mistral              | Medium 3.5 and Large 3, including their documented aliases, are deprecated and retire April 30, 2027. The GA `mistral-large-4-0` suggestion replaces `mistral-large-4`; saved configurations are not rewritten. The default remains `mistral-small-2603`.                                                                                              |
 | Gemini               | Deprecated 3.7/3.5 Flash aliases already redirect. Gemini 2.5 Pro/Flash requests switch models and billing December 1, 2026; migrate explicitly rather than relying on automatic routing. The default remains `gemini-3.8-flash`.                                                                                                                      |
 | DeepSeek             | Suggestions and the `deepseek-v4-flash` default are unchanged. Alias/default changes are deferred because the official site could not be verified live during this review; archived evidence alone is insufficient for migration.                                                                                                                      |
 
@@ -83,8 +83,16 @@ Sources:
 [Azure retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule),
 [Anthropic model reference](https://platform.claude.com/docs/en/models/overview),
 [Fable 5.2 requirements](https://platform.claude.com/docs/en/models/fable-5-2/overview),
-[Mistral model reference](https://docs.mistral.ai/models.md), and
+[Mistral model reference](https://docs.mistral.ai/models.md),
+[Mistral Large 4.0](https://docs.mistral.ai/models/mistral-large-4-0), and
 [Gemini deprecations](https://aistudio.google.com/docs/deprecations).
+
+Gemini Hydrogen suggestions are deferred until conversation history preserves
+thought signatures across tool-call round trips, as required by the
+[Hydrogen migration guide](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen#migrate-from-gemini-3-8-flash).
+The installed SDK preserves signatures, but the application's history conversion
+currently discards them. Existing Gemini suggestions and defaults are unchanged;
+this refresh does not fix that pre-existing conversation-state limitation.
 
 When refreshing the catalog, verify exact API identifiers, tool calling, endpoint
 compatibility, and lifecycle status separately for each provider. Do not infer

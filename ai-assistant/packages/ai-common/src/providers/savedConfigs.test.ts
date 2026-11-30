@@ -35,6 +35,7 @@ describe('ProviderConfigManager', () => {
       ['azure', 'o3'],
       ['gemini', 'gemini-2.5-pro'],
       ['mistral', 'mistral-medium-3-5'],
+      ['mistral', 'mistral-large-4'],
     ])('preserves the saved %s model %s after its suggestion is removed', (providerId, model) => {
       const options = getProviderFields(providerId).find(field => field.name === 'model')?.options;
       expect(options).toBeDefined();

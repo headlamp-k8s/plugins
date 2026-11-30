@@ -244,7 +244,7 @@ export const modelProviders: ModelProvider[] = [
         required: true,
         options: [
           'mistral-small-2603',
-          'mistral-large-4',
+          'mistral-large-4-0',
           'mistral-small-latest',
           'codestral-latest',
         ],

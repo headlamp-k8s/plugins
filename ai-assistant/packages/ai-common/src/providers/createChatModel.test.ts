@@ -268,7 +268,7 @@ describe('createLangChainModel — Gemini tool compatibility', () => {
 });
 
 describe('createLangChainModel — Mistral tool compatibility', () => {
-  it.each(['mistral-small-2603', 'mistral-large-4'])(
+  it.each(['mistral-small-2603', 'mistral-large-4-0'])(
     'sends tool calls for %s through Chat Completions',
     async modelId => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
