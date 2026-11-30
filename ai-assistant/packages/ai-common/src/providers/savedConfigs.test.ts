@@ -30,10 +30,12 @@ describe('ProviderConfigManager', () => {
   describe('getSavedConfigurations', () => {
     it.each([
       ['copilot', 'gpt-4o'],
+      ['copilot', 'gpt-5.6-terra'],
       ['openai', 'gpt-4.1'],
       ['azure', 'o3'],
       ['gemini', 'gemini-2.5-pro'],
       ['mistral', 'mistral-medium-3-5'],
+      ['mistral', 'mistral-large-4'],
     ])('preserves the saved %s model %s after its suggestion is removed', (providerId, model) => {
       const options = getProviderFields(providerId).find(field => field.name === 'model')?.options;
       expect(options).toBeDefined();

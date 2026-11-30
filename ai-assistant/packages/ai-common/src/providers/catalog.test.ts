@@ -82,6 +82,7 @@ describe('modelConfig', () => {
   it('does not suggest models excluded by the lifecycle policy', () => {
     const excludedModelsByProvider = {
       copilot: [
+        'gpt-5.6-terra',
         'gpt-5.4',
         'gpt-5.2',
         'gpt-5.1',
@@ -114,6 +115,7 @@ describe('modelConfig', () => {
       azure: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o3-mini', 'o4-mini'],
       anthropic: ['claude-3-7-sonnet-20250219'],
       mistral: [
+        'mistral-large-4',
         'mistral-medium-3-5',
         'mistral-medium-latest',
         'mistral-large-2512',
@@ -147,13 +149,26 @@ describe('modelConfig', () => {
     expect(copilotIndex).toBeLessThan(openaiIndex);
   });
 
-  it('suggests current direct OpenAI models without changing the existing default', () => {
-    const options = getProviderFields('openai').find(field => field.name === 'model')?.options;
-    expect(options).toEqual(
-      expect.arrayContaining(['gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra'])
-    );
-    expect(getDefaultConfig('openai').model).toBe('gpt-5.6-terra');
-  });
+  it.each([
+    ['openai', 'gpt-5.6-terra'],
+    ['copilot', 'gpt-5.6-sol'],
+  ])(
+    'suggests current %s models without changing the existing default',
+    (providerId, defaultModel) => {
+      const options = getProviderFields(providerId).find(field => field.name === 'model')?.options;
+      expect(options).toEqual(
+        expect.arrayContaining([
+          'gpt-6-luna',
+          'gpt-6-sol',
+          'gpt-6.1-sol',
+          'gpt-6.1-terra',
+          'gpt-6.2-astra',
+          'gpt-6.2-sol',
+        ])
+      );
+      expect(getDefaultConfig(providerId).model).toBe(defaultModel);
+    }
+  );
 
   it('suggests Gemini 4 while keeping the Flash default', () => {
     const options = getProviderFields('gemini').find(field => field.name === 'model')?.options;
@@ -161,9 +176,9 @@ describe('modelConfig', () => {
     expect(getDefaultConfig('gemini').model).toBe('gemini-3.8-flash');
   });
 
-  it('uses the GA Mistral Small default rather than the Large preview', () => {
+  it('suggests GA Mistral Large with its exact API ID while keeping the Small default', () => {
     const options = getProviderFields('mistral').find(field => field.name === 'model')?.options;
-    expect(options).toContain('mistral-large-4');
+    expect(options).toContain('mistral-large-4-0');
     expect(getDefaultConfig('mistral').model).toBe('mistral-small-2603');
   });
 
