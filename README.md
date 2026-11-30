@@ -57,9 +57,22 @@ Please see [headlamp plugins on Artifact Hub](https://artifacthub.io/packages/se
 
 
 
+## Installation / Usage
+
+You can install official plugins directly from Headlamp's **Plugin Catalog** (shipped with Headlamp desktop builds), using the `pluginctl` CLI, or by placing plugin packages in Headlamp's plugins directory.
+
+For detailed instructions, see the [Headlamp Plugin Installation documentation](https://headlamp.dev/docs/latest/installation/desktop/plugins-install-desktop/).
+
 ## Development
 
 For examples of plugins created for learning and documentation purposes, please refer to the [examples folder](https://github.com/headlamp-k8s/headlamp/tree/main/plugins#plugins) in Headlamp's repository.
+
+## Contributing & Reporting Bugs
+
+Contributions are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup, testing, and commit guidelines.
+
+- **Bugs & feature requests:** [GitHub Issues](https://github.com/headlamp-k8s/plugins/issues)
+- **Security vulnerabilities:** Please see [SECURITY.md](./SECURITY.md)
 
 ## Releases
 
