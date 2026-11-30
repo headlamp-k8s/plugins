@@ -13,6 +13,7 @@ import {
   NotInstalledBanner,
   StringArray,
 } from '../common/CommonComponents';
+import { failureRows } from './failureRows';
 
 // Mock certificate data structure for stories
 interface MockCertificateDetail {
@@ -71,6 +72,8 @@ interface MockCertificateDetail {
     renewalTime?: string;
     revision?: number;
     nextPrivateKeySecretName?: string;
+    lastFailureTime?: string;
+    failedIssuanceAttempts?: number;
   };
   ready: boolean;
 }
@@ -292,6 +295,7 @@ export function PureCertificateDetail({
                 name: 'Next Private Key Secret',
                 value: certificate.status?.nextPrivateKeySecretName || '-',
               },
+              ...failureRows(certificate.status, (key: string) => key),
             ]}
           />
         </SectionBox>
@@ -465,6 +469,48 @@ const failedCertificate: MockCertificateDetail = {
   ready: false,
 };
 
+// Mirrors a Certificate whose CertificateRequest was denied by an approver.
+const issuanceDeniedCertificate: MockCertificateDetail = {
+  metadata: {
+    name: 'denied-request-cert',
+    namespace: 'cm-demo',
+    creationTimestamp: '2026-11-30T14:39:50Z',
+    uid: 'cert-denied-1',
+  },
+  spec: {
+    secretName: 'denied-request-cert-tls',
+    issuerRef: {
+      name: 'external-ca',
+      kind: 'ExternalIssuer',
+      group: 'example.com',
+    },
+    dnsNames: ['api.example.com'],
+  },
+  status: {
+    conditions: [
+      {
+        type: 'Ready',
+        status: 'False',
+        reason: 'DoesNotExist',
+        message: 'Issuing certificate as Secret does not exist',
+        lastTransitionTime: '2026-11-30T14:39:50Z',
+      },
+      {
+        type: 'Issuing',
+        status: 'False',
+        reason: 'PolicyDenied',
+        message:
+          'The certificate request has failed to complete and will be retried: Request denied by the cluster signing policy',
+        lastTransitionTime: '2026-11-30T14:40:31Z',
+      },
+    ],
+    nextPrivateKeySecretName: 'denied-request-cert-hprgf',
+    lastFailureTime: '2026-11-30T14:40:31Z',
+    failedIssuanceAttempts: 1,
+  },
+  ready: false,
+};
+
 const certificateWithKeystores: MockCertificateDetail = {
   metadata: {
     name: 'java-app-tls',
@@ -574,6 +620,12 @@ CACertificate.args = {
 export const Failed = Template.bind({});
 Failed.args = {
   certificate: failedCertificate,
+  isCertManagerInstalled: true,
+};
+
+export const IssuanceDenied = Template.bind({});
+IssuanceDenied.args = {
+  certificate: issuanceDeniedCertificate,
   isCertManagerInstalled: true,
 };
 
