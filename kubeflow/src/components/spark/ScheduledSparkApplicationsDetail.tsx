@@ -17,6 +17,7 @@ import {
   ScheduledSparkApplicationClass,
   SparkApplicationClass,
 } from '../../resources/sparkApplication';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowDiffViewerAction } from '../common/KubeflowDiffViewerAction';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { ScheduledSparkApplicationStatusBadge } from '../common/ScheduledSparkApplicationStatusBadge';
@@ -37,7 +38,11 @@ export function ScheduledSparkApplicationsDetail(props: { namespace?: string; na
   const { t, i18n } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
   const { namespace = params.namespace, name = params.name } = props;
-  const [sparkApplications] = SparkApplicationClass.useList({ namespace });
+  // Runs are SparkApplications in the schedule's own cluster.
+  const [sparkApplications] = SparkApplicationClass.useList({
+    namespace,
+    cluster: getDetailsCluster(),
+  });
 
   return (
     <SectionPage

@@ -25,6 +25,7 @@ import yaml from 'js-yaml';
 import { useParams } from 'react-router-dom';
 import { PipelineClass } from '../../resources/pipeline';
 import { PipelineVersionClass } from '../../resources/pipelineVersion';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowDiffViewerAction } from '../common/KubeflowDiffViewerAction';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { PipelineStatusBadge } from '../common/PipelineStatusBadge';
@@ -44,7 +45,9 @@ export function PipelinesDetail(props: { namespace?: string; name?: string; node
     namespace = params.namespace || props.node?.kubeObject?.metadata?.namespace,
     name = params.name || props.node?.kubeObject?.metadata?.name,
   } = props;
-  const [pipelineVersions] = PipelineVersionClass.useList();
+  // The pipeline and its versions all come from the pipeline's own cluster.
+  const cluster = getDetailsCluster(props.node);
+  const [pipelineVersions] = PipelineVersionClass.useList({ cluster });
   const versions = pipelineVersions ?? [];
 
   return (
@@ -53,6 +56,7 @@ export function PipelinesDetail(props: { namespace?: string; name?: string; node
         resourceType={PipelineClass}
         name={name as string}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         actions={item => {
           if (!item) {
