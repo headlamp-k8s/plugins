@@ -82,6 +82,7 @@ describe('modelConfig', () => {
   it('does not suggest models excluded by the lifecycle policy', () => {
     const excludedModelsByProvider = {
       copilot: [
+        'gpt-5.6-terra',
         'gpt-5.4',
         'gpt-5.2',
         'gpt-5.1',
@@ -147,13 +148,26 @@ describe('modelConfig', () => {
     expect(copilotIndex).toBeLessThan(openaiIndex);
   });
 
-  it('suggests current direct OpenAI models without changing the existing default', () => {
-    const options = getProviderFields('openai').find(field => field.name === 'model')?.options;
-    expect(options).toEqual(
-      expect.arrayContaining(['gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra'])
-    );
-    expect(getDefaultConfig('openai').model).toBe('gpt-5.6-terra');
-  });
+  it.each([
+    ['openai', 'gpt-5.6-terra'],
+    ['copilot', 'gpt-5.6-sol'],
+  ])(
+    'suggests current %s models without changing the existing default',
+    (providerId, defaultModel) => {
+      const options = getProviderFields(providerId).find(field => field.name === 'model')?.options;
+      expect(options).toEqual(
+        expect.arrayContaining([
+          'gpt-6-luna',
+          'gpt-6-sol',
+          'gpt-6.1-sol',
+          'gpt-6.1-terra',
+          'gpt-6.2-astra',
+          'gpt-6.2-sol',
+        ])
+      );
+      expect(getDefaultConfig(providerId).model).toBe(defaultModel);
+    }
+  );
 
   it('suggests Gemini 4 while keeping the Flash default', () => {
     const options = getProviderFields('gemini').find(field => field.name === 'model')?.options;

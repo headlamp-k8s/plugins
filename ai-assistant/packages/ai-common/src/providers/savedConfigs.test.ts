@@ -30,6 +30,7 @@ describe('ProviderConfigManager', () => {
   describe('getSavedConfigurations', () => {
     it.each([
       ['copilot', 'gpt-4o'],
+      ['copilot', 'gpt-5.6-terra'],
       ['openai', 'gpt-4.1'],
       ['azure', 'o3'],
       ['gemini', 'gemini-2.5-pro'],

@@ -62,23 +62,27 @@ default does not rewrite saved configurations; configured models remain
 selectable in chat. Provider retirement can still make an existing configuration
 stop working, so migrate it before the provider's deadline.
 
-The catalog was reviewed against first-party documentation on **November 4, 2026**:
+The catalog was reviewed against first-party documentation on **November 30, 2026**:
 
-| Provider             | Lifecycle guidance                                                                                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| GitHub-hosted models | Settings prefer live discovery when available. Static suggestions and the detection fallback use current models, with `gpt-5.6-sol` as the fallback default. Availability depends on your plan and organization policy.              |
-| OpenAI               | GPT-4.1/4o variants retire January 14, 2027; GPT-5.1 retires April 1, 2027. GPT-6 models use the Responses API to support tool calling with their default reasoning settings.                                                        |
-| Azure OpenAI         | `o3`, `o3-mini`, and `o4-mini` retire November 19, 2026. New configurations default to `gpt-5.4`; set the model to match your actual deployment. A catalog change does not create, upgrade, or migrate an Azure deployment.          |
-| Anthropic            | Claude Opus, Sonnet, and Haiku 5.5 are available as suggestions. The existing Sonnet 5 default is unchanged.                                                                                                                         |
-| Mistral              | Medium 3.5 and Large 3, including their documented aliases, are deprecated and retire April 30, 2027. New configurations default to the GA `mistral-small-2603`. `mistral-large-4` is an opt-in **public preview**, not the default. |
-| Gemini               | Deprecated 3.7/3.5 Flash aliases already redirect. Gemini 2.5 Pro/Flash requests switch models and billing December 1, 2026; migrate explicitly rather than relying on automatic routing. The default remains `gemini-3.8-flash`.    |
+| Provider             | Lifecycle guidance                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitHub-hosted models | Settings prefer live discovery when available. Static suggestions include `gpt-6.2-astra` and `gpt-6.2-sol`; `gpt-5.6-terra` retired November 16 and is no longer suggested. The fallback default remains `gpt-5.6-sol`. Availability depends on your plan and organization policy.                                                                    |
+| OpenAI               | Suggestions include `gpt-6.2-astra` and `gpt-6.2-sol`, using the existing GPT-6 Responses API routing for tool calling. The default remains `gpt-5.6-terra`. GPT-4.1/4o variants retire January 14, 2027; GPT-5.1 retires April 1, 2027.                                                                                                               |
+| Azure OpenAI         | `o3`, `o3-mini`, and `o4-mini` retired November 19, 2026. The `gpt-5.4` default and suggestions are unchanged. GPT-6 additions are deferred pending verification of Responses-only tool calling with the installed SDK and pinned `2025-04-01-preview` API. Set the model to match your actual deployment; catalog changes do not migrate deployments. |
+| Anthropic            | Claude Opus, Sonnet, and Haiku 5.5 remain suggested, with the Sonnet 5 default unchanged. Fable 5.2 is deferred: it requires always-on adaptive thinking, but the installed SDK sends `thinking: {type: "disabled"}` through the current factory. It also forbids sampling parameters and forced tool choices.                                         |
+| Mistral              | Medium 3.5 and Large 3, including their documented aliases, are deprecated and retire April 30, 2027. New configurations default to the GA `mistral-small-2603`. `mistral-large-4` is an opt-in **public preview**, not the default.                                                                                                                   |
+| Gemini               | Deprecated 3.7/3.5 Flash aliases already redirect. Gemini 2.5 Pro/Flash requests switch models and billing December 1, 2026; migrate explicitly rather than relying on automatic routing. The default remains `gemini-3.8-flash`.                                                                                                                      |
+| DeepSeek             | Suggestions and the `deepseek-v4-flash` default are unchanged. Alias/default changes are deferred because the official site could not be verified live during this review; archived evidence alone is insufficient for migration.                                                                                                                      |
 
 Sources:
 [GitHub supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models),
+[GitHub CLI model identifiers](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference),
 [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations),
 [OpenAI model reference](https://developers.openai.com/api/docs/models),
+[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol),
 [Azure retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule),
 [Anthropic model reference](https://platform.claude.com/docs/en/models/overview),
+[Fable 5.2 requirements](https://platform.claude.com/docs/en/models/fable-5-2/overview),
 [Mistral model reference](https://docs.mistral.ai/models.md), and
 [Gemini deprecations](https://aistudio.google.com/docs/deprecations).
 

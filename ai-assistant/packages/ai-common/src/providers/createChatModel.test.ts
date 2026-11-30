@@ -180,9 +180,19 @@ describe('createLangChainModel — validation errors', () => {
 });
 
 describe('createLangChainModel — OpenAI Responses API routing', () => {
-  it.each(['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra'])(
-    'sends tool calls for %s through Responses',
-    async modelId => {
+  it.each(
+    [
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-6-luna',
+      'gpt-6.1-sol',
+      'gpt-6.1-terra',
+      'gpt-6.2-astra',
+      'gpt-6.2-sol',
+    ].flatMap(modelId => ['openai', 'copilot'].map(providerId => ({ modelId, providerId })))
+  )(
+    'sends $providerId tool calls for $modelId through Responses',
+    async ({ modelId, providerId }) => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(
           JSON.stringify({
@@ -205,14 +215,18 @@ describe('createLangChainModel — OpenAI Responses API routing', () => {
           { headers: { 'Content-Type': 'application/json' } }
         )
       );
-      const model = createChatModel('openai', { apiKey: 'test-key', model: modelId });
+      const model = createChatModel(providerId, { apiKey: 'test-key', model: modelId });
       if (!model.bindTools) throw new Error('OpenAI model must support tools');
       const runnable = model.bindTools([lookupResourceTool]);
 
       expect((await runnable.invoke('List resources')).text).toBe('ok');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const request = new Request(...fetchSpy.mock.calls[0]);
-      expect(request.url).toBe('https://api.openai.com/v1/responses');
+      expect(request.url).toBe(
+        providerId === 'openai'
+          ? 'https://api.openai.com/v1/responses'
+          : 'https://api.githubcopilot.com/responses'
+      );
       expect(await request.json()).toMatchObject({
         model: modelId,
         tools: [{ type: 'function', name: 'lookup_resource' }],
@@ -422,6 +436,8 @@ describe('createLangChainModel — Copilot Responses API routing', () => {
     'gpt-6-luna',
     'gpt-6.1-sol',
     'gpt-6.1-terra',
+    'gpt-6.2-astra',
+    'gpt-6.2-sol',
     'grok-4.6',
     'mai-code-1.1-flash',
   ];
