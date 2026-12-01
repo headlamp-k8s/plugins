@@ -31,7 +31,7 @@
     "start": "headlamp-plugin start",
     "tsc": "headlamp-plugin tsc",
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",
-    "lint": "eslint src --ext .ts,.tsx",
+    "lint": "eslint --max-warnings 0 src --ext .ts,.tsx",
     "storybook": "storybook dev -p 6007 -c .storybook",
     "test": "headlamp-plugin test",
     "storybook-build": "headlamp-plugin storybook-build",
