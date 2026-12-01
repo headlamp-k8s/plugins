@@ -16,7 +16,7 @@ import {
   resolveCrdErrorState,
 } from '../../utils';
 import { useCanGetNodes } from '../../utils/useCanGetNodes';
-import { CrdNotInstalled } from '../common';
+import { ActiveTaintChips, CrdNotInstalled } from '../common';
 import type { RuleDetailSectionItem } from '../rules/RuleDetails';
 import EvaluationConditionsTable from './EvaluationConditionsTable';
 import EvaluationRuleTable from './EvaluationRuleTable';
@@ -120,21 +120,13 @@ export function getEvaluationDetailSections(
       name: 'Active NRC Taints',
       value:
         presentTaints.length > 0 ? (
-          <Box
-            sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}
-            role="group"
-            aria-label="Active NRC taints"
-          >
-            {presentTaints.map(t => (
-              <Chip
-                key={t}
-                label={t}
-                size="small"
-                color="warning"
-                aria-label={`Active taint: ${t}`}
-              />
-            ))}
-          </Box>
+          <ActiveTaintChips
+            taints={presentTaints}
+            maxVisible={5}
+            chipVariant="filled"
+            fontWeight={500}
+            ariaLabel="Active NRC taints"
+          />
         ) : (
           'None'
         ),
