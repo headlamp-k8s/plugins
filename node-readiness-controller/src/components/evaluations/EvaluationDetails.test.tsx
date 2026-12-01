@@ -382,4 +382,95 @@ describe('EvaluationDetails & getEvaluationDetailSections', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('details-grid')).not.toBeInTheDocument();
   });
+
+  it('caps active NRC taint chips at 5 with overflow badge on detail view', () => {
+    const mockEval = new NodeReadinessEvaluation({
+      metadata: { name: 'worker-many-taints' },
+      spec: { nodeName: 'worker-many-taints' },
+      status: {
+        state: 'NotAvailable',
+        rules: Array.from({ length: 8 }, (_, index) => ({
+          ruleName: `rule-${index}`,
+          ruleStatus: 'Unsatisfied' as const,
+          taintStatus: 'Present' as const,
+          taintKey: `readiness.example.org/taint-${index}`,
+          taintEffect: 'NoSchedule' as const,
+        })),
+      },
+    });
+
+    const sections = getEvaluationDetailSections(mockEval, false);
+    const taintsSection = sections.find(s => s.name === 'Active NRC Taints');
+    render(<>{taintsSection?.value}</>);
+
+    expect(
+      screen.getByLabelText('Active taint: readiness.example.org/taint-0:NoSchedule')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Active taint: readiness.example.org/taint-5:NoSchedule')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('+3 more')).toBeInTheDocument();
+  });
+
+  it('transitions summary, active taints, and section props when a blocked evaluation recovers', async () => {
+    const buildSnapshot = (ready: boolean) =>
+      new NodeReadinessEvaluation({
+        metadata: { name: 'worker-node-01' },
+        spec: { nodeName: 'worker-node-01' },
+        status: {
+          state: ready ? 'Available' : 'NotAvailable',
+          rules: [
+            {
+              ruleName: 'gpu-ready',
+              ruleStatus: ready ? 'Satisfied' : 'Unsatisfied',
+              taintKey: 'readiness.example.org/gpu',
+              taintEffect: 'NoSchedule',
+              taintStatus: ready ? 'Absent' : 'Present',
+              readinessConditions: [
+                {
+                  type: 'GPUReady',
+                  requiredStatus: 'True',
+                  currentStatus: ready ? 'True' : 'False',
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+    const blockedSnap = buildSnapshot(false);
+    mockUseGet.mockReturnValue([blockedSnap, null]);
+    const { rerender } = render(<EvaluationDetails />);
+    await waitFor(() => expect(mockGetAuthorization).toHaveBeenCalled());
+    let latestProps = mockDetailsGridProps.mock.calls.at(-1)?.[0];
+    let info = latestProps.extraInfo(blockedSnap);
+    let rendered = render(
+      <>
+        {info.map((item: any) => (
+          <div key={String(item.name)}>{item.value}</div>
+        ))}
+      </>
+    );
+    expect(rendered.getByLabelText('Readiness State: NotAvailable')).toBeInTheDocument();
+    expect(rendered.getByLabelText('Unsatisfied rules: 1')).toBeInTheDocument();
+    expect(rendered.getByText('readiness.example.org/gpu:NoSchedule')).toBeInTheDocument();
+    rendered.unmount();
+
+    const recoveredSnap = buildSnapshot(true);
+    mockUseGet.mockReturnValue([recoveredSnap, null]);
+    rerender(<EvaluationDetails />);
+    await waitFor(() => expect(mockDetailsGridProps).toHaveBeenCalled());
+    latestProps = mockDetailsGridProps.mock.calls.at(-1)?.[0];
+    info = latestProps.extraInfo(recoveredSnap);
+    rendered = render(
+      <>
+        {info.map((item: any) => (
+          <div key={String(item.name)}>{item.value}</div>
+        ))}
+      </>
+    );
+    expect(rendered.getByLabelText('Readiness State: Available')).toBeInTheDocument();
+    expect(rendered.getByLabelText('Satisfied rules: 1')).toBeInTheDocument();
+    expect(rendered.queryByText('readiness.example.org/gpu:NoSchedule')).not.toBeInTheDocument();
+  });
 });

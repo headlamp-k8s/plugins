@@ -55,6 +55,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
+  useThrottle: (value: any) => value,
   PageGrid: ({ children }: any) => <div data-testid="page-grid">{children}</div>,
   SectionBox: ({ title, extra, children }: any) => (
     <div data-testid="section-box">
@@ -216,6 +217,33 @@ describe('LandingPage', () => {
     expect(screen.getByText('rule-live-present')).toBeInTheDocument();
     expect(screen.getByText('rule-with-errors')).toBeInTheDocument();
     expect(screen.getByText('rule-pending-sync')).toBeInTheDocument();
+  });
+
+  it('updates the overview when the last of 1,500 nodes changes in one of 20 rules', () => {
+    const rules = Array.from({ length: 20 }, (_, ruleIndex) => ({
+      metadata: { name: `scale-rule-${ruleIndex}`, generation: 1 },
+      spec: { dryRun: false },
+      status: {
+        observedGeneration: 1,
+        nodeEvaluations: Array.from({ length: 1500 }, (_, i) => ({
+          nodeName: `kwok-node-${i}`,
+          taintStatus: 'Absent',
+        })),
+      },
+    }));
+    mockRuleUseList.mockReturnValue([rules, null]);
+    const { rerender } = render(<LandingPage />);
+    expect(screen.getByText('Total Rules').closest('div')).toHaveTextContent('20');
+    expect(screen.getByText('Taints Present').closest('div')).toHaveTextContent('0');
+
+    const last = rules[19];
+    const nodeEvaluations = [...last.status.nodeEvaluations];
+    nodeEvaluations[1499] = { ...nodeEvaluations[1499], taintStatus: 'Present' };
+    const updated = { ...last, status: { ...last.status, nodeEvaluations } };
+    mockRuleUseList.mockReturnValue([[...rules.slice(0, 19), updated], null]);
+    rerender(<LandingPage />);
+    expect(screen.getByText('Taints Present').closest('div')).toHaveTextContent('1');
+    expect(screen.getByText('scale-rule-19')).toBeInTheDocument();
   });
 
   it('navigates to rules list on button click', () => {
@@ -426,5 +454,15 @@ describe('LandingPage', () => {
     expect(screen.getByText('rule-overlap')).toBeInTheDocument();
     expect(screen.getByText('1 node evaluation error')).toBeInTheDocument();
     expect(screen.queryByText(/taint present/i)).toBeNull();
+  });
+
+  it('maintains hook order when transitioning from loading (null) to loaded rules', () => {
+    mockRuleUseList.mockReturnValue([null, null]);
+    const { rerender } = render(<LandingPage />);
+    expect(screen.getByText('Loading Node Readiness Rules...')).toBeInTheDocument();
+
+    mockRuleUseList.mockReturnValue([[], null]);
+    rerender(<LandingPage />);
+    expect(screen.getByText('No Node Readiness Rules in Cluster')).toBeInTheDocument();
   });
 });
