@@ -173,6 +173,38 @@ describe('EvaluationRuleTable component', () => {
     expect(summary).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('keeps the inspected rule expanded when 20 rule evaluations refresh in a different order', () => {
+    const rules = Array.from({ length: 20 }, (_, index) => ({
+      ruleName: `scale-rule-${index}`,
+      ruleStatus: 'Satisfied' as const,
+      taintStatus: 'Absent' as const,
+      readinessConditions: [
+        {
+          type: 'ScaleReady',
+          requiredStatus: 'True' as const,
+          currentStatus: 'True' as const,
+        },
+      ],
+    }));
+    const { rerender } = render(<EvaluationRuleTable rules={rules} />);
+    fireEvent.click(screen.getByText('scale-rule-19'));
+    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent('1/1');
+
+    const updated = {
+      ...rules[19],
+      ruleStatus: 'Unsatisfied' as const,
+      taintStatus: 'Present' as const,
+      readinessConditions: [
+        { ...rules[19].readinessConditions[0], currentStatus: 'False' as const },
+      ],
+    };
+    rerender(<EvaluationRuleTable rules={[updated, ...rules.slice(0, 19)]} />);
+    const refreshed = screen.getByRole('button', { expanded: true });
+    expect(refreshed).toHaveTextContent('scale-rule-19');
+    expect(refreshed).toHaveTextContent('0/1');
+    expect(refreshed).toHaveTextContent('Unsatisfied');
+  });
+
   it('correctly evaluates defaultStatus fallback and indeterminate Unknown conditions (NRC #345)', () => {
     const mockRules = [
       {
@@ -334,5 +366,36 @@ describe('EvaluationRuleTable component', () => {
       .getAllByTestId('status-label')
       .filter(el => el.getAttribute('data-status') === 'error');
     expect(errorLabels).toHaveLength(0);
+  });
+
+  it('paginates and filters rule evaluations at the 100-rule CRD upper bound', () => {
+    const mockRules = Array.from({ length: 100 }, (_, index) => ({
+      ruleName: `scale-rule-${String(index).padStart(2, '0')}`,
+      enforcementMode: 'continuous' as const,
+      conditionPolicy: 'allOf' as const,
+      ruleStatus: 'Satisfied' as const,
+      taintStatus: 'Absent' as const,
+      readinessConditions: [
+        {
+          type: `Condition${index}`,
+          requiredStatus: 'True' as const,
+          currentStatus: 'True' as const,
+        },
+      ],
+    }));
+
+    render(<EvaluationRuleTable rules={mockRules} />);
+
+    // Page 1 shows first 25 rules, not rule 99
+    expect(screen.getByText('scale-rule-00')).toBeInTheDocument();
+    expect(screen.getByText('scale-rule-24')).toBeInTheDocument();
+    expect(screen.queryByText('scale-rule-25')).not.toBeInTheDocument();
+
+    // Filter narrows straight to rule 99 across all pages
+    fireEvent.change(screen.getByLabelText('Filter evaluated rules by name'), {
+      target: { value: 'scale-rule-99' },
+    });
+    expect(screen.getByText('scale-rule-99')).toBeInTheDocument();
+    expect(screen.queryByText('scale-rule-00')).not.toBeInTheDocument();
   });
 });

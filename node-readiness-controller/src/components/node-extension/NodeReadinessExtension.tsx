@@ -13,6 +13,7 @@ import {
   getEvaluationSummary,
   nrcRouteNames,
 } from '../../utils';
+import { ActiveTaintChips } from '../common';
 
 export interface NodeReadinessExtensionProps {
   /** The Kubernetes Node resource passed by Headlamp's details view section processor. */
@@ -110,25 +111,16 @@ function NodeReadinessLookup({ nodeName, cluster }: NodeReadinessLookupProps) {
               <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
                 Active Taints:
               </Typography>
-              {activeTaints.length > 0 ? (
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                  {activeTaints.map(t => (
-                    <Chip
-                      key={t}
-                      label={t}
-                      size="small"
-                      color="warning"
-                      variant="outlined"
-                      aria-label={`Active taint: ${t}`}
-                      sx={{ fontWeight: 600 }}
-                    />
-                  ))}
-                </Box>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  None
-                </Typography>
-              )}
+              <ActiveTaintChips
+                taints={activeTaints}
+                maxVisible={5}
+                fontWeight={600}
+                emptyFallback={
+                  <Typography variant="body2" color="text.secondary">
+                    None
+                  </Typography>
+                }
+              />
             </Box>
           </Box>
 
@@ -263,6 +255,7 @@ function NodeReadinessLookup({ nodeName, cluster }: NodeReadinessLookupProps) {
               },
             ]}
             data={rules}
+            rowsPerPage={[10, 25, 50]}
             emptyMessage="No readiness rules currently evaluated for this node."
           />
         </Box>
