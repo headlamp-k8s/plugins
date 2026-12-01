@@ -18,11 +18,10 @@ import { render } from '@testing-library/react';
 import React from 'react';
 import type { KRevisionResource, KService } from '../../../../../resources/knative';
 
-// Hoisted test state: survives vi.mock factory hoisting and is accessible
-// in both the mock body and test assertions.
 const testState = vi.hoisted(() => ({
   tableRenderCount: 0,
   latestData: [] as Array<{ id?: string; percent?: number }>,
+  isEditMode: false,
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
@@ -41,7 +40,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
 }));
 
 vi.mock('../../hooks/useKServiceEditMode', () => ({
-  useKServiceEditMode: () => ({ isEditMode: false, setIsEditMode: () => {} }),
+  useKServiceEditMode: () => ({ isEditMode: testState.isEditMode, setIsEditMode: () => {} }),
 }));
 
 vi.mock('../../permissions/KServicePermissionsProvider', () => ({
@@ -54,7 +53,6 @@ vi.mock('../../../../common/notifications/useNotify', () => ({
 
 import TrafficSplittingSection from './TrafficSplittingSection';
 
-// Minimal KService fixture.
 function makeKService(): KService {
   const kservice = {
     metadata: {
@@ -105,6 +103,7 @@ describe('TrafficSplittingSection', () => {
   beforeEach(() => {
     testState.tableRenderCount = 0;
     testState.latestData = [];
+    testState.isEditMode = false;
   });
 
   afterEach(() => {
@@ -122,16 +121,51 @@ describe('TrafficSplittingSection', () => {
       )
     ).not.toThrow();
 
-    // The component rendered at least once and stayed below the loop guard.
     expect(testState.tableRenderCount).toBeGreaterThan(0);
     expect(testState.tableRenderCount).toBeLessThanOrEqual(20);
 
-    // The component settled with the expected initialized traffic data.
     expect(testState.latestData).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: 'hello-00001',
         }),
+      ])
+    );
+  });
+
+  it('resets state when switching from edit mode back to view mode', () => {
+    const kservice = makeKService();
+    const revisions = makeRevisions();
+
+    testState.isEditMode = true;
+    const { rerender } = render(
+      <TrafficSplittingSection
+        cluster="test-cluster"
+        kservice={kservice}
+        revisions={revisions}
+      />
+    );
+
+    const countAfterEditRender = testState.tableRenderCount;
+
+    testState.isEditMode = false;
+    rerender(
+      <TrafficSplittingSection
+        cluster="test-cluster"
+        kservice={kservice}
+        revisions={revisions}
+      />
+    );
+
+    // The reset effect fires on isEditMode false and calls resetSection(), which
+    // writes to state and causes at least one additional render cycle beyond the
+    // rerender itself. Without the [isEditMode] dependency the transition would
+    // not trigger resetSection and the extra render would not occur.
+    expect(testState.tableRenderCount).toBeGreaterThan(countAfterEditRender + 1);
+
+    expect(testState.latestData).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'hello-00001' }),
       ])
     );
   });
