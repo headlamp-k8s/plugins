@@ -65,6 +65,9 @@ For detailed instructions, see the [Headlamp Plugin Installation documentation](
 
 ## Development
 
+See the [architecture overview](docs/architecture.md) for the repository
+structure and shared plugin tooling.
+
 For examples of plugins created for learning and documentation purposes, please refer to the [examples folder](https://github.com/headlamp-k8s/headlamp/tree/main/plugins#plugins) in Headlamp's repository.
 
 ## Contributing & Reporting Bugs
