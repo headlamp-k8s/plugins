@@ -39,6 +39,7 @@ import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { EditorDialog } from './EditorDialog';
+import { filterReleases } from './filterReleases';
 import { ReleaseActionsMenu } from './ReleaseActionsMenu';
 import { ReleaseFilters } from './ReleaseFilters';
 import { RollbackDialog } from './RollbackDialog';
@@ -204,13 +205,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const filteredReleases = useMemo(() => {
     if (!releases) return null;
 
-    return releases.filter(release => {
-      const matchesName =
-        !nameFilter || release.name.toLowerCase().includes(nameFilter.toLowerCase());
-      const matchesNamespace = !namespaceFilter || release.namespace === namespaceFilter;
-
-      return matchesName && matchesNamespace;
-    });
+    return filterReleases(releases, nameFilter, namespaceFilter);
   }, [releases, nameFilter, namespaceFilter]);
 
   const availableNamespaces = useMemo(() => {
@@ -694,7 +689,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
               getter: release => formatVersion(latestMap[release?.name]),
             },
             {
-              label: t('Version'),
+              label: t('Revision'),
               getter: release => release.version,
               sort: true,
             },
