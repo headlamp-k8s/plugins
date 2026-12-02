@@ -180,7 +180,20 @@ describe('catalog host filtering', () => {
     const query = queries().find(q => !q.has('org'))!;
     expect(query.get('official')).toBe('true');
     expect(query.get('verified_publisher')).toBe('true');
-    expect(screen.getByRole('checkbox', { name: 'Only Official' })).toHaveProperty('checked', true);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Only official plugins, Only verified publishers, Filters (2)',
+      })
+    );
+    expect(screen.getByRole('dialog', { name: 'Filters' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Only official plugins' })).toHaveProperty(
+      'checked',
+      true
+    );
+    expect(screen.getByRole('checkbox', { name: 'Only verified publishers' })).toHaveProperty(
+      'checked',
+      true
+    );
   });
 
   it('keeps stock official/verified queries and Headlamp organization results', async () => {
@@ -202,10 +215,56 @@ describe('catalog host filtering', () => {
         .find(q => !q.has('org'))
         ?.get('verified_publisher')
     ).toBe('true');
-    expect(screen.getByRole('checkbox', { name: 'Only Official' })).toHaveProperty(
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Only verified publishers, Filters (1)',
+      })
+    );
+    expect(screen.getByRole('checkbox', { name: 'Only official plugins' })).toHaveProperty(
       'checked',
       false
     );
+    expect(screen.getByRole('checkbox', { name: 'Only verified publishers' })).toHaveProperty(
+      'checked',
+      true
+    );
+  });
+
+  it('confirms before disabling a publisher filter and closes the dialog after confirming', async () => {
+    render(<PluginList />);
+    await screen.findByText(flux.display_name);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Only official plugins, Only verified publishers, Filters (2)',
+      })
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only verified publishers' }));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Do you want to show plugins from unverified publishers?'
+    );
+    expect(configStore.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(configStore.update).toHaveBeenCalledExactlyOnceWith({
+      displayOnlyVerifiedPlugins: false,
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('enables a disabled publisher filter without confirmation', async () => {
+    state.config = { displayOnlyOfficialPlugins: false };
+    render(<PluginList />);
+    await screen.findByText(flux.display_name);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Only verified publishers, Filters (1)',
+      })
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only official plugins' }));
+    expect(configStore.update).toHaveBeenCalledExactlyOnceWith({
+      displayOnlyOfficialPlugins: true,
+    });
+    expect(screen.getByRole('dialog', { name: 'Filters' })).toBeTruthy();
+    expect(screen.queryByText('Do you want to show non-official plugins?')).toBeNull();
   });
 
   it('shows only allowlisted identities in AKS mode, without official/verified flags', async () => {
