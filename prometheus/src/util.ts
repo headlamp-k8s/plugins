@@ -266,6 +266,40 @@ export function escapePrometheusLabelValue(value: string) {
 }
 
 /**
+ * Returns a PromQL regex matching the names of the pods that a Job, or the Jobs of a CronJob,
+ * create. A Job names its pods `<job>-<5 random characters>`, or `<job>-<index>-<5 random
+ * characters>` when it's Indexed, and a CronJob names its Jobs `<cronjob>-<scheduled time in
+ * minutes>`. Matching that shape, rather than every pod starting with the name, leaves out the
+ * pods of most other workloads whose names start with the same prefix.
+ *
+ * Pod name prefixes are cut to 58 characters, so the pods of a Job named with over 57
+ * characters, or over 48 for a CronJob, aren't matched. With Indexed Jobs, the limit is lower
+ * by the length of `<index>-`.
+ *
+ * @param kind - `Job` or `CronJob`.
+ * @param job - The Job or CronJob.
+ * @returns The regex, for a `pod=~` matcher.
+ */
+export function jobPodNamePattern(
+  kind: 'Job' | 'CronJob',
+  job: {
+    metadata: { name: string };
+    spec?: { completionMode?: string; jobTemplate?: { spec?: { completionMode?: string } } };
+  }
+) {
+  // A name can have dots, which would match any character. `[.]` needs no escaping inside a
+  // PromQL string, unlike `\.`.
+  const jobName = job.metadata.name.replace(/\./g, '[.]');
+  if (kind === 'CronJob') {
+    // The scheduled time, in minutes since 1970, has 8 digits. The index is optional because
+    // a CronJob's template can change completion mode, while its existing Jobs keep theirs.
+    return `${jobName}-[0-9]{8,}-([0-9]+-)?[a-z0-9]{5}`;
+  }
+  const index = job.spec?.completionMode === 'Indexed' ? '[0-9]+-' : '';
+  return `${jobName}-${index}[a-z0-9]{5}`;
+}
+
+/**
  * Creates a formatter function that formats timestamps based on the given interval.
  * The formatter maintains state to avoid rendering duplicate timestamps.
  *
