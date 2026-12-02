@@ -51,6 +51,7 @@ export const CapiWorkersChart = (props: CapiWorkersChartProps) => {
       strokeColor: alpha(blue[600], 0.8),
       fillColor: alpha(blue[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.maxWorkersQuery,
@@ -58,6 +59,7 @@ export const CapiWorkersChart = (props: CapiWorkersChartProps) => {
       strokeColor: alpha(green[600], 0.8),
       fillColor: alpha(green[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
   ];
 
