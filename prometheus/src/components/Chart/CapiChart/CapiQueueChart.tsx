@@ -52,6 +52,7 @@ export const CapiQueueChart = (props: CapiQueueChartProps) => {
       strokeColor: alpha(orange[600], 0.8),
       fillColor: alpha(orange[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.addsRateQuery,
@@ -59,6 +60,7 @@ export const CapiQueueChart = (props: CapiQueueChartProps) => {
       strokeColor: alpha(purple[600], 0.8),
       fillColor: alpha(purple[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.retriesRateQuery,
@@ -66,6 +68,7 @@ export const CapiQueueChart = (props: CapiQueueChartProps) => {
       strokeColor: alpha(red[600], 0.8),
       fillColor: alpha(red[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
   ];
 

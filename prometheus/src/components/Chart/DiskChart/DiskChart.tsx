@@ -50,18 +50,20 @@ export function DiskChart(props: DiskChartProps) {
     <Chart
       plots={[
         {
-          query: props.usageQuery,
-          name: t('usage'),
-          strokeColor: '#CDC300',
-          fillColor: '#FFF178',
-          dataProcessor: dataProcessor,
-        },
-        {
           query: props.capacityQuery,
           name: t('capacity'),
           strokeColor: '#006B58',
           fillColor: '#98F6DC',
           dataProcessor: dataProcessor,
+          stackId: null,
+        },
+        {
+          query: props.usageQuery,
+          name: t('usage'),
+          strokeColor: '#CDC300',
+          fillColor: '#FFF178',
+          dataProcessor: dataProcessor,
+          stackId: null,
         },
       ]}
       xAxisProps={{
@@ -84,7 +86,7 @@ export function DiskChart(props: DiskChartProps) {
         },
       }}
       yAxisProps={{
-        domain: ['dataMin', 'auto'],
+        domain: [0, 'auto'],
         tick: ({ x, y, payload }) => (
           <g transform={`translate(${x},${y})`} fill={theme.palette.chartStyles.labelColor}>
             <text x={-35} y={0} dy={0} textAnchor="middle">
