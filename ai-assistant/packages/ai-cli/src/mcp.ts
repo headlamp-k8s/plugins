@@ -14,48 +14,153 @@
  * limitations under the License.
  */
 
-import type { MCPSettings } from '@headlamp-k8s/ai-common/mcp/types';
-import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { MCPServer, MCPSettings } from '@headlamp-k8s/ai-common/mcp/types';
 import { MultiServerMCPClient } from '@langchain/mcp-adapters';
 
-/** Initialises MCP tools from MCPSettings. Returns a bound model and a cleanup fn. */
-export async function initMCPTools(
-  model: BaseChatModel,
-  mcpConfig: MCPSettings | undefined
-): Promise<{ model: BaseChatModel; cleanup: () => Promise<void> }> {
-  const noop = async () => {};
-  if (!mcpConfig?.enabled || !mcpConfig.servers?.length) return { model, cleanup: noop };
+/** Minimal shape of a tool the assistant session can run. */
+export interface MCPTool {
+  name: string;
+  invoke(input: unknown): Promise<unknown> | unknown;
+}
 
-  const mcpServers: Record<string, any> = {};
-  for (const server of mcpConfig.servers) {
-    if (!server.enabled || !server.name || !server.command) continue;
-    mcpServers[server.name] = {
+/** Tools loaded from the configured MCP servers, plus a function that stops them. */
+export interface LoadedMCPTools {
+  /** Tools named `<server>__<tool>`. Empty when MCP is disabled or no server started. */
+  tools: MCPTool[];
+  /** Names of the servers that were started. */
+  serverNames: string[];
+  /** Stops all MCP server processes. Safe to call more than once. */
+  cleanup: () => Promise<void>;
+}
+
+/** Minimal MCP client surface used by the loader, injectable for tests. */
+export interface MCPClientLike {
+  getTools(): Promise<MCPTool[]>;
+  close(): Promise<void>;
+}
+
+/** Options for {@link loadMCPTools}. */
+export interface LoadMCPToolsOptions {
+  /** Receives a message for each server or load failure. */
+  onWarning?: (message: string) => void;
+  /** Creates the MCP client. Defaults to a `MultiServerMCPClient`. */
+  createClient?: (
+    mcpServers: Record<string, MCPServerConnection>,
+    onConnectionError: (args: { serverName: string; error?: unknown }) => void
+  ) => MCPClientLike;
+}
+
+/** Stdio connection settings passed to the MCP client for one server. */
+export interface MCPServerConnection {
+  transport: 'stdio';
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  restart: { enabled: boolean; maxAttempts: number; delayMs: number };
+}
+
+/**
+ * Returns the servers that should be started: MCP must be enabled globally and
+ * the server must be enabled and have a name and a command.
+ */
+export function getEnabledMCPServers(settings: MCPSettings | undefined): MCPServer[] {
+  if (!settings?.enabled || !Array.isArray(settings.servers)) return [];
+  return settings.servers.filter(server => server.enabled && server.name && server.command);
+}
+
+/** Names of the enabled servers that run their tools without prompting. */
+export function getAutoApprovedMCPServers(settings: MCPSettings | undefined): string[] {
+  return getEnabledMCPServers(settings)
+    .filter(server => server.autoApprove)
+    .map(server => server.name);
+}
+
+/** Builds the stdio connection settings for each server, inheriting the CLI's environment. */
+export function buildMCPServerConnections(
+  servers: MCPServer[]
+): Record<string, MCPServerConnection> {
+  const connections: Record<string, MCPServerConnection> = {};
+  for (const server of servers) {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries({ ...process.env, ...server.env })) {
+      if (typeof value === 'string') env[key] = value;
+    }
+    connections[server.name] = {
       transport: 'stdio',
       command: server.command,
       args: server.args || [],
-      env: server.env ? { ...process.env, ...server.env } : (process.env as Record<string, string>),
+      env,
       restart: { enabled: true, maxAttempts: 3, delayMs: 2000 },
     };
   }
+  return connections;
+}
 
-  if (Object.keys(mcpServers).length === 0) return { model, cleanup: noop };
+const noTools = (): LoadedMCPTools => ({
+  tools: [],
+  serverNames: [],
+  cleanup: async () => {},
+});
 
-  const client = new MultiServerMCPClient({ mcpServers });
-  const tools = await client.getTools();
-  if (!tools?.length) {
-    await client.close();
-    return { model, cleanup: noop };
+/**
+ * Starts the enabled MCP servers and loads their tools.
+ *
+ * A server that fails to start is reported through `onWarning` and skipped, so
+ * the other servers and the built-in tools still work.
+ */
+export async function loadMCPTools(
+  settings: MCPSettings | undefined,
+  options: LoadMCPToolsOptions = {}
+): Promise<LoadedMCPTools> {
+  const servers = getEnabledMCPServers(settings);
+  if (servers.length === 0) return noTools();
+
+  const warn = options.onWarning ?? (() => {});
+  const connections = buildMCPServerConnections(servers);
+  const onConnectionError = ({ serverName, error }: { serverName: string; error?: unknown }) => {
+    const reason = error instanceof Error ? error.message : String(error ?? 'unknown error');
+    warn(`MCP server "${serverName}" failed to start: ${reason}`);
+  };
+  const createClient =
+    options.createClient ??
+    ((mcpServers, onError) =>
+      new MultiServerMCPClient({
+        mcpServers,
+        // Prefix tool names with the server name, which also keeps tools from
+        // different servers apart and matches the per-server auto-approve rule.
+        prefixToolNameWithServerName: true,
+        throwOnLoadError: false,
+        onConnectionError: onError,
+      }) as unknown as MCPClientLike);
+
+  const client = createClient(connections, onConnectionError);
+  let closed = false;
+  const cleanup = async () => {
+    if (closed) return;
+    closed = true;
+    try {
+      await client.close();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  let tools: MCPTool[];
+  try {
+    tools = (await client.getTools()) ?? [];
+  } catch (error) {
+    warn(`Could not load MCP tools: ${error instanceof Error ? error.message : String(error)}`);
+    await cleanup();
+    return noTools();
   }
 
-  const boundModel = model.bindTools!(tools) as BaseChatModel;
-  return {
-    model: boundModel,
-    cleanup: async () => {
-      try {
-        await client.close();
-      } catch {
-        /* ignore */
-      }
-    },
-  };
+  if (tools.length === 0) {
+    await cleanup();
+    return noTools();
+  }
+
+  const serverNames = Object.keys(connections).filter(name =>
+    tools.some(tool => tool.name.startsWith(`${name}__`))
+  );
+  return { tools, serverNames, cleanup };
 }
