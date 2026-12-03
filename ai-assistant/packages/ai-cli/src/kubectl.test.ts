@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
-import { buildKubectlArgs, createKubectlTool } from './kubectl.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ execFileSync: vi.fn() }));
+vi.mock('child_process', () => ({ execFileSync: mocks.execFileSync }));
+
+import { buildKubectlArgs, createKubectlTool, shouldRetryPatchAsMerge } from './kubectl.js';
 
 describe('createKubectlTool', () => {
   it('returns a tool with the correct name and schema', () => {
@@ -94,17 +98,98 @@ describe('buildKubectlArgs', () => {
     expect(result.input).toBeUndefined();
   });
 
-  it('PATCH produces kubectl patch --raw with stdin', () => {
+  it('PATCH produces kubectl patch with resource, name, namespace and a strategic patch', () => {
     const body = '{"metadata":{"labels":{"env":"prod"}}}';
     const result = buildKubectlArgs('/api/v1/namespaces/default/pods/my-pod', 'PATCH', body);
     expect(result.args).toEqual([
       'patch',
-      '--raw',
-      '/api/v1/namespaces/default/pods/my-pod',
-      '-f',
-      '-',
+      'pods',
+      'my-pod',
+      '--namespace',
+      'default',
+      '--type',
+      'strategic',
+      `--patch=${body}`,
     ]);
-    expect(result.input).toBe(body);
+    expect(result.args).not.toContain('--raw');
+    expect(result.input).toBeUndefined();
+  });
+
+  it('PATCH can request a merge patch', () => {
+    const result = buildKubectlArgs(
+      '/api/v1/nodes/node-1',
+      'PATCH',
+      '{"spec":{}}',
+      undefined,
+      'merge'
+    );
+    expect(result.args).toEqual([
+      'patch',
+      'nodes',
+      'node-1',
+      '--type',
+      'merge',
+      '--patch={"spec":{}}',
+    ]);
+  });
+
+  it('PATCH maps grouped API paths to resource.version.group', () => {
+    const result = buildKubectlArgs(
+      '/apis/apps/v1/namespaces/default/deployments/web/scale',
+      'PATCH',
+      '{"spec":{"replicas":3}}'
+    );
+    expect(result.args).toEqual([
+      'patch',
+      'deployments.v1.apps',
+      'web',
+      '--namespace',
+      'default',
+      '--subresource',
+      'scale',
+      '--type',
+      'strategic',
+      '--patch={"spec":{"replicas":3}}',
+    ]);
+  });
+
+  it('PATCH treats /namespaces/<name> as the Namespace object, not a namespace scope', () => {
+    const result = buildKubectlArgs('/api/v1/namespaces/staging', 'PATCH', '{"metadata":{}}');
+    expect(result.args.slice(0, 3)).toEqual(['patch', 'namespaces', 'staging']);
+    expect(result.args).not.toContain('--namespace');
+  });
+
+  it('PATCH supports status subresource on a Namespace', () => {
+    const result = buildKubectlArgs('/api/v1/namespaces/staging/status', 'PATCH', '{"status":{}}');
+    expect(result.args.slice(0, 3)).toEqual(['patch', 'namespaces', 'staging']);
+    expect(result.args).toContain('--subresource');
+  });
+
+  it.each([
+    ['/api/v1/pods', 'must identify a single object'],
+    ['/api/v1/namespaces/default/pods', 'must identify a single object'],
+    [
+      '/apis/apps/v1/namespaces/default/deployments/web/scale/extra',
+      'must identify a single object',
+    ],
+    ['/healthz/ping', 'expected /api/<version>'],
+    ['/api/v1/namespaces/default/pods/--all', 'unsupported segment'],
+    ['/api/v1/namespaces/-n/pods/web', 'unsupported segment'],
+  ])('PATCH rejects invalid target %s', (url, message) => {
+    expect(() => buildKubectlArgs(url, 'PATCH', '{"a":1}')).toThrow(message);
+  });
+
+  it('PATCH rejects query strings', () => {
+    expect(() =>
+      buildKubectlArgs('/api/v1/namespaces/default/pods/p?dryRun=All', 'PATCH', '{"a":1}')
+    ).toThrow('must not include a query string');
+  });
+
+  it('PATCH requires a valid JSON body', () => {
+    const url = '/api/v1/namespaces/default/pods/p';
+    expect(() => buildKubectlArgs(url, 'PATCH')).toThrow('requires a JSON patch body');
+    expect(() => buildKubectlArgs(url, 'PATCH', '  ')).toThrow('requires a JSON patch body');
+    expect(() => buildKubectlArgs(url, 'PATCH', '{not json')).toThrow('must be valid JSON');
   });
 
   it('throws on unsupported method', () => {
@@ -162,5 +247,88 @@ describe('buildKubectlArgs read-only enforcement', () => {
     expect(() =>
       buildKubectlArgs('/api/v1/namespaces/default/pods', method, undefined, readOnlyMethods)
     ).toThrow(`Method ${method} is not allowed`);
+  });
+});
+
+describe('kubectl tool PATCH execution', () => {
+  const url = '/apis/example.com/v1/namespaces/default/widgets/w1';
+  const body = '{"spec":{"size":2}}';
+
+  beforeEach(() => {
+    mocks.execFileSync.mockReset();
+  });
+
+  it('runs kubectl patch without --raw', async () => {
+    mocks.execFileSync.mockReturnValue('widget patched');
+    const tool = createKubectlTool({ readOnly: false });
+    const output = await tool.invoke({ url, method: 'PATCH', body });
+    expect(output).toBe('widget patched');
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(1);
+    const [program, args] = mocks.execFileSync.mock.calls[0];
+    expect(program).toBe('kubectl');
+    expect(args[0]).toBe('patch');
+    expect(args).not.toContain('--raw');
+    expect(args).toContain('strategic');
+  });
+
+  it('retries as a merge patch when the resource rejects strategic patches', async () => {
+    mocks.execFileSync
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error('failed'), {
+          stderr:
+            'Error from server (UnsupportedMediaType): the body of the request was in an unknown format',
+        });
+      })
+      .mockReturnValueOnce('widget patched');
+    const tool = createKubectlTool({ readOnly: false });
+    const output = await tool.invoke({ url, method: 'PATCH', body });
+    expect(output).toBe('widget patched');
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(2);
+    expect(mocks.execFileSync.mock.calls[0][1]).toContain('strategic');
+    expect(mocks.execFileSync.mock.calls[1][1]).toContain('merge');
+  });
+
+  it('does not retry unrelated PATCH failures', async () => {
+    mocks.execFileSync.mockImplementation(() => {
+      throw Object.assign(new Error('failed'), { stderr: 'Error from server (Forbidden): nope' });
+    });
+    const tool = createKubectlTool({ readOnly: false });
+    const output = JSON.parse(String(await tool.invoke({ url, method: 'PATCH', body })));
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(1);
+    expect(output.error).toBe(true);
+    expect(output.message).toContain('Forbidden');
+  });
+
+  it('does not retry non-PATCH failures', async () => {
+    mocks.execFileSync.mockImplementation(() => {
+      throw Object.assign(new Error('failed'), { stderr: 'UnsupportedMediaType' });
+    });
+    const tool = createKubectlTool({ readOnly: false });
+    await tool.invoke({ url, method: 'PUT', body });
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a validation error for a PATCH without a body', async () => {
+    const tool = createKubectlTool({ readOnly: false });
+    const output = JSON.parse(String(await tool.invoke({ url, method: 'PATCH' })));
+    expect(output.error).toBe(true);
+    expect(output.message).toContain('requires a JSON patch body');
+    expect(mocks.execFileSync).not.toHaveBeenCalled();
+  });
+
+  it('stays blocked in read-only mode', async () => {
+    const tool = createKubectlTool();
+    const output = JSON.parse(String(await tool.invoke({ url, method: 'PATCH', body })));
+    expect(output.error).toBe(true);
+    expect(mocks.execFileSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('shouldRetryPatchAsMerge', () => {
+  it('matches strategic merge patch rejections only', () => {
+    expect(shouldRetryPatchAsMerge('Error from server (UnsupportedMediaType): bad')).toBe(true);
+    expect(shouldRetryPatchAsMerge('strategic merge patch is not supported')).toBe(true);
+    expect(shouldRetryPatchAsMerge('Error from server (NotFound): pods "x" not found')).toBe(false);
+    expect(shouldRetryPatchAsMerge('')).toBe(false);
   });
 });
