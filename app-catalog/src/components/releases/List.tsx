@@ -27,6 +27,7 @@ import {
 import { Box, Checkbox } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import semver from 'semver';
 import { fetchLatestAppVersion } from '../../api/charts';
 import {
   deleteRelease,
@@ -130,6 +131,20 @@ function formatVersion(v?: string) {
   return s;
 }
 
+function compareAppVersions(left: string, right: string) {
+  const leftVersion = formatVersion(left);
+  const rightVersion = formatVersion(right);
+  const leftSemver = semver.valid(leftVersion);
+  const rightSemver = semver.valid(rightVersion);
+  if (leftSemver && rightSemver) {
+    return semver.compare(leftSemver, rightSemver);
+  }
+  if (leftSemver || rightSemver) {
+    return leftSemver ? -1 : 1;
+  }
+  return leftVersion.localeCompare(rightVersion, undefined, { numeric: true });
+}
+
 /**
  * ReleaseList component displays a list of installed Helm releases.
  *
@@ -141,8 +156,9 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const { t } = useTranslation();
   const [releases, setReleases] = useState<Release[] | null>(null);
   const [latestMap, setLatestMap] = useState<Record<string, string>>({});
-  const [nameFilter, setNameFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [openDeleteAlert, setOpenDeleteAlert] = useState<boolean>(false);
   const [rollbackPopup, setRollbackPopup] = useState<boolean>(false);
   const [selectedRelease, setSelectedRelease] = useState<Release | null>(null);
@@ -204,14 +220,19 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const filteredReleases = useMemo(() => {
     if (!releases) return null;
 
+    const query = search.trim().toLowerCase();
     return releases.filter(release => {
-      const matchesName =
-        !nameFilter || release.name.toLowerCase().includes(nameFilter.toLowerCase());
+      const matchesSearch =
+        !query ||
+        [release.name, release.namespace, release.chart?.metadata?.name].some(value =>
+          value?.toLowerCase().includes(query)
+        );
       const matchesNamespace = !namespaceFilter || release.namespace === namespaceFilter;
+      const matchesStatus = !statusFilter || release.info.status === statusFilter;
 
-      return matchesName && matchesNamespace;
+      return matchesSearch && matchesNamespace && matchesStatus;
     });
-  }, [releases, nameFilter, namespaceFilter]);
+  }, [releases, search, namespaceFilter, statusFilter]);
 
   const availableNamespaces = useMemo(() => {
     if (!releases) return [];
@@ -219,6 +240,11 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
     const namespaces = new Set(releases.map(r => r.namespace));
     return Array.from(namespaces).sort();
   }, [releases]);
+
+  const availableStatuses = useMemo(
+    () => [...new Set((releases ?? []).map(release => release.info.status).filter(Boolean))].sort(),
+    [releases]
+  );
 
   // Count how many of the currently visible (filtered) releases are selected
   const selectedVisibleCount = useMemo(() => {
@@ -604,11 +630,14 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
         actions={[
           <ReleaseFilters
             key="filters"
-            nameFilter={nameFilter}
+            search={search}
             namespaceFilter={namespaceFilter}
+            statusFilter={statusFilter}
             availableNamespaces={availableNamespaces}
-            onNameFilterChange={setNameFilter}
+            availableStatuses={availableStatuses}
+            onSearchChange={setSearch}
             onNamespaceFilterChange={setNamespaceFilter}
+            onStatusFilterChange={setStatusFilter}
           />,
         ]}
       />
@@ -659,6 +688,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
             },
             {
               label: t('Name'),
+              sort: (a, b) => a.name.localeCompare(b.name),
               getter: release => (
                 <Box display="flex" alignItems="center">
                   {release.chart.metadata.icon && (
@@ -688,6 +718,8 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
             {
               label: t('Current Version'),
               getter: release => formatVersion(release.chart.metadata.appVersion),
+              sort: (a, b) =>
+                compareAppVersions(a.chart.metadata.appVersion, b.chart.metadata.appVersion),
             },
             {
               label: t('Latest Version'),
@@ -700,6 +732,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
             },
             {
               label: t('Status'),
+              sort: (a, b) => a.info.status.localeCompare(b.info.status),
               getter: release => (
                 <StatusLabel status={release.info.status === 'deployed' ? 'success' : 'error'}>
                   {release.info.status}
