@@ -20,9 +20,10 @@ import {
   PageGrid,
   SectionBox,
   StatusLabel,
+  useThrottle,
 } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, CircularProgress, Typography } from '@mui/material';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import { CrdNotInstalled } from './components/common';
 import { MetricCardsGrid, RulesAttentionSection, StatusHeader } from './components/landing';
@@ -45,7 +46,8 @@ import {
  * @returns Rendered JSX LandingPage component.
  */
 export default function LandingPage() {
-  const [rules, rulesError] = NodeReadinessRule.useList();
+  const [rawRules, rulesError] = NodeReadinessRule.useList();
+  const rules = useThrottle(rawRules, 1000);
 
   // 1. Primary controller health check: Query the leader election Lease object
   // directly by name (`ba65f13e.readiness.node.x-k8s.io`, defined in cmd/main.go upstream).
@@ -87,6 +89,52 @@ export default function LandingPage() {
     now,
     hasRestrictedNamespaces,
   });
+
+  const {
+    totalRules,
+    rulesWithTaintsPresent,
+    rulesWithEvaluationErrors,
+    pendingSyncRules,
+    rulesNeedingAttention,
+  } = useMemo(() => {
+    if (!rules) {
+      return {
+        totalRules: 0,
+        rulesWithTaintsPresent: 0,
+        rulesWithEvaluationErrors: 0,
+        pendingSyncRules: 0,
+        rulesNeedingAttention: [] as NonNullable<typeof rules>,
+      };
+    }
+
+    let taintCount = 0;
+    let errorCount = 0;
+    let pendingCount = 0;
+    const attention: NonNullable<typeof rules> = [];
+
+    for (const rule of rules) {
+      const stats = getRuleStats(rule);
+      const hasTaintPresent =
+        !stats.isDryRun && typeof stats.unsatisfied === 'number' && stats.unsatisfied > 0;
+      const hasEvaluationErrors = stats.failed > 0;
+      const pendingSync = isRulePendingSync(rule);
+
+      if (hasTaintPresent) taintCount += 1;
+      if (hasEvaluationErrors) errorCount += 1;
+      if (pendingSync) pendingCount += 1;
+      if (hasEvaluationErrors || hasTaintPresent || pendingSync) {
+        attention.push(rule);
+      }
+    }
+
+    return {
+      totalRules: rules.length,
+      rulesWithTaintsPresent: taintCount,
+      rulesWithEvaluationErrors: errorCount,
+      pendingSyncRules: pendingCount,
+      rulesNeedingAttention: attention,
+    };
+  }, [rules]);
 
   if (rulesError) {
     const isForbidden = isForbiddenError(rulesError);
@@ -175,35 +223,6 @@ export default function LandingPage() {
       </Box>
     );
   }
-
-  // 1. Total Rules: In-memory count of fetched NodeReadinessRule objects
-  const totalRules = rules.length;
-
-  // 2. Rules with Taints Present:
-  // Count of non-dry-run rules where at least one node evaluation currently reports taintStatus === 'Present'.
-  // Rules with spec.dryRun: true are strictly excluded because they do not actively enforce or apply taints.
-  const rulesWithTaintsPresent = rules.filter(rule => {
-    const stats = getRuleStats(rule);
-    return !stats.isDryRun && typeof stats.unsatisfied === 'number' && stats.unsatisfied > 0;
-  }).length;
-
-  // 3. Rules with Evaluation Errors:
-  // Count of rules where failedNodes is not empty (applies to both live and dry-run rules).
-  const rulesWithEvaluationErrors = rules.filter(rule => getRuleStats(rule).failed > 0).length;
-
-  // 4. Pending sync count:
-  const pendingSyncRules = rules.filter(isRulePendingSync).length;
-
-  // Rules Requiring Attention
-  const rulesNeedingAttention = rules.filter(rule => {
-    const stats = getRuleStats(rule);
-    const hasTaintPresent =
-      !stats.isDryRun && typeof stats.unsatisfied === 'number' && stats.unsatisfied > 0;
-    const hasEvaluationErrors = stats.failed > 0;
-    const isPendingSync = isRulePendingSync(rule);
-
-    return hasEvaluationErrors || hasTaintPresent || isPendingSync;
-  });
 
   const handleExploreRules = () => {
     try {

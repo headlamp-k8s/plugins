@@ -1,0 +1,87 @@
+{
+  "tier": 100,
+  "totalNREsExpected": 103,
+  "cold": {
+    "overviewColdMs": {
+      "samples": [1273, 1270, 1208],
+      "median": 1270,
+      "worst": 1273
+    },
+    "rulesColdMs": {
+      "samples": [1489, 1547, 1513],
+      "median": 1513,
+      "worst": 1547
+    },
+    "ruleListDecodedBytes": 1041311,
+    "evalColdMs": {
+      "samples": [1628, 1521, 1409],
+      "median": 1521,
+      "worst": 1628
+    },
+    "evalDecodedBytes": 2494476,
+    "mountedBodyRows": 15,
+    "evalDomNodes": 700
+  },
+  "warm": {
+    "baseHeapMiB": 53.6,
+    "afterHeapMiB": 108.6,
+    "heapDeltaMiB": 55,
+    "postNavHeapMiB": 189.2,
+    "postNavDeltaMiB": 135.6,
+    "searchMs": {
+      "samples": [499, 520, 498],
+      "median": 499,
+      "worst": 520
+    },
+    "clearSearchMs": {
+      "samples": [359, 320, 317],
+      "median": 320,
+      "worst": 359
+    },
+    "nextPageMs": {
+      "samples": [116, 100, 89],
+      "median": 100,
+      "worst": 116
+    },
+    "sortMs": null,
+    "detailNavMs": {
+      "samples": [1498, 1240, 1134],
+      "median": 1240,
+      "worst": 1498
+    },
+    "expandRule20Ms": 217,
+    "detailDomNodes": 873,
+    "detailVisitLinkOk": true,
+    "detailTaintChipCapOk": true,
+    "nativeNodeMs": 2123,
+    "nativeNodeOk": true
+  },
+  "live": {
+    "wsConnects": 240,
+    "singleNodeWatchToPaintMs": 1410,
+    "idleFramesPerSec": 0.1,
+    "idleBytesPerSec": 2608,
+    "patchStats": {
+      "nodes": 100,
+      "status": "True",
+      "errors": 0,
+      "elapsedSec": 5.86,
+      "rateNodesPerSec": 17.06
+    },
+    "reversePatchStats": {
+      "nodes": 100,
+      "status": "False",
+      "errors": 0,
+      "elapsedSec": 10.01,
+      "rateNodesPerSec": 9.99
+    },
+    "apiConvergedAvailable": true,
+    "fleetElapsedSec": 94.05,
+    "activeFramesPerSec": 1.3,
+    "activeBytesPerSec": 31779,
+    "longTaskCount": 0,
+    "maxLongTaskMs": 0,
+    "maxRafGapMs": 183,
+    "notAvailVisibleOnPage1": 0
+  }
+}

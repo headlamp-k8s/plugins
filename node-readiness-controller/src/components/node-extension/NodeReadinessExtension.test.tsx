@@ -304,4 +304,44 @@ describe('NodeReadinessExtension component', () => {
     rerender(<NodeReadinessExtension node={mockNode} />);
     expect(screen.getByTestId('section-Node Readiness Lifecycle')).toBeInTheDocument();
   });
+
+  it('caps rendered active taint chips and enables pagination for large rule sets', () => {
+    const rules = Array.from({ length: 30 }, (_, index) => ({
+      ruleName: `rule-${index}`,
+      ruleStatus: index < 8 ? ('Unsatisfied' as const) : ('Satisfied' as const),
+      taintStatus: index < 8 ? ('Present' as const) : ('Absent' as const),
+      taintKey: `readiness.example.org/taint-${index}`,
+      taintEffect: 'NoSchedule' as const,
+      enforcementMode: 'continuous' as const,
+    }));
+
+    mockUseGet.mockReturnValue([
+      {
+        state: 'NotAvailable',
+        status: { state: 'NotAvailable', rules },
+        rules,
+      },
+      null,
+    ]);
+
+    const mockNode = {
+      metadata: { name: 'heavy-node-01' },
+      getName: () => 'heavy-node-01',
+    };
+
+    render(<NodeReadinessExtension node={mockNode} />);
+
+    // 5 visible chips + "+3 more" overflow chip in the summary bar
+    expect(
+      screen.getByLabelText('Active taint: readiness.example.org/taint-0:NoSchedule')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Active taint: readiness.example.org/taint-4:NoSchedule')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Active taint: readiness.example.org/taint-5:NoSchedule')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('+3 more')).toBeInTheDocument();
+    expect(screen.getByText('Readiness Rules (30)')).toBeInTheDocument();
+  });
 });
