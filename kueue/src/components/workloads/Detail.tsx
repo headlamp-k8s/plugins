@@ -41,7 +41,6 @@ import {
   findWorkloadCondition,
   formatQuantity,
   getQuotaFitRows,
-  getWorkloadBlocker,
   getWorkloadTimeline,
   QuotaFitRow,
   renderPodSetRequests,
@@ -691,13 +690,7 @@ export function getBlockerSection(
   workload: Workload,
   title = 'Why is this Workload not admitted?'
 ) {
-  const blocker = getWorkloadBlocker(
-    workload.conditions,
-    workload.status.admissionChecks,
-    workload.status.requeueState,
-    workload.spec.active,
-    workload.status.admission
-  );
+  const blocker = workload.blocker;
 
   if (!blocker) {
     return null;
