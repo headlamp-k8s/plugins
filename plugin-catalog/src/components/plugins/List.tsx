@@ -18,10 +18,22 @@ import { Icon } from '@iconify/react';
 import { PluginManager, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConfirmDialog, SectionHeader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { Alert, Box, IconButton, Pagination, TextField, Tooltip } from '@mui/material';
-import { Typography } from '@mui/material';
-import { Switch } from '@mui/material';
-import { FormControlLabel } from '@mui/material';
+import {
+  Alert,
+  Badge,
+  Box,
+  Checkbox,
+  FormControlLabel,
+  IconButton,
+  List,
+  ListItem,
+  Pagination,
+  Popover,
+  Switch,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import semver from 'semver';
@@ -203,6 +215,8 @@ export interface PurePluginListProps {
   onPageChange: (event: React.ChangeEvent<unknown>, page: number) => void;
   isOfficialSwitchChecked: boolean;
   onOfficialSwitchChange: (isChecked: boolean) => void;
+  isVerifiedSwitchChecked: boolean;
+  onVerifiedSwitchChange: (isChecked: boolean) => void;
 }
 
 interface CatalogFilterSwitchProps {
@@ -218,16 +232,22 @@ function CatalogFilterSwitch({ onChange, isChecked, aksMode = false }: CatalogFi
   return (
     <>
       <FormControlLabel
-        control={<Switch defaultChecked size="small" inputProps={{ 'aria-label': label }} />}
+        control={
+          <Switch
+            checked={isChecked}
+            size="small"
+            inputProps={{ 'aria-label': label }}
+            onChange={() => {
+              if (isChecked) {
+                setIsConfirmOpen(true);
+              } else {
+                onChange(true);
+              }
+            }}
+          />
+        }
+        sx={{ gap: 1 }}
         label={<Typography>{label}</Typography>}
-        checked={isChecked}
-        onChange={() => {
-          if (isChecked) {
-            setIsConfirmOpen(true);
-          } else {
-            onChange(true);
-          }
-        }}
       />
       <ConfirmDialog
         // @ts-ignore
@@ -255,6 +275,128 @@ function CatalogFilterSwitch({ onChange, isChecked, aksMode = false }: CatalogFi
   );
 }
 
+interface CatalogFiltersProps {
+  isOfficialChecked: boolean;
+  onOfficialChange: (isChecked: boolean) => void;
+  isVerifiedChecked: boolean;
+  onVerifiedChange: (isChecked: boolean) => void;
+}
+
+interface CatalogFilterOption {
+  key: 'official' | 'verified';
+  label: string;
+  isChecked: boolean;
+  onChange: (isChecked: boolean) => void;
+  confirmationTitle: string;
+  confirmationDescription: string;
+}
+
+function CatalogFilters({
+  isOfficialChecked,
+  onOfficialChange,
+  isVerifiedChecked,
+  onVerifiedChange,
+}: CatalogFiltersProps) {
+  const { t } = useTranslation();
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [pendingFilter, setPendingFilter] = useState<CatalogFilterOption | null>(null);
+  const filters: CatalogFilterOption[] = [
+    {
+      key: 'official',
+      label: t('Only official plugins'),
+      isChecked: isOfficialChecked,
+      onChange: onOfficialChange,
+      confirmationTitle: t('Do you want to show non-official plugins?'),
+      confirmationDescription: t(
+        "Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
+      ),
+    },
+    {
+      key: 'verified',
+      label: t('Only verified publishers'),
+      isChecked: isVerifiedChecked,
+      onChange: onVerifiedChange,
+      confirmationTitle: t('Do you want to show plugins from unverified publishers?'),
+      confirmationDescription: t(
+        'Important: Plugins from unverified publishers have not had their publisher identity confirmed on Artifact Hub. Are you sure you want to show them?'
+      ),
+    },
+  ];
+  const activeFilterCount = filters.filter(filter => filter.isChecked).length;
+  const filterLabel = `${t('Filters')} (${activeFilterCount})`;
+  const activeFilterLabel =
+    filters
+      .filter(filter => filter.isChecked)
+      .map(filter => filter.label)
+      .join(', ') || t('Filters');
+
+  return (
+    <>
+      <Tooltip title={`${activeFilterLabel} (${activeFilterCount})`}>
+        <Badge badgeContent={activeFilterCount} color="primary">
+          <IconButton
+            aria-label={`${activeFilterLabel}, ${filterLabel}`}
+            color={activeFilterCount > 0 ? 'primary' : 'default'}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(anchorEl)}
+            aria-controls={anchorEl ? 'plugin-catalog-filters' : undefined}
+            onClick={event => setAnchorEl(event.currentTarget)}
+          >
+            <Icon icon="mdi:filter-variant" width={24} height={24} />
+          </IconButton>
+        </Badge>
+      </Tooltip>
+      <Popover
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        PaperProps={{
+          id: 'plugin-catalog-filters',
+          role: 'dialog',
+          'aria-label': t('Filters'),
+        }}
+      >
+        <List aria-label={t('Filters')} dense disablePadding>
+          {filters.map(filter => (
+            <ListItem key={filter.key}>
+              <FormControlLabel
+                label={filter.label}
+                control={
+                  <Checkbox
+                    checked={filter.isChecked}
+                    size="small"
+                    disableRipple
+                    onChange={() => {
+                      if (filter.isChecked) {
+                        setAnchorEl(null);
+                        setPendingFilter(filter);
+                      } else {
+                        filter.onChange(true);
+                      }
+                    }}
+                  />
+                }
+              />
+            </ListItem>
+          ))}
+        </List>
+      </Popover>
+      <ConfirmDialog
+        // @ts-ignore
+        open={!!pendingFilter}
+        title={pendingFilter?.confirmationTitle}
+        description={pendingFilter?.confirmationDescription}
+        handleClose={() => setPendingFilter(null)}
+        onConfirm={() => {
+          pendingFilter?.onChange(false);
+          setPendingFilter(null);
+        }}
+      />
+    </>
+  );
+}
+
 export function PurePluginList({
   aksMode = false,
   plugins,
@@ -265,40 +407,62 @@ export function PurePluginList({
   onPageChange,
   isOfficialSwitchChecked,
   onOfficialSwitchChange,
+  isVerifiedSwitchChecked,
+  onVerifiedSwitchChange,
 }: PurePluginListProps) {
   const { t } = useTranslation();
   return (
     <>
       <SectionHeader
         title={t('Plugins')}
-        titleSideActions={[
-          <Box pl={2}>
-            <CatalogFilterSwitch
-              key={aksMode ? 'aks' : 'headlamp'}
-              aksMode={aksMode}
-              isChecked={isOfficialSwitchChecked}
-              onChange={onOfficialSwitchChange}
-            />
-          </Box>,
-        ]}
+        titleSideActions={
+          aksMode
+            ? [
+                <Box key="aks-filter" pl={2}>
+                  <CatalogFilterSwitch
+                    aksMode
+                    isChecked={isOfficialSwitchChecked}
+                    onChange={onOfficialSwitchChange}
+                  />
+                </Box>,
+              ]
+            : []
+        }
         actions={[
-          <TextField
-            key="search"
-            sx={{ width: '20vw', margin: '0 1rem' }}
-            id="outlined-basic"
-            label={t('Search')}
-            value={search}
-            onChange={onSearchChange}
-          />,
-          <Tooltip key="installed-plugins" title={t('Plugin Settings')}>
-            <IconButton
-              component={RouterLink}
-              to="/settings/plugins"
-              aria-label={t('Plugin Settings')}
-            >
-              <Icon icon="mdi:cog" />
-            </IconButton>
-          </Tooltip>,
+          <Box
+            key="catalog-actions"
+            display="flex"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={2}
+            sx={{ margin: { xs: 0, sm: '0 1rem' } }}
+          >
+            <TextField
+              size="small"
+              sx={{ width: { xs: '100%', sm: '200px', md: '250px' } }}
+              id="outlined-basic"
+              label={t('Search')}
+              value={search}
+              onChange={onSearchChange}
+            />
+            {!aksMode && (
+              <CatalogFilters
+                isOfficialChecked={isOfficialSwitchChecked}
+                onOfficialChange={onOfficialSwitchChange}
+                isVerifiedChecked={isVerifiedSwitchChecked}
+                onVerifiedChange={onVerifiedSwitchChange}
+              />
+            )}
+            <Tooltip title={t('Plugin Settings')}>
+              <IconButton
+                component={RouterLink}
+                to="/settings/plugins"
+                aria-label={t('Plugin Settings')}
+              >
+                <Icon icon="mdi:cog" />
+              </IconButton>
+            </Tooltip>
+          </Box>,
         ]}
       />
       <Box
@@ -430,6 +594,10 @@ export function PluginList() {
               ? { displayOnlyAksOptimizedPlugins: isChecked }
               : { displayOnlyOfficialPlugins: isChecked }
           );
+        }}
+        isVerifiedSwitchChecked={onlyVerified}
+        onVerifiedSwitchChange={(isChecked: boolean) => {
+          configStore.update({ displayOnlyVerifiedPlugins: isChecked });
         }}
       />
     </>
