@@ -50,6 +50,8 @@
   "Renewal Time": "",
   "Revision": "",
   "Next Private Key Secret": "",
+  "Last Failure Time": "",
+  "Failed Issuance Attempts": "",
   "Certificates": "",
   "Secret": "",
   "Expires In (Not After)": "",

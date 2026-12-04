@@ -50,6 +50,8 @@
   "Renewal Time": "Renewal Time",
   "Revision": "Revision",
   "Next Private Key Secret": "Next Private Key Secret",
+  "Last Failure Time": "Last Failure Time",
+  "Failed Issuance Attempts": "Failed Issuance Attempts",
   "Certificates": "Certificates",
   "Secret": "Secret",
   "Expires In (Not After)": "Expires In (Not After)",
