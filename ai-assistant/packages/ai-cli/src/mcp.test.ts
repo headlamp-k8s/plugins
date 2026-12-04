@@ -86,6 +86,20 @@ describe('buildMCPServerConnections', () => {
     expect(connections.a.env.HEADLAMP_MCP_TEST_INHERITED).toBe('inherited');
     expect(connections.b.args).toEqual([]);
   });
+
+  it('resolves the current cluster and environment path placeholders', () => {
+    const userProfile = (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/');
+    const connections = buildMCPServerConnections(
+      [server({ args: ['--kube-context', 'HEADLAMP_CURRENT_CLUSTER', '%USERPROFILE%/mcp'] })],
+      'headlamp-current'
+    );
+
+    expect(connections.srv.args).toEqual([
+      '--kube-context',
+      'headlamp-current',
+      `${userProfile}/mcp`,
+    ]);
+  });
 });
 
 describe('loadMCPTools', () => {

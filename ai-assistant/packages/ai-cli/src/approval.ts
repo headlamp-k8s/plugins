@@ -23,6 +23,7 @@ import * as readline from 'readline';
 export type AskFunction = (question: string) => Promise<string>;
 
 let activeAsk: AskFunction | null = null;
+let terminalInputClosed = false;
 
 /**
  * Registers the prompt of the running interactive session, so approval
@@ -35,10 +36,28 @@ export function setActiveAsk(ask: AskFunction | null): void {
 /** Asks one question on a temporary readline interface. */
 const askOnce: AskFunction = question =>
   new Promise(resolve => {
+    if (terminalInputClosed) {
+      resolve('');
+      return;
+    }
+
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-    rl.question(question, answer => {
-      rl.close();
+    let answered = false;
+    let settled = false;
+    const resolveOnce = (answer: string) => {
+      if (settled) return;
+      settled = true;
       resolve(answer);
+    };
+
+    rl.once('close', () => {
+      if (!answered) terminalInputClosed = true;
+      resolveOnce('');
+    });
+    rl.question(question, answer => {
+      answered = true;
+      resolveOnce(answer);
+      rl.close();
     });
   });
 
@@ -85,7 +104,7 @@ export function createTerminalApprovalHandler(
 
   return {
     async handleApproval(toolCalls: ToolCall[]): Promise<string[]> {
-      const ask = options.ask ?? activeAsk ?? (canPrompt() ? askOnce : null);
+      const ask = options.ask ?? (canPrompt() ? activeAsk ?? askOnce : null);
       if (!ask) {
         log(
           `Denied ${toolCalls.map(call => call.name).join(', ')}: approval is needed but no ` +

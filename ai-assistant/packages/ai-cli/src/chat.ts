@@ -116,10 +116,27 @@ export async function query(manager: LangChainAssistantSession, message: string)
 /** Run an interactive REPL session using the assistant session. */
 export async function interactiveMode(manager: LangChainAssistantSession): Promise<void> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  let inputClosed = false;
   // Approval questions reuse this prompt so they do not compete for stdin.
-  setActiveAsk(question => new Promise(resolve => rl.question(question, resolve)));
+  setActiveAsk(question => {
+    if (inputClosed) return Promise.resolve('');
+    return new Promise(resolve => {
+      let settled = false;
+      const resolveOnce = (answer: string) => {
+        if (settled) return;
+        settled = true;
+        resolve(answer);
+      };
+      rl.once('close', () => {
+        inputClosed = true;
+        resolveOnce('');
+      });
+      rl.question(question, answer => resolveOnce(answer));
+    });
+  });
   const closed = new Promise<void>(resolve =>
     rl.on('close', () => {
+      inputClosed = true;
       setActiveAsk(null);
       resolve();
     })

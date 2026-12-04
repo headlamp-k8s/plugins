@@ -70,12 +70,12 @@ describe('createTerminalApprovalHandler', () => {
     expect(String(ask.mock.calls[0][0])).toContain('Tool: srv__tool');
   });
 
-  it('uses the interactive session prompt when one is registered', async () => {
+  it('denies when a registered prompt cannot be used', async () => {
     const ask = vi.fn(async () => 'y');
     setActiveAsk(ask);
     const handler = createTerminalApprovalHandler({ canPrompt: () => false });
-    expect(await handler.handleApproval([call('a')])).toEqual(['a']);
-    expect(ask).toHaveBeenCalledTimes(1);
+    expect(await handler.handleApproval([call('a')])).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it('denies every call and says why when nobody can answer', async () => {

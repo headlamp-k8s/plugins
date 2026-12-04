@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
+import { expandEnvAndResolvePaths } from '@headlamp-k8s/ai-common/mcp/config/serverConfig';
 import type { MCPServer, MCPSettings } from '@headlamp-k8s/ai-common/mcp/types';
 import { MultiServerMCPClient } from '@langchain/mcp-adapters';
+import { execFileSync } from 'child_process';
 
 /** Minimal shape of a tool the assistant session can run. */
 export interface MCPTool {
@@ -59,6 +61,20 @@ export interface MCPServerConnection {
   restart: { enabled: boolean; maxAttempts: number; delayMs: number };
 }
 
+/** Returns the kubectl context used by the CLI, if one is available. */
+function getCurrentCluster(): string | null {
+  try {
+    const context = execFileSync('kubectl', ['config', 'current-context'], {
+      encoding: 'utf-8',
+      timeout: 15_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    return context || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Returns the servers that should be started: MCP must be enabled globally and
  * the server must be enabled and have a name and a command.
@@ -77,7 +93,8 @@ export function getAutoApprovedMCPServers(settings: MCPSettings | undefined): st
 
 /** Builds the stdio connection settings for each server, inheriting the CLI's environment. */
 export function buildMCPServerConnections(
-  servers: MCPServer[]
+  servers: MCPServer[],
+  currentCluster: string | null = getCurrentCluster()
 ): Record<string, MCPServerConnection> {
   const connections: Record<string, MCPServerConnection> = {};
   for (const server of servers) {
@@ -88,7 +105,7 @@ export function buildMCPServerConnections(
     connections[server.name] = {
       transport: 'stdio',
       command: server.command,
-      args: server.args || [],
+      args: expandEnvAndResolvePaths(server.args || [], currentCluster),
       env,
       restart: { enabled: true, maxAttempts: 3, delayMs: 2000 },
     };

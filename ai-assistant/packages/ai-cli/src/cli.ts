@@ -193,14 +193,20 @@ async function main() {
   // Create a LangChainManager — same code path as the Headlamp UI.
   const cleanups: Array<() => Promise<void>> = [];
   const stopMCPServers = () => Promise.all(cleanups.map(cleanup => cleanup()));
-  const manager = await createManager(config.provider, resolvedConfig, {
-    mcp: mcpSettings,
-    onCleanup: cleanup => cleanups.push(cleanup),
-    allowMutations: parsed.allowMutations,
-    skillSources: parsed.skillSources,
-    mockSkills: parsed.mockSkills,
-    mockTools: parsed.mockTools,
-  });
+  let manager: Awaited<ReturnType<typeof createManager>>;
+  try {
+    manager = await createManager(config.provider, resolvedConfig, {
+      mcp: mcpSettings,
+      onCleanup: cleanup => cleanups.push(cleanup),
+      allowMutations: parsed.allowMutations,
+      skillSources: parsed.skillSources,
+      mockSkills: parsed.mockSkills,
+      mockTools: parsed.mockTools,
+    });
+  } catch (err) {
+    await stopMCPServers();
+    throw err;
+  }
 
   if (parsed.interactive) {
     try {
