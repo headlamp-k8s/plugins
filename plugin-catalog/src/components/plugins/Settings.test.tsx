@@ -41,7 +41,6 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async () => {
 
 vi.mock('./List', () => ({ PluginList: () => null }));
 vi.mock('./Detail', () => ({ PluginDetail: () => null }));
-vi.mock('./InstalledList', () => ({ PluginInstalledList: () => null }));
 vi.mock('../../aks', () => ({ useCatalogMode: vi.fn(() => 'headlamp') }));
 
 function renderSettings() {

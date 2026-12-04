@@ -15,7 +15,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configStore, PluginCatalogConfig } from '../../config';
 import { PluginList, PluginPackage } from './List';
@@ -30,6 +30,16 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   PluginManager: { list: state.list },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+vi.mock('react-router-dom', async importOriginal => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  Link: forwardRef<HTMLAnchorElement, { children: ReactNode; to: string }>(
+    ({ children, to, ...props }, ref) => (
+      <a ref={ref} href={to} {...props}>
+        {children}
+      </a>
+    )
+  ),
+}));
 vi.mock('../../config', () => ({
   usePluginCatalogConfig: () => state.config,
   configStore: { update: vi.fn() },
@@ -39,8 +49,17 @@ vi.mock('../../aks', async importOriginal => ({
   useCatalogMode: () => state.mode,
 }));
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
-  SectionHeader: ({ titleSideActions }: { titleSideActions: ReactNode[] }) => (
-    <>{titleSideActions}</>
+  SectionHeader: ({
+    titleSideActions = [],
+    actions = [],
+  }: {
+    titleSideActions?: ReactNode[];
+    actions?: ReactNode[];
+  }) => (
+    <>
+      {titleSideActions}
+      {actions}
+    </>
   ),
   ConfirmDialog: ({
     open,
@@ -141,6 +160,11 @@ function queries() {
 }
 
 describe('catalog host filtering', () => {
+  it('links installed plugin management to Settings', async () => {
+    render(<PluginList />);
+    expect(screen.getByRole('link', { name: 'Plugin Settings' })).toBeTruthy();
+  });
+
   it('does not refetch when the host returns a new translation function on render', async () => {
     const view = render(<PluginList />);
     await screen.findByText(flux.display_name);
