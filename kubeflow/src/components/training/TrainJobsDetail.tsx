@@ -33,6 +33,7 @@ import React from 'react';
 import { useParams } from 'react-router-dom';
 import { ClusterTrainingRuntimeClass, TrainingRuntimeClass } from '../../resources/trainingRuntime';
 import { JobSetClass, TrainJobClass } from '../../resources/trainJob';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowDiffViewerAction } from '../common/KubeflowDiffViewerAction';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { launchPodContainerLogs, launchTrainJobLogs } from '../common/KubeflowLogsViewer';
@@ -92,17 +93,22 @@ export function TrainJobsDetail(props: { namespace?: string; name?: string; node
     name = params.name || props.node?.kubeObject?.metadata?.name,
   } = props;
 
-  const [job] = TrainJobClass.useGet(name as string, namespace);
-  const [namespaceRuntimes, namespaceRuntimesError] = TrainingRuntimeClass.useList({ namespace });
-  const [clusterRuntimes, clusterRuntimesError] = ClusterTrainingRuntimeClass.useList();
-  const [jobSet] = JobSetClass.useGet(name as string, namespace);
+  // Everything on this page comes from the TrainJob's own cluster, never another selected one.
+  const cluster = getDetailsCluster(props.node);
+  const [job] = TrainJobClass.useGet(name as string, namespace, { cluster });
+  const [namespaceRuntimes, namespaceRuntimesError] = TrainingRuntimeClass.useList({
+    namespace,
+    cluster,
+  });
+  const [clusterRuntimes, clusterRuntimesError] = ClusterTrainingRuntimeClass.useList({ cluster });
+  const [jobSet] = JobSetClass.useGet(name as string, namespace, { cluster });
 
   const labelSelector = `jobset.sigs.k8s.io/jobset-name=${name}`;
-  const [jobs] = K8s.ResourceClasses.Job.useList({ namespace, labelSelector });
-  const [pods] = K8s.ResourceClasses.Pod.useList({ namespace, labelSelector });
+  const [jobs] = K8s.ResourceClasses.Job.useList({ namespace, cluster, labelSelector });
+  const [pods] = K8s.ResourceClasses.Pod.useList({ namespace, cluster, labelSelector });
   const PodMetricsClass = (K8s.ResourceClasses as any).PodMetrics;
   const [podMetrics] = PodMetricsClass
-    ? PodMetricsClass.useList({ namespace, labelSelector, refetchInterval: 5000 })
+    ? PodMetricsClass.useList({ namespace, cluster, labelSelector, refetchInterval: 5000 })
     : [null];
 
   const namespacedRuntime =
@@ -192,6 +198,7 @@ export function TrainJobsDetail(props: { namespace?: string; name?: string; node
         resourceType={TrainJobClass}
         name={name as string}
         namespace={namespace}
+        cluster={cluster}
         extraInfo={item =>
           item && [
             { name: t('Status'), value: <TrainJobStatusBadge job={item} /> },

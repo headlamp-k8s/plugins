@@ -27,6 +27,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { KatibExperimentClass, KatibParameterSpec } from '../../resources/katibExperiment';
 import { KatibTrialClass } from '../../resources/katibTrial';
+import { getDetailsCluster } from '../common/detailsCluster';
 import {
   formatKatibFeasibleSpace,
   getKatibConditionStatus,
@@ -45,7 +46,9 @@ export function KatibExperimentsDetail(props: { namespace?: string; name?: strin
     namespace = params.namespace || props.node?.kubeObject?.metadata?.namespace,
     name = params.name || props.node?.kubeObject?.metadata?.name,
   } = props;
-  const [trials] = KatibTrialClass.useList();
+  // The experiment and its trials all come from the experiment's own cluster.
+  const cluster = getDetailsCluster(props.node);
+  const [trials] = KatibTrialClass.useList({ cluster });
   const trialList = trials ?? [];
 
   return (
@@ -54,6 +57,7 @@ export function KatibExperimentsDetail(props: { namespace?: string; name?: strin
         resourceType={KatibExperimentClass}
         name={name as string}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         actions={item =>
           item && [

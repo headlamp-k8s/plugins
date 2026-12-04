@@ -32,6 +32,7 @@ import yaml from 'js-yaml';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { SparkApplicationClass } from '../../resources/sparkApplication';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowDiffViewerAction } from '../common/KubeflowDiffViewerAction';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { launchPodLogs } from '../common/KubeflowLogsViewer';
@@ -89,12 +90,16 @@ export function SparkApplicationsDetail(props: { namespace?: string; name?: stri
     );
   }
 
+  // The application and its driver and executor pods all come from its own cluster.
+  const cluster = getDetailsCluster(props.node);
   const [podsByOperatorLabel] = K8s.ResourceClasses.Pod.useList({
     namespace,
+    cluster,
     labelSelector: `sparkoperator.k8s.io/app-name=${name}`,
   });
   const [podsByLegacyLabel] = K8s.ResourceClasses.Pod.useList({
     namespace,
+    cluster,
     labelSelector: `spark-app-name=${name}`,
   });
 
@@ -119,6 +124,7 @@ export function SparkApplicationsDetail(props: { namespace?: string; name?: stri
         resourceType={SparkApplicationClass}
         name={name as string}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         actions={item => {
           if (!item) {
