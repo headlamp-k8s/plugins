@@ -14,14 +14,16 @@
  * limitations under the License.
  */
 
+import { Icon } from '@iconify/react';
 import { PluginManager, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConfirmDialog, SectionHeader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { Alert, Box, Pagination, TextField } from '@mui/material';
+import { Alert, Box, IconButton, Pagination, TextField, Tooltip } from '@mui/material';
 import { Typography } from '@mui/material';
 import { Switch } from '@mui/material';
 import { FormControlLabel } from '@mui/material';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import semver from 'semver';
 import { isAksOptimizedPlugin, useCatalogMode } from '../../aks';
 import { configStore, PluginCatalogConfig, usePluginCatalogConfig } from '../../config';
@@ -288,6 +290,15 @@ export function PurePluginList({
             value={search}
             onChange={onSearchChange}
           />,
+          <Tooltip key="installed-plugins" title={t('Plugin Settings')}>
+            <IconButton
+              component={RouterLink}
+              to="/settings/plugins"
+              aria-label={t('Plugin Settings')}
+            >
+              <Icon icon="mdi:cog" />
+            </IconButton>
+          </Tooltip>,
         ]}
       />
       <Box
