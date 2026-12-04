@@ -16,6 +16,9 @@
 
 import { tool } from '@langchain/core/tools';
 import { execFileSync } from 'child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { z } from 'zod';
 
 /** Allowed HTTP methods for read-only mode. */
@@ -53,19 +56,50 @@ Only GET is supported. Mutating operations are not permitted.`
     : `Make requests to the Kubernetes API server to fetch, create, update or delete resources.
 Use standard Kubernetes API URL paths like /api/v1/pods or /api/v1/namespaces/default/pods/my-pod.
 Query parameters such as ?labelSelector=app=nginx or ?limit=100 are supported.
-Supported methods: ${methodList}.`;
+Supported methods: ${methodList}.
+PATCH applies a JSON patch (strategic merge, falling back to JSON merge patch for custom resources) to a single object, so use an object path without a query string, e.g. /api/v1/namespaces/default/pods/my-pod, with a body like {"metadata":{"labels":{"env":"prod"}}}.`;
 
   return tool(
     async ({ url, method, body }) => {
+      const run = (patchType: 'strategic' | 'merge') => {
+        let patchDirectory: string | undefined;
+        try {
+          let patchFile: string | undefined;
+          if (method.toUpperCase() === 'PATCH') {
+            patchDirectory = mkdtempSync(join(tmpdir(), 'headlamp-ai-patch-'));
+            patchFile = join(patchDirectory, 'patch.json');
+            writeFileSync(patchFile, body ?? '', { encoding: 'utf-8', mode: 0o600 });
+          }
+          const { args, input } = buildKubectlArgs(
+            url,
+            method,
+            body,
+            allowedMethods,
+            patchType,
+            patchFile
+          );
+          return execFileSync('kubectl', args, {
+            encoding: 'utf-8',
+            timeout: 30_000,
+            maxBuffer: 4 * 1024 * 1024,
+            input,
+          });
+        } finally {
+          if (patchDirectory) rmSync(patchDirectory, { recursive: true, force: true });
+        }
+      };
       try {
-        const { args, input } = buildKubectlArgs(url, method, body, allowedMethods);
-        const output = execFileSync('kubectl', args, {
-          encoding: 'utf-8',
-          timeout: 30_000,
-          maxBuffer: 4 * 1024 * 1024,
-          input,
-        });
-        return output;
+        try {
+          return run('strategic');
+        } catch (err: unknown) {
+          // Custom resources reject strategic merge patches; retry as a JSON merge patch,
+          // matching the Headlamp UI's behaviour.
+          const stderr = String((err as { stderr?: unknown }).stderr ?? '');
+          if (method.toUpperCase() === 'PATCH' && shouldRetryPatchAsMerge(stderr)) {
+            return run('merge');
+          }
+          throw err;
+        }
       } catch (err: unknown) {
         const commandError = err as Error & { stderr?: unknown; stdout?: unknown };
         const stderr = commandError.stderr ? String(commandError.stderr).trim() : '';
@@ -101,7 +135,9 @@ export function buildKubectlArgs(
   url: string,
   method: string,
   body?: string,
-  allowedMethods: Set<string> = ALL_METHODS
+  allowedMethods: Set<string> = ALL_METHODS,
+  patchType: 'strategic' | 'merge' = 'strategic',
+  patchFile = '/dev/stdin'
 ): { args: string[]; input?: string } {
   // Validate the URL is a Kubernetes API path, not a flag injection attempt.
   // kubectl --raw expects a path like /api/v1/pods — reject anything that
@@ -142,8 +178,128 @@ export function buildKubectlArgs(
   }
 
   if (m === 'PATCH') {
-    return { args: ['patch', '--raw', url, '-f', '-'], input: body };
+    // `kubectl patch` has no --raw flag, so translate the API path into the
+    // resource, name, namespace and subresource arguments it expects.
+    if (url.includes('?')) {
+      throw new Error('Invalid API path: PATCH URLs must not include a query string');
+    }
+    if (!body || !body.trim()) {
+      throw new Error('PATCH requires a JSON patch body');
+    }
+    try {
+      JSON.parse(body);
+    } catch {
+      throw new Error('PATCH body must be valid JSON');
+    }
+    const target = parsePatchTarget(url);
+    const args = ['patch', target.resource, target.name];
+    if (target.namespace) args.push('--namespace', target.namespace);
+    if (target.subresource) args.push('--subresource', target.subresource);
+    args.push('--type', patchType, '--patch-file', patchFile, '-o', 'json');
+    return { args };
   }
 
   throw new Error(`Unsupported HTTP method: ${method}`);
+}
+
+/** A single path segment must not start with "-" so it can never be read as a kubectl flag. */
+const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@-]*$/;
+
+/** Resources known to be cluster-scoped; unknown resources require a namespace. */
+const CLUSTER_SCOPED_RESOURCES = new Set([
+  'apiservices',
+  'certificatesigningrequests',
+  'clusterrolebindings',
+  'clusterroles',
+  'componentstatuses',
+  'customresourcedefinitions',
+  'flowschemas',
+  'mutatingwebhookconfigurations',
+  'namespaces',
+  'nodes',
+  'persistentvolumes',
+  'priorityclasses',
+  'prioritylevelconfigurations',
+  'runtimeclasses',
+  'selfsubjectreviews',
+  'storageclasses',
+  'validatingwebhookconfigurations',
+  'volumeattachments',
+]);
+
+/** Namespace subresources that share the `/namespaces/<name>/<segment>` shape. */
+const NAMESPACE_SUBRESOURCES = new Set(['status', 'finalize']);
+
+interface PatchTarget {
+  resource: string;
+  name: string;
+  namespace?: string;
+  subresource?: string;
+}
+
+/**
+ * Splits a Kubernetes API object path into the arguments `kubectl patch` needs.
+ *
+ * Supports `/api/v1/[namespaces/<ns>/]<plural>/<name>[/<subresource>]` and
+ * `/apis/<group>/<version>/[namespaces/<ns>/]<plural>/<name>[/<subresource>]`.
+ */
+function parsePatchTarget(url: string): PatchTarget {
+  const segments = url.split('/').filter(Boolean);
+  let group = '';
+  let version: string | undefined;
+  let rest: string[];
+
+  if (segments[0] === 'api') {
+    version = segments[1];
+    rest = segments.slice(2);
+  } else if (segments[0] === 'apis') {
+    group = segments[1] ?? '';
+    version = segments[2];
+    rest = segments.slice(3);
+  } else {
+    throw new Error(
+      'Invalid PATCH path: expected /api/<version>/... or /apis/<group>/<version>/...'
+    );
+  }
+
+  let namespace: string | undefined;
+  const isNamespaceObject =
+    rest[0] === 'namespaces' &&
+    (rest.length === 2 || (rest.length === 3 && NAMESPACE_SUBRESOURCES.has(rest[2])));
+  if (rest[0] === 'namespaces' && rest.length >= 3 && !isNamespaceObject) {
+    namespace = rest[1];
+    rest = rest.slice(2);
+  }
+
+  const [plural, name, subresource, ...extra] = rest;
+  if (!version || !plural || !name || extra.length > 0 || (segments[0] === 'apis' && !group)) {
+    throw new Error(
+      'Invalid PATCH path: must identify a single object, e.g. /api/v1/namespaces/<ns>/pods/<name>'
+    );
+  }
+  for (const part of [group, version, plural, name, namespace, subresource]) {
+    if (part !== undefined && part !== '' && !SEGMENT_PATTERN.test(part)) {
+      throw new Error(`Invalid PATCH path: unsupported segment "${part}"`);
+    }
+  }
+  if (!namespace && !CLUSTER_SCOPED_RESOURCES.has(plural)) {
+    throw new Error(
+      'Invalid PATCH path: namespaced resources require an explicit /namespaces/<namespace>/ segment'
+    );
+  }
+
+  return {
+    resource: group ? `${plural}.${version}.${group}` : plural,
+    name,
+    namespace,
+    subresource,
+  };
+}
+
+/**
+ * Detects the kubectl error raised when a resource (typically a custom resource)
+ * does not accept strategic merge patches, so the call can be retried as a merge patch.
+ */
+export function shouldRetryPatchAsMerge(stderr: string): boolean {
+  return /UnsupportedMediaType|strategic merge patch/i.test(stderr);
 }
