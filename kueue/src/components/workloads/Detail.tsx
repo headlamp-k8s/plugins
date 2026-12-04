@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { Icon } from '@iconify/react';
+import { Activity } from '@kinvolk/headlamp-plugin/lib';
 import {
   ConditionsSection,
   DetailsGrid,
@@ -52,6 +54,7 @@ import {
   renderTopologyAssignment,
   WorkloadTimelineStep,
 } from '../../resources/workloadFormatters';
+import { getKueueActivityId } from '../../utils/kueueActivity';
 import { usePendingWorkloads } from '../../utils/kueueVisibility';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import {
@@ -761,13 +764,25 @@ function getConditionsSection(workload: Workload) {
   };
 }
 
+/** Open a Workload's details in a side panel instead of navigating away. */
+export function openWorkloadActivity(namespace: string, name: string, cluster?: string) {
+  Activity.launch({
+    id: getKueueActivityId('workload', cluster, namespace, name),
+    location: 'split-right',
+    icon: <Icon icon="mdi:briefcase-outline" />,
+    title: `${namespace}/${name}`,
+    cluster,
+    content: <WorkloadDetail namespace={namespace} name={name} cluster={cluster} />,
+  });
+}
+
 export default function WorkloadDetail(props: {
-  name?: string;
   namespace?: string;
+  name?: string;
   cluster?: string;
 }) {
   const params = useParams<{ namespace: string; name: string }>();
-  const { name = params.name, namespace = params.namespace, cluster } = props;
+  const { namespace = params.namespace, name = params.name, cluster } = props;
 
   return (
     <KueueAdminResourceAccess
@@ -781,8 +796,8 @@ export default function WorkloadDetail(props: {
       <DetailsGrid
         resourceType={Workload}
         name={name}
-        cluster={cluster}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         extraInfo={workload =>
           workload
