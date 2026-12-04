@@ -26,8 +26,16 @@ import { BackupCoveragePanelPure } from './BackupCoveragePanelPure';
 export { BackupCoveragePanelPure } from './BackupCoveragePanelPure';
 export type { BackupCoveragePanelPureProps } from './BackupCoveragePanelPure';
 
-function VeleroInstalledGate(props: { children: React.ReactElement }) {
-  const { installed, loading: installLoading, error: installError } = useVeleroInstalled();
+/**
+ * Shows the children only when Velero is installed in `cluster`, the cluster of the
+ * resource whose details page this panel is on (not just the first cluster in the URL).
+ */
+function VeleroInstalledGate(props: { cluster?: string; children: React.ReactElement }) {
+  const {
+    installed,
+    loading: installLoading,
+    error: installError,
+  } = useVeleroInstalled(props.cluster);
 
   if (installError) {
     return (
@@ -48,19 +56,20 @@ function VeleroInstalledGate(props: { children: React.ReactElement }) {
 }
 
 function workloadTarget(
-  namespace: string,
-  labels: Record<string, string> | undefined,
+  resource: Deployment | StatefulSet | PersistentVolumeClaim,
   resourceKind: WorkloadTarget['resourceKind']
 ): WorkloadTarget {
   return {
-    namespace,
-    labels: labels ?? {},
+    cluster: resource.cluster,
+    namespace: resource.metadata.namespace,
+    labels: resource.metadata.labels ?? {},
     resourceKind,
   };
 }
 
 function WorkloadBackupCoveragePanel(props: { target: WorkloadTarget }) {
-  const { loading, error, getCoverageForWorkload } = useVeleroData();
+  // Only the workload's cluster: a Schedule elsewhere doesn't back this workload up.
+  const { loading, error, getCoverageForWorkload } = useVeleroData(undefined, props.target.cluster);
   const coverage = getCoverageForWorkload(props.target);
 
   return (
@@ -74,9 +83,9 @@ function WorkloadBackupCoveragePanel(props: { target: WorkloadTarget }) {
   );
 }
 
-function NamespaceBackupCoveragePanel(props: { namespace: string }) {
-  const { loading, error, getSchedulesForNamespace } = useVeleroData();
-  const coverage = getSchedulesForNamespace(props.namespace);
+function NamespaceBackupCoveragePanel(props: { namespace: string; cluster?: string }) {
+  const { loading, error, getSchedulesForNamespace } = useVeleroData(undefined, props.cluster);
+  const coverage = getSchedulesForNamespace(props.namespace, props.cluster);
 
   return (
     <BackupCoveragePanelPure
@@ -91,28 +100,20 @@ function NamespaceBackupCoveragePanel(props: { namespace: string }) {
 }
 
 export function DeploymentBackupCoveragePanel(props: { resource: Deployment }) {
-  const target = workloadTarget(
-    props.resource.metadata.namespace,
-    props.resource.metadata.labels,
-    'deployments'
-  );
+  const target = workloadTarget(props.resource, 'deployments');
 
   return (
-    <VeleroInstalledGate>
+    <VeleroInstalledGate cluster={target.cluster}>
       <WorkloadBackupCoveragePanel target={target} />
     </VeleroInstalledGate>
   );
 }
 
 export function StatefulSetBackupCoveragePanel(props: { resource: StatefulSet }) {
-  const target = workloadTarget(
-    props.resource.metadata.namespace,
-    props.resource.metadata.labels,
-    'statefulsets'
-  );
+  const target = workloadTarget(props.resource, 'statefulsets');
 
   return (
-    <VeleroInstalledGate>
+    <VeleroInstalledGate cluster={target.cluster}>
       <WorkloadBackupCoveragePanel target={target} />
     </VeleroInstalledGate>
   );
@@ -121,23 +122,21 @@ export function StatefulSetBackupCoveragePanel(props: { resource: StatefulSet })
 export function PersistentVolumeClaimBackupCoveragePanel(props: {
   resource: PersistentVolumeClaim;
 }) {
-  const target = workloadTarget(
-    props.resource.metadata.namespace,
-    props.resource.metadata.labels,
-    'persistentvolumeclaims'
-  );
+  const target = workloadTarget(props.resource, 'persistentvolumeclaims');
 
   return (
-    <VeleroInstalledGate>
+    <VeleroInstalledGate cluster={target.cluster}>
       <WorkloadBackupCoveragePanel target={target} />
     </VeleroInstalledGate>
   );
 }
 
 export function NamespaceVeleroBackupCoveragePanel(props: { resource: Namespace }) {
+  const cluster = props.resource.cluster;
+
   return (
-    <VeleroInstalledGate>
-      <NamespaceBackupCoveragePanel namespace={props.resource.metadata.name} />
+    <VeleroInstalledGate cluster={cluster}>
+      <NamespaceBackupCoveragePanel namespace={props.resource.metadata.name} cluster={cluster} />
     </VeleroInstalledGate>
   );
 }
