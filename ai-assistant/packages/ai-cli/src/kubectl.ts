@@ -16,6 +16,9 @@
 
 import { tool } from '@langchain/core/tools';
 import { execFileSync } from 'child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { z } from 'zod';
 
 /** Allowed HTTP methods for read-only mode. */
@@ -59,13 +62,31 @@ PATCH applies a JSON patch (strategic merge, falling back to JSON merge patch fo
   return tool(
     async ({ url, method, body }) => {
       const run = (patchType: 'strategic' | 'merge') => {
-        const { args, input } = buildKubectlArgs(url, method, body, allowedMethods, patchType);
-        return execFileSync('kubectl', args, {
-          encoding: 'utf-8',
-          timeout: 30_000,
-          maxBuffer: 4 * 1024 * 1024,
-          input,
-        });
+        let patchDirectory: string | undefined;
+        try {
+          let patchFile: string | undefined;
+          if (method.toUpperCase() === 'PATCH') {
+            patchDirectory = mkdtempSync(join(tmpdir(), 'headlamp-ai-patch-'));
+            patchFile = join(patchDirectory, 'patch.json');
+            writeFileSync(patchFile, body ?? '', { encoding: 'utf-8', mode: 0o600 });
+          }
+          const { args, input } = buildKubectlArgs(
+            url,
+            method,
+            body,
+            allowedMethods,
+            patchType,
+            patchFile
+          );
+          return execFileSync('kubectl', args, {
+            encoding: 'utf-8',
+            timeout: 30_000,
+            maxBuffer: 4 * 1024 * 1024,
+            input,
+          });
+        } finally {
+          if (patchDirectory) rmSync(patchDirectory, { recursive: true, force: true });
+        }
       };
       try {
         try {
@@ -115,7 +136,8 @@ export function buildKubectlArgs(
   method: string,
   body?: string,
   allowedMethods: Set<string> = ALL_METHODS,
-  patchType: 'strategic' | 'merge' = 'strategic'
+  patchType: 'strategic' | 'merge' = 'strategic',
+  patchFile = '/dev/stdin'
 ): { args: string[]; input?: string } {
   // Validate the URL is a Kubernetes API path, not a flag injection attempt.
   // kubectl --raw expects a path like /api/v1/pods — reject anything that
@@ -173,7 +195,7 @@ export function buildKubectlArgs(
     const args = ['patch', target.resource, target.name];
     if (target.namespace) args.push('--namespace', target.namespace);
     if (target.subresource) args.push('--subresource', target.subresource);
-    args.push('--type', patchType, `--patch=${body}`);
+    args.push('--type', patchType, '--patch-file', patchFile, '-o', 'json');
     return { args };
   }
 
@@ -181,7 +203,29 @@ export function buildKubectlArgs(
 }
 
 /** A single path segment must not start with "-" so it can never be read as a kubectl flag. */
-const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@-]*$/;
+
+/** Resources known to be cluster-scoped; unknown resources require a namespace. */
+const CLUSTER_SCOPED_RESOURCES = new Set([
+  'apiservices',
+  'certificatesigningrequests',
+  'clusterrolebindings',
+  'clusterroles',
+  'componentstatuses',
+  'customresourcedefinitions',
+  'flowschemas',
+  'mutatingwebhookconfigurations',
+  'namespaces',
+  'nodes',
+  'persistentvolumes',
+  'priorityclasses',
+  'prioritylevelconfigurations',
+  'runtimeclasses',
+  'selfsubjectreviews',
+  'storageclasses',
+  'validatingwebhookconfigurations',
+  'volumeattachments',
+]);
 
 /** Namespace subresources that share the `/namespaces/<name>/<segment>` shape. */
 const NAMESPACE_SUBRESOURCES = new Set(['status', 'finalize']);
@@ -237,6 +281,11 @@ function parsePatchTarget(url: string): PatchTarget {
     if (part !== undefined && part !== '' && !SEGMENT_PATTERN.test(part)) {
       throw new Error(`Invalid PATCH path: unsupported segment "${part}"`);
     }
+  }
+  if (!namespace && !CLUSTER_SCOPED_RESOURCES.has(plural)) {
+    throw new Error(
+      'Invalid PATCH path: namespaced resources require an explicit /namespaces/<namespace>/ segment'
+    );
   }
 
   return {

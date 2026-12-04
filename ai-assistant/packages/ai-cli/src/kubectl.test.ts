@@ -109,9 +109,13 @@ describe('buildKubectlArgs', () => {
       'default',
       '--type',
       'strategic',
-      `--patch=${body}`,
+      '--patch-file',
+      '/dev/stdin',
+      '-o',
+      'json',
     ]);
     expect(result.args).not.toContain('--raw');
+    expect(result.args).not.toContain(body);
     expect(result.input).toBeUndefined();
   });
 
@@ -129,7 +133,10 @@ describe('buildKubectlArgs', () => {
       'node-1',
       '--type',
       'merge',
-      '--patch={"spec":{}}',
+      '--patch-file',
+      '/dev/stdin',
+      '-o',
+      'json',
     ]);
   });
 
@@ -149,7 +156,10 @@ describe('buildKubectlArgs', () => {
       'scale',
       '--type',
       'strategic',
-      '--patch={"spec":{"replicas":3}}',
+      '--patch-file',
+      '/dev/stdin',
+      '-o',
+      'json',
     ]);
   });
 
@@ -165,8 +175,18 @@ describe('buildKubectlArgs', () => {
     expect(result.args).toContain('--subresource');
   });
 
+  it('PATCH accepts RBAC names containing @ and dots', () => {
+    const result = buildKubectlArgs(
+      '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/alice@example.com',
+      'PATCH',
+      '{"metadata":{}}'
+    );
+    expect(result.args).toContain('alice@example.com');
+  });
+
   it.each([
     ['/api/v1/pods', 'must identify a single object'],
+    ['/api/v1/pods/web', 'explicit /namespaces/<namespace>/ segment'],
     ['/api/v1/namespaces/default/pods', 'must identify a single object'],
     [
       '/apis/apps/v1/namespaces/default/deployments/web/scale/extra',
@@ -269,6 +289,10 @@ describe('kubectl tool PATCH execution', () => {
     expect(args[0]).toBe('patch');
     expect(args).not.toContain('--raw');
     expect(args).toContain('strategic');
+    expect(args).toContain('-o');
+    expect(args).toContain('json');
+    expect(args).not.toContain(`--patch=${body}`);
+    expect(args.join(' ')).not.toContain(body);
   });
 
   it('retries as a merge patch when the resource rejects strategic patches', async () => {
