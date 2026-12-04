@@ -126,6 +126,8 @@ export const TRANSITIONAL_STATES = new Set([
   'preparing',
   'provisioning',
   'deprovisioning',
+  // A deleted host waits here until its BMC confirms power-off, then moves to deleting.
+  'powering off before delete',
   'deleting',
 ]);
 
