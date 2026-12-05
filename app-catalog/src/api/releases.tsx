@@ -19,7 +19,7 @@ import { ApiProxy, getHeadlampAPIHeaders } from '@kinvolk/headlamp-plugin/lib';
 const request = ApiProxy.request;
 
 export function listReleases() {
-  return request('/helm/releases/list', {
+  return request('/helm/releases/list?all=true', {
     method: 'GET',
     headers: { ...getHeadlampAPIHeaders() },
   });
