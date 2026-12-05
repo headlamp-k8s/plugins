@@ -28,3 +28,10 @@ export function addRepository(repoName: string, repoURL: string) {
     headers: { ...getHeadlampAPIHeaders() },
   });
 }
+
+export function listRepositories(): Promise<{ repositories: { name: string; url: string }[] }> {
+  return request('/helm/repositories', {
+    method: 'GET',
+    headers: { ...getHeadlampAPIHeaders() },
+  });
+}

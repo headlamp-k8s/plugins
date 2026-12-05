@@ -1,0 +1,190 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import React from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { EditorDialog } from './EditorDialog';
+
+const { enqueueSnackbar, request } = vi.hoisted(() => ({
+  enqueueSnackbar: vi.fn(),
+  request: vi.fn(),
+}));
+
+const translate = (key: string) => key;
+const useTranslation = vi.fn(() => ({ t: translate }));
+
+vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  ApiProxy: { request },
+  getHeadlampAPIHeaders: () => ({}),
+  useTranslation: () => useTranslation(),
+}));
+
+vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
+  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? <div>{children}</div> : null,
+  Loader: ({ title }: { title: string }) => <div>{title}</div>,
+}));
+
+vi.mock('@monaco-editor/react', () => ({ default: () => null }));
+vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar }) }));
+
+const installed = { name: 'bitnami/keycloak', version: '1.0.0', repository: 'bitnami' };
+
+function dialog(openEditor: boolean, isUpdateRelease = true) {
+  return (
+    <EditorDialog
+      openEditor={openEditor}
+      isUpdateRelease={isUpdateRelease}
+      release={{ chart: { metadata: { name: 'keycloak' }, values: {} }, config: {} }}
+      releaseName="keycloak"
+      releaseNamespace="default"
+      handleEditor={() => {}}
+      handleUpdate={() => {}}
+    />
+  );
+}
+
+async function openVersions() {
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Versions' }));
+  return within(screen.getByRole('listbox'));
+}
+
+beforeEach(() => {
+  enqueueSnackbar.mockClear();
+  request.mockReset();
+  useTranslation.mockReset().mockReturnValue({ t: translate });
+});
+
+it('offers newly published versions on each open and excludes similarly named charts', async () => {
+  let publishedVersion = '2.0.0';
+  let charts = [
+    installed,
+    { name: 'other/keycloak-helper', version: '9.0.0', repository: 'other' },
+  ];
+  request.mockImplementation(async (path: string, { method, body }) => {
+    if (path === '/helm/charts?filter=keycloak') return { charts };
+    if (path === '/helm/repositories' && method === 'GET') {
+      return {
+        repositories: [
+          { name: 'bitnami', url: 'https://charts.example.test/bitnami' },
+          { name: 'other', url: 'https://charts.example.test/other' },
+        ],
+      };
+    }
+    if (path === '/helm/repositories' && method === 'POST') {
+      expect(JSON.parse(body)).toEqual({
+        name: 'bitnami',
+        url: 'https://charts.example.test/bitnami',
+      });
+      charts = [...charts, { ...installed, version: publishedVersion }];
+      return {};
+    }
+    throw new Error(`Unexpected request: ${method} ${path}`);
+  });
+
+  const { rerender } = render(dialog(true));
+  const first = await openVersions();
+  expect(first.getAllByRole('option').map(option => option.textContent)).toEqual([
+    '2.0.0',
+    '1.0.0',
+  ]);
+  fireEvent.click(first.getByRole('option', { name: '2.0.0' }));
+
+  rerender(dialog(false));
+  publishedVersion = '3.0.0';
+  rerender(dialog(true));
+  const reopened = await openVersions();
+  expect(reopened.getAllByRole('option').map(option => option.textContent)).toEqual([
+    '3.0.0',
+    '2.0.0',
+    '1.0.0',
+  ]);
+});
+
+it('does not restart the lookup when the translator changes during loading', async () => {
+  useTranslation.mockReturnValueOnce({ t: key => key });
+  request.mockImplementation(async (path: string) => {
+    if (path === '/helm/charts?filter=keycloak') return { charts: [installed] };
+    if (path === '/helm/repositories') return { repositories: [] };
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  render(dialog(true));
+
+  expect((await openVersions()).getByRole('option', { name: '1.0.0' })).toBeTruthy();
+  expect(
+    request.mock.calls.filter(([path]) => path === '/helm/charts?filter=keycloak')
+  ).toHaveLength(1);
+});
+
+it('shows Values after closing Upgrade while its chart lookup is pending', async () => {
+  let rejectLookup: (error: Error) => void;
+  request.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      rejectLookup = reject;
+    })
+  );
+
+  const { rerender } = render(dialog(true));
+  expect(screen.getByText('Loading Chart Versions')).toBeTruthy();
+
+  rerender(dialog(false));
+  rerender(dialog(true, false));
+  expect(screen.getByRole('checkbox', { name: /default and user defined values/i })).toBeTruthy();
+  expect(screen.queryByText('Loading Chart Versions')).toBeNull();
+
+  await act(async () => rejectLookup(new Error('Chart lookup failed')));
+  expect(enqueueSnackbar).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('offers cached versions with a warning when every repository refresh fails', async () => {
+  request.mockImplementation(async (path: string, { method }) => {
+    if (path === '/helm/charts?filter=keycloak') return { charts: [installed] };
+    if (path === '/helm/repositories' && method === 'GET') {
+      return { repositories: [{ name: 'bitnami', url: 'https://charts.example.test/bitnami' }] };
+    }
+    throw new Error('Repository unavailable');
+  });
+
+  render(dialog(true));
+
+  expect((await openVersions()).getByRole('option', { name: '1.0.0' })).toBeTruthy();
+  expect(screen.queryByText('Loading Chart Versions')).toBeNull();
+  expect(enqueueSnackbar).toHaveBeenCalledWith(
+    'Some chart versions could not be refreshed. Cached versions are still available.',
+    expect.objectContaining({ variant: 'warning' })
+  );
+});
+
+it('offers both fresh and cached versions when only one repository refresh succeeds', async () => {
+  const mirror = { ...installed, name: 'mirror/keycloak', repository: 'mirror' };
+  let charts = [installed, mirror];
+  request.mockImplementation(async (path: string, { method, body }) => {
+    if (path === '/helm/charts?filter=keycloak') return { charts };
+    if (path === '/helm/repositories' && method === 'GET') {
+      return {
+        repositories: [
+          { name: 'bitnami', url: 'https://charts.example.test/bitnami' },
+          { name: 'mirror', url: 'https://charts.example.test/mirror' },
+        ],
+      };
+    }
+    if (path === '/helm/repositories' && method === 'POST') {
+      if (JSON.parse(body).name === 'mirror') throw new Error('Repository unavailable');
+      charts = [{ ...installed, version: '2.0.0' }];
+      return {};
+    }
+    throw new Error(`Unexpected request: ${method} ${path}`);
+  });
+
+  render(dialog(true));
+
+  const versions = await openVersions();
+  expect(versions.getAllByRole('option').map(option => option.textContent)).toEqual([
+    '2.0.0',
+    '1.0.0',
+  ]);
+  expect(enqueueSnackbar).toHaveBeenCalledWith(
+    'Some chart versions could not be refreshed. Cached versions are still available.',
+    expect.objectContaining({ variant: 'warning' })
+  );
+});
