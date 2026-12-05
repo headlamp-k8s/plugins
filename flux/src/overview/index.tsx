@@ -63,52 +63,7 @@ import { useFluxCheck } from '../helpers';
 import { store } from '../settings';
 import { ControllerActions } from './ControllerActions';
 import { getPodsForController } from './controllerPods';
-
-// Helper to get failed count for a resource class
-function getFailedCount(items: KubeObject[] | null) {
-  if (items === null) return 0;
-  // getStatus is defined inside FluxOverviewChart, so redefine here
-  let failed = 0;
-  for (const resource of items) {
-    if (!resource.jsonData.status) {
-      continue;
-    } else if (resource.jsonData.spec?.suspend) {
-      continue;
-    } else if (Array.isArray(resource.jsonData.status.conditions)) {
-      if (
-        !resource.jsonData.status.conditions.some(
-          condition => condition.type === 'Ready' && condition.status === 'True'
-        )
-      ) {
-        failed++;
-      }
-    }
-  }
-  return failed;
-}
-
-// Helper to get success count for a resource class
-function getSuccessCount(items: KubeObject[] | null) {
-  if (items === null) return 0;
-
-  let success = 0;
-  for (const resource of items) {
-    if (!resource.jsonData.status) {
-      success++;
-    } else if (resource.jsonData.spec?.suspend) {
-      continue;
-    } else if (Array.isArray(resource.jsonData.status.conditions)) {
-      if (
-        resource.jsonData.status.conditions.some(
-          condition => condition.type === 'Ready' && condition.status === 'True'
-        )
-      ) {
-        success++;
-      }
-    }
-  }
-  return success;
-}
+import { countFluxResources, getFluxResourceState } from './resourceStatus';
 
 // Helper to get display name for a resource class
 function getDisplayName(resourceClass: KubeObjectClass) {
@@ -155,7 +110,7 @@ function useFluxHealth(
       if (!items) {
         continue;
       }
-      const failed = getFailedCount(items);
+      const failed = countFluxResources(items, 'failed');
       if (failed > 0) {
         healthy = false;
         details.push(t('{{name}}: {{count}} failing', { name: t(name), count: failed }));
@@ -327,9 +282,9 @@ export function FluxOverview() {
       }
       return {
         rc,
-        failed: getFailedCount(items),
+        failed: countFluxResources(items, 'failed'),
         total: items.length,
-        success: getSuccessCount(items),
+        success: countFluxResources(items, 'success'),
         name: t(getDisplayName(rc)),
       };
     });
@@ -682,33 +637,11 @@ function FluxOverviewChart({ resourceClass }) {
     let processing: number = 0;
 
     for (const resource of customResources) {
-      const status = resource.jsonData.status;
-
-      // If no status at all, treat as success (original logic)
-      if (!status) {
-        success++;
-      } else if (resource.jsonData.spec?.suspend) {
-        suspended++;
-      } else if (Array.isArray(status.conditions)) {
-        const readyCondition = status.conditions.find(condition => condition.type === 'Ready');
-
-        if (readyCondition?.status === 'True') {
-          success++;
-        } else if (
-          !readyCondition ||
-          readyCondition.status === 'Unknown' ||
-          ['DependencyNotReady', 'Progressing', 'ReconciliationInProgress'].includes(
-            readyCondition.reason ?? ''
-          )
-        ) {
-          processing++;
-        } else {
-          failed++;
-        }
-      } else {
-        // status exists but no conditions array: treat as processing
-        processing++;
-      }
+      const state = getFluxResourceState(resource);
+      if (state === 'success') success++;
+      else if (state === 'failed') failed++;
+      else if (state === 'suspended') suspended++;
+      else processing++;
     }
 
     return [success, failed, suspended, processing];
