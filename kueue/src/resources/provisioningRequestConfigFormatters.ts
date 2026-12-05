@@ -21,6 +21,17 @@ export interface RetryStrategyLike {
   backoffMaxSeconds?: number;
 }
 
+/** Node selector a ProvisioningRequestConfig adds to admitted pod sets. */
+export interface PodSetUpdatesNodeSelectorLike {
+  key: string;
+  valueFromProvisioningClassDetail: string;
+}
+
+/** Updates a ProvisioningRequestConfig applies to pod sets once provisioning succeeds. */
+export interface PodSetUpdatesLike {
+  nodeSelector?: PodSetUpdatesNodeSelectorLike[];
+}
+
 /** Render the ProvisioningClass name, falling back when the API omits the field. */
 export function renderProvisioningClassName(provisioningClassName?: string) {
   return provisioningClassName || '-';
@@ -58,4 +69,34 @@ export function renderRetryStrategy(retryStrategy?: RetryStrategyLike) {
 /** Render the pod set merge policy, falling back when the API omits the field. */
 export function renderPodSetMergePolicy(podSetMergePolicy?: string) {
   return podSetMergePolicy || '-';
+}
+
+/** Render the parameters passed to the ProvisioningRequest as sorted key=value pairs. */
+export function renderParameters(parameters?: Record<string, string>) {
+  const entries = Object.entries(parameters || {});
+
+  if (entries.length === 0) {
+    return '-';
+  }
+
+  return entries
+    .sort(([keyA], [keyB]) => keyA.localeCompare(keyB))
+    .map(([key, value]) => `${key}=${value}`)
+    .join(', ');
+}
+
+/**
+ * Render the node selectors added to pod sets as `key from detail`, where detail names the
+ * ProvisioningClass detail the label value is read from.
+ */
+export function renderPodSetUpdates(podSetUpdates?: PodSetUpdatesLike) {
+  const nodeSelectors = podSetUpdates?.nodeSelector || [];
+
+  if (nodeSelectors.length === 0) {
+    return '-';
+  }
+
+  return nodeSelectors
+    .map(selector => `${selector.key} from ${selector.valueFromProvisioningClassDetail}`)
+    .join(', ');
 }
