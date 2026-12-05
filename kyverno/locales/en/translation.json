@@ -58,6 +58,7 @@
   "Low": "Low",
   "Info": "Info",
   "Summary": "Summary",
+  "Detecting Kyverno resources": "Detecting Kyverno resources",
   "kyverno.learnAboutInstalling": "Learn more about <1>installing Kyverno</1>",
   "Kyverno Compliance": "Kyverno Compliance",
   "No policy reports yet.": "No policy reports yet.",
