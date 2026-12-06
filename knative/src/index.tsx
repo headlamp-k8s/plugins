@@ -33,6 +33,7 @@ import {
   ChannelImplementationDetail,
 } from './components/channelimplementations/Detail';
 import { ChannelDetail } from './components/channels/Detail';
+import { DomainMappingDetail } from './components/domainmappings/Detail';
 import { KServiceDetail } from './components/kservices/Detail';
 import { RevisionDetail } from './components/revisions/Detail';
 import { SOURCE_DETAILS_PATH, SourceDetail } from './components/sources/Detail';
@@ -49,6 +50,7 @@ import {
   KnativeBroker,
   KnativeChannel,
   KnativeChannelImplementation,
+  KnativeDomainMapping,
   KnativeSource,
   KnativeSubscription,
   KnativeTrigger,
@@ -152,6 +154,13 @@ registerRoute({
   sidebar: 'knative-sources',
   name: KnativeSource.detailsRoute,
   component: withQueryClient(SourceDetail),
+});
+
+registerRoute({
+  path: '/knative/domain-mappings/:namespace/:name',
+  sidebar: 'knative-domain-mappings',
+  name: KnativeDomainMapping.detailsRoute,
+  component: withQueryClient(DomainMappingDetail),
 });
 
 registerRoute({
