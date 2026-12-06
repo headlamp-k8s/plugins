@@ -156,17 +156,50 @@ function getIssueReasonDetails(
 }
 
 /**
+ * Returns the `PodScheduled` condition of a Pod that has not been placed on a node yet.
+ *
+ * Volcano sets this condition's reason to either `Schedulable` or `Unschedulable`, so only
+ * the condition status is checked.
+ *
+ * @param pod Pod whose conditions are inspected.
+ * @returns The `PodScheduled` condition with status `False`, or `undefined` when the Pod is scheduled.
+ */
+function getUnscheduledCondition(pod: InstanceType<typeof PodResource>) {
+  if (pod.spec?.nodeName) {
+    return undefined;
+  }
+
+  return pod.status?.conditions?.find(
+    condition => condition.type === 'PodScheduled' && condition.status === 'False'
+  );
+}
+
+/**
  * Extracts user-visible runtime issues from Pods created by a Volcano Job.
  *
  * @param pods Pods related to a Volcano Job.
- * @returns Pod issues derived from waiting and failed container states.
+ * @returns Pod issues derived from waiting and failed container states, and from Pods
+ *   that the scheduler has not placed on a node.
  */
 export function getJobPodIssues(pods: InstanceType<typeof PodResource>[]): JobPodIssue[] {
   return pods.flatMap(pod => {
     const { reason, message } = pod.getDetailedStatus();
 
     if (!isActionablePodReason(reason)) {
-      return [];
+      const unscheduledCondition = getUnscheduledCondition(pod);
+
+      if (!unscheduledCondition) {
+        return [];
+      }
+
+      return [
+        {
+          pod,
+          podName: pod.getName(),
+          reason: 'Unschedulable',
+          message: unscheduledCondition.message,
+        },
+      ];
     }
 
     const issueDetails = getIssueReasonDetails(pod, reason, message);
