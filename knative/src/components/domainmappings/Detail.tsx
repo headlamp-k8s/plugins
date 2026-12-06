@@ -18,8 +18,54 @@ import { KnativeDomainMapping } from '../../resources/knative';
 import { KnativeResourceDetail } from '../common/KnativeResourceDetail';
 import { NamespacedResourceLink, TextValue } from '../common/ResourceListCells';
 
-/** The kind a DomainMapping maps to when its ref does not say, which Knative defaults to Service. */
-const DEFAULT_REF_KIND = 'Service';
+/** The API group of the Knative Services a DomainMapping may map a domain to. */
+const SERVING_GROUP = 'serving.knative.dev';
+
+/** A reference to the resource a DomainMapping maps its domain to. */
+type TargetRef = {
+  apiVersion?: string;
+  group?: string;
+  kind?: string;
+  name: string;
+  namespace?: string;
+};
+
+/**
+ * The API group a reference names, either directly or through its apiVersion. A core Kubernetes
+ * resource has the empty group, and a reference that names neither has no group to resolve.
+ *
+ * @param ref - The reference to read.
+ * @returns The group, or undefined when the reference does not say.
+ */
+function groupOf(ref?: TargetRef): string | undefined {
+  if (ref?.group !== undefined) {
+    return ref.group;
+  }
+  if (!ref?.apiVersion) {
+    return undefined;
+  }
+  const [group] = ref.apiVersion.split('/');
+  return ref.apiVersion.includes('/') ? group : '';
+}
+
+/**
+ * The page that shows the target of a DomainMapping. Both a Knative Service and a Kubernetes
+ * Service satisfy the contract Knative requires of a target, and they are different resources, so
+ * the group decides which page the target links to.
+ *
+ * @param ref - The reference to the target.
+ * @returns The route name, or undefined when no page is known for the target.
+ */
+function targetRouteName(ref?: TargetRef): string | undefined {
+  if (ref?.kind !== 'Service') {
+    return undefined;
+  }
+  const group = groupOf(ref);
+  if (group === SERVING_GROUP) {
+    return 'kserviceDetails';
+  }
+  return group === '' ? 'service' : undefined;
+}
 
 /**
  * Shows one Knative DomainMapping: the domain it serves, the resource it maps to, the Secret that
@@ -33,26 +79,29 @@ export function DomainMappingDetail() {
       component="serving"
       resourceType={KnativeDomainMapping}
       extraInfo={domainMapping => {
-        const ref = domainMapping.spec?.ref;
-        const kind = ref?.kind ?? DEFAULT_REF_KIND;
+        const ref: TargetRef | undefined = domainMapping.spec?.ref;
+        const group = groupOf(ref);
+        const routeName = targetRouteName(ref);
         const namespace = ref?.namespace ?? domainMapping.getNamespace();
         return [
           { name: 'Domain', value: <TextValue value={domainMapping.host} /> },
           {
             name: 'Target',
-            value:
-              kind === DEFAULT_REF_KIND ? (
-                <NamespacedResourceLink
-                  routeName="kserviceDetails"
-                  name={ref?.name}
-                  namespace={namespace}
-                  cluster={domainMapping.cluster}
-                />
-              ) : (
-                <TextValue value={ref?.name} title={`${kind} ${ref?.name ?? ''}`} />
-              ),
+            value: routeName ? (
+              <NamespacedResourceLink
+                routeName={routeName}
+                name={ref?.name}
+                namespace={namespace}
+                cluster={domainMapping.cluster}
+              />
+            ) : (
+              <TextValue value={ref?.name} title={`${ref?.kind ?? ''} ${ref?.name ?? ''}`.trim()} />
+            ),
           },
-          { name: 'Target Kind', value: <TextValue value={kind} /> },
+          {
+            name: 'Target Kind',
+            value: <TextValue value={group ? `${ref?.kind} (${group})` : ref?.kind} />,
+          },
           {
             name: 'TLS Secret',
             value: (

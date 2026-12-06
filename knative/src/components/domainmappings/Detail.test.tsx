@@ -84,7 +84,10 @@ const mapping = {
   tlsSecretName: 'example-com-tls',
   readyUrl: 'https://app.example.com',
   cluster: 'kind-headlamp-lfx',
-  spec: { ref: { name: 'my-ksvc', kind: 'Service' }, tls: { secretName: 'example-com-tls' } },
+  spec: {
+    ref: { name: 'my-ksvc', kind: 'Service', apiVersion: 'serving.knative.dev/v1' },
+    tls: { secretName: 'example-com-tls' },
+  },
   getNamespace: () => 'default',
 };
 
@@ -102,7 +105,7 @@ describe('DomainMappingDetail', () => {
     const rows = rowsFor(mapping);
     expect(textOf(rows.get('Domain')!)).toBe('app.example.com');
     expect(textOf(rows.get('Target')!)).toBe('my-ksvc');
-    expect(textOf(rows.get('Target Kind')!)).toBe('Service');
+    expect(textOf(rows.get('Target Kind')!)).toBe('Service (serving.knative.dev)');
     expect(textOf(rows.get('URL')!)).toBe('https://app.example.com');
   });
 
@@ -118,10 +121,17 @@ describe('DomainMappingDetail', () => {
     );
   });
 
-  it('links the target to the Knative Service page in the ref namespace', () => {
+  it('links a Knative Service target to its page, in the ref namespace', () => {
     const rows = rowsFor({
       ...mapping,
-      spec: { ref: { name: 'other', kind: 'Service', namespace: 'prod' } },
+      spec: {
+        ref: {
+          name: 'other',
+          kind: 'Service',
+          apiVersion: 'serving.knative.dev/v1',
+          namespace: 'prod',
+        },
+      },
     });
     textOf(rows.get('Target')!);
     expect(links).toContainEqual(
@@ -129,20 +139,55 @@ describe('DomainMappingDetail', () => {
     );
   });
 
-  it('treats a ref without a kind as the Service that Knative defaults it to', () => {
-    const rows = rowsFor({ ...mapping, spec: { ref: { name: 'my-ksvc' } } });
-    expect(textOf(rows.get('Target Kind')!)).toBe('Service');
-    textOf(rows.get('Target')!);
-    expect(links).toContainEqual(expect.objectContaining({ routeName: 'kserviceDetails' }));
-  });
-
-  it('does not link a target that is not a Service', () => {
+  it('links a Kubernetes Service target to the Service page, not the Knative one', () => {
+    // A DomainMapping may map a domain to a Kubernetes Service as well as a Knative one, and the
+    // two are different resources that share a kind.
     const rows = rowsFor({
       ...mapping,
-      spec: { ref: { name: 'some-kcomponent', kind: 'KComponent' } },
+      spec: { ref: { name: 'plain-svc', kind: 'Service', apiVersion: 'v1' } },
     });
-    expect(textOf(rows.get('Target')!)).toBe('some-kcomponent');
+    expect(textOf(rows.get('Target Kind')!)).toBe('Service');
+    textOf(rows.get('Target')!);
+    expect(links).toContainEqual(
+      expect.objectContaining({ routeName: 'service', name: 'plain-svc' })
+    );
     expect(links.some(link => link.routeName === 'kserviceDetails')).toBe(false);
+  });
+
+  it('reads the group from a ref that names it instead of an apiVersion', () => {
+    const knative = rowsFor({
+      ...mapping,
+      spec: { ref: { name: 'by-group', kind: 'Service', group: 'serving.knative.dev' } },
+    });
+    textOf(knative.get('Target')!);
+    expect(links).toContainEqual(expect.objectContaining({ routeName: 'kserviceDetails' }));
+
+    links.length = 0;
+    const core = rowsFor({
+      ...mapping,
+      spec: { ref: { name: 'by-empty-group', kind: 'Service', group: '' } },
+    });
+    textOf(core.get('Target')!);
+    expect(links).toContainEqual(expect.objectContaining({ routeName: 'service' }));
+  });
+
+  it('does not link a target it has no page for', () => {
+    const route = rowsFor({
+      ...mapping,
+      spec: { ref: { name: 'a-route', kind: 'Route', apiVersion: 'serving.knative.dev/v1' } },
+    });
+    expect(textOf(route.get('Target')!)).toBe('a-route');
+
+    const otherGroup = rowsFor({
+      ...mapping,
+      spec: { ref: { name: 'elsewhere', kind: 'Service', apiVersion: 'other.example/v1' } },
+    });
+    expect(textOf(otherGroup.get('Target')!)).toBe('elsewhere');
+
+    const noGroup = rowsFor({ ...mapping, spec: { ref: { name: 'unsaid', kind: 'Service' } } });
+    expect(textOf(noGroup.get('Target')!)).toBe('unsaid');
+
+    expect(links.filter(link => link.routeName !== 'secret')).toEqual([]);
   });
 
   it('shows a placeholder when the mapping names no TLS secret', () => {
