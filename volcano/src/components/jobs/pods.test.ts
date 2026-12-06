@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import { getJobPodIssues, groupJobPodIssues, type JobPodIssue } from './pods';
+import {
+  areAllJobPodsUnscheduled,
+  getJobPodIssues,
+  groupJobPodIssues,
+  type JobPodIssue,
+} from './pods';
 
 function makeIssue({
   podName,
@@ -134,6 +139,30 @@ describe('getJobPodIssues', () => {
       'gang-too-big-worker-0',
       'gang-too-big-worker-1',
     ]);
+  });
+});
+
+describe('areAllJobPodsUnscheduled', () => {
+  it('returns true when no pod has a node assigned', () => {
+    expect(
+      areAllJobPodsUnscheduled([
+        makeUnscheduledPod('job-worker-0'),
+        makeUnscheduledPod('job-worker-1'),
+      ])
+    ).toBe(true);
+  });
+
+  it('returns false when any pod has a node assigned', () => {
+    expect(
+      areAllJobPodsUnscheduled([
+        makeUnscheduledPod('job-worker-0'),
+        makePod({ name: 'job-worker-1', nodeName: 'volcano-dev-worker', reason: 'Running' }),
+      ])
+    ).toBe(false);
+  });
+
+  it('returns false when there are no pods', () => {
+    expect(areAllJobPodsUnscheduled([])).toBe(false);
   });
 });
 

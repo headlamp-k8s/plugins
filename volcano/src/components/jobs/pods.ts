@@ -175,6 +175,16 @@ function getUnscheduledCondition(pod: InstanceType<typeof PodResource>) {
 }
 
 /**
+ * Reports whether none of a Job's Pods have been placed on a node yet.
+ *
+ * @param pods Pods related to a Volcano Job.
+ * @returns `true` when at least one Pod exists and no Pod has a node assigned.
+ */
+export function areAllJobPodsUnscheduled(pods: InstanceType<typeof PodResource>[]) {
+  return pods.length > 0 && pods.every(pod => !pod.spec?.nodeName);
+}
+
+/**
  * Extracts user-visible runtime issues from Pods created by a Volcano Job.
  *
  * @param pods Pods related to a Volcano Job.
