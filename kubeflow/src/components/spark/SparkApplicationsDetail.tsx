@@ -103,7 +103,11 @@ export function SparkApplicationsDetail(props: { namespace?: string; name?: stri
   }, [podsByLegacyLabel, podsByOperatorLabel]);
 
   return (
-    <SectionPage title={t('Spark Application Detail')} apiPath="/apis/sparkoperator.k8s.io/v1beta2">
+    <SectionPage
+      title={t('Spark Application Detail')}
+      apiPath="/apis/sparkoperator.k8s.io/v1beta2"
+      cluster={cluster}
+    >
       <DetailsGrid
         resourceType={SparkApplicationClass}
         name={name as string}

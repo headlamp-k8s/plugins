@@ -16,7 +16,7 @@
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 
-export async function isApiGroupInstalled(apiPath: string): Promise<boolean> {
+export async function isApiGroupInstalled(apiPath: string, cluster?: string): Promise<boolean> {
   // Check for Storybook global mock
   if (typeof window !== 'undefined' && (window as any).HEADLAMP_KUBEFLOW_STORYBOOK_MOCK) {
     return true;
@@ -25,6 +25,7 @@ export async function isApiGroupInstalled(apiPath: string): Promise<boolean> {
   try {
     const response = await ApiProxy.request(apiPath, {
       method: 'GET',
+      ...(cluster ? { cluster } : {}),
     });
     return !!response;
   } catch (error) {

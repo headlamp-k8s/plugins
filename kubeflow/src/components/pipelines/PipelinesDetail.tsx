@@ -51,7 +51,11 @@ export function PipelinesDetail(props: { namespace?: string; name?: string; node
   const versions = pipelineVersions ?? [];
 
   return (
-    <SectionPage title="Pipeline Detail" apiPath="/apis/pipelines.kubeflow.org/v2beta1/pipelines">
+    <SectionPage
+      title="Pipeline Detail"
+      apiPath="/apis/pipelines.kubeflow.org/v2beta1/pipelines"
+      cluster={cluster}
+    >
       <DetailsGrid
         resourceType={PipelineClass}
         name={name as string}
