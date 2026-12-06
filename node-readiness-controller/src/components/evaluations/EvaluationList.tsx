@@ -21,10 +21,11 @@ import {
   StatusLabel,
   useThrottle,
 } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Box, Chip, Tooltip, Typography } from '@mui/material';
+import { Box, Tooltip, Typography } from '@mui/material';
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { NodeReadinessEvaluation } from '../../resources';
 import {
+  type EvaluationSummary,
   getActiveTaints,
   getEvaluationStateInfo,
   getEvaluationSummary,
@@ -33,7 +34,30 @@ import {
   resolveCrdErrorState,
 } from '../../utils';
 import { type NodeAuthController, useCanGetNodes } from '../../utils/useCanGetNodes';
-import { CrdNotInstalled } from '../common';
+import { ActiveTaintChips, CrdNotInstalled } from '../common';
+
+const evaluationSummaryCache = new WeakMap<NodeReadinessEvaluation, EvaluationSummary>();
+const evaluationTaintsCache = new WeakMap<NodeReadinessEvaluation, string[]>();
+
+function getCachedEvaluationSummary(evalItem: NodeReadinessEvaluation): EvaluationSummary {
+  const cached = evaluationSummaryCache.get(evalItem);
+  if (cached) {
+    return cached;
+  }
+  const computed = getEvaluationSummary(evalItem);
+  evaluationSummaryCache.set(evalItem, computed);
+  return computed;
+}
+
+function getCachedActiveTaints(evalItem: NodeReadinessEvaluation): string[] {
+  const cached = evaluationTaintsCache.get(evalItem);
+  if (cached) {
+    return cached;
+  }
+  const computed = getActiveTaints(evalItem.rules ?? evalItem.status?.rules ?? []);
+  evaluationTaintsCache.set(evalItem, computed);
+  return computed;
+}
 
 function EvaluationNameCell({
   evalItem,
@@ -157,13 +181,13 @@ export default function EvaluationList() {
           { label: 'Pending', value: 'Pending' },
         ],
         getValue: (evalItem: NodeReadinessEvaluation) => {
-          const summary = getEvaluationSummary(evalItem);
+          const summary = getCachedEvaluationSummary(evalItem);
           if (summary.isPending) return 'Pending';
           if (summary.total === 0) return 'No Rules Applicable';
           return summary.satisfied === summary.total ? 'OK' : 'Not Ready';
         },
         render: (evalItem: NodeReadinessEvaluation) => {
-          const summary = getEvaluationSummary(evalItem);
+          const summary = getCachedEvaluationSummary(evalItem);
           return <StatusLabel status={summary.statusSeverity}>{summary.statusLabel}</StatusLabel>;
         },
       },
@@ -171,52 +195,21 @@ export default function EvaluationList() {
         id: 'activeTaints',
         label: 'Active Taints',
         getValue: (evalItem: NodeReadinessEvaluation) => {
-          const activeTaints = getActiveTaints(evalItem.rules ?? evalItem.status?.rules ?? []);
+          const activeTaints = getCachedActiveTaints(evalItem);
           return activeTaints.length > 0 ? activeTaints.join(', ') : 'None';
         },
-        render: (evalItem: NodeReadinessEvaluation) => {
-          const activeTaints = getActiveTaints(evalItem.rules ?? evalItem.status?.rules ?? []);
-          if (activeTaints.length === 0) {
-            return (
+        render: (evalItem: NodeReadinessEvaluation) => (
+          <ActiveTaintChips
+            taints={getCachedActiveTaints(evalItem)}
+            maxVisible={2}
+            fontWeight={500}
+            emptyFallback={
               <Typography variant="body2" color="text.secondary">
                 None
               </Typography>
-            );
-          }
-
-          const visibleTaints = activeTaints.slice(0, 2);
-          const hiddenCount = activeTaints.length - visibleTaints.length;
-          const hiddenTaintsList = activeTaints.slice(2).join(', ');
-
-          return (
-            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
-              {visibleTaints.map(taint => (
-                <Chip
-                  key={taint}
-                  label={taint}
-                  size="small"
-                  color="warning"
-                  variant="outlined"
-                  sx={{ fontWeight: 500 }}
-                />
-              ))}
-              {hiddenCount > 0 && (
-                <Tooltip title={hiddenTaintsList}>
-                  <Chip
-                    label={`+${hiddenCount} more`}
-                    size="small"
-                    variant="outlined"
-                    tabIndex={0}
-                    aria-label={`${hiddenCount} additional active taint${
-                      hiddenCount > 1 ? 's' : ''
-                    }: ${hiddenTaintsList}`}
-                    sx={{ fontWeight: 500 }}
-                  />
-                </Tooltip>
-              )}
-            </Box>
-          );
-        },
+            }
+          />
+        ),
       },
       'age' as const,
     ],

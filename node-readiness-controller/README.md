@@ -190,6 +190,8 @@ kubectl delete -f test-files/
 
 See [`test-files/README.md`](./test-files/README.md) for full details on each test scenario.
 
+See [UX and scale testing](./docs/scale-testing.md) for measured evaluation-list sizes, component checks, and the Kind/KWOK browser test procedure.
+
 ---
 
 ## Contributing & License

@@ -26,6 +26,9 @@ interface AttentionRule extends RuleLike {
   metadata: { name: string; generation?: number };
 }
 
+/** Maximum number of attention cards rendered on the overview dashboard to prevent DOM bloat. */
+export const MAX_VISIBLE_ATTENTION_CARDS = 24;
+
 interface RulesAttentionSectionProps {
   /** Total number of rules in the cluster. */
   totalRules: number;
@@ -90,31 +93,39 @@ export default function RulesAttentionSection({
           </Typography>
         </Card>
       ) : (
-        <Grid container spacing={2} alignItems="stretch">
-          {rulesNeedingAttention.map(rule => {
-            const stats = getRuleStats(rule);
-            const taintsPresent =
-              !stats.isDryRun && typeof stats.unsatisfied === 'number' ? stats.unsatisfied : 0;
-            const isPendingSync = isRulePendingSync(rule);
-            const isFresh = isFreshRule(rule);
+        <>
+          <Grid container spacing={2} alignItems="stretch">
+            {rulesNeedingAttention.slice(0, MAX_VISIBLE_ATTENTION_CARDS).map(rule => {
+              const stats = getRuleStats(rule);
+              const taintsPresent =
+                !stats.isDryRun && typeof stats.unsatisfied === 'number' ? stats.unsatisfied : 0;
+              const isPendingSync = isRulePendingSync(rule);
+              const isFresh = isFreshRule(rule);
 
-            const ruleName = rule.metadata.name;
+              const ruleName = rule.metadata.name;
 
-            return (
-              <Grid item xs={12} sm={6} md={4} key={ruleName} sx={{ display: 'flex' }}>
-                <AttentionRuleCard
-                  name={ruleName}
-                  isDryRun={stats.isDryRun}
-                  failedCount={stats.failed}
-                  taintsPresent={taintsPresent}
-                  isPendingSync={isPendingSync}
-                  isFresh={isFresh}
-                  onClick={() => onRuleClick(ruleName)}
-                />
-              </Grid>
-            );
-          })}
-        </Grid>
+              return (
+                <Grid item xs={12} sm={6} md={4} key={ruleName} sx={{ display: 'flex' }}>
+                  <AttentionRuleCard
+                    name={ruleName}
+                    isDryRun={stats.isDryRun}
+                    failedCount={stats.failed}
+                    taintsPresent={taintsPresent}
+                    isPendingSync={isPendingSync}
+                    isFresh={isFresh}
+                    onClick={() => onRuleClick(ruleName)}
+                  />
+                </Grid>
+              );
+            })}
+          </Grid>
+          {rulesNeedingAttention.length > MAX_VISIBLE_ATTENTION_CARDS && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+              Showing top {MAX_VISIBLE_ATTENTION_CARDS} of {rulesNeedingAttention.length} rules
+              requiring attention. Open All Rules to inspect the complete list.
+            </Typography>
+          )}
+        </>
       )}
     </Box>
   );
