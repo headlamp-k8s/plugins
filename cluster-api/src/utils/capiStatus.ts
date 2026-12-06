@@ -35,6 +35,12 @@ export interface CapiResource extends KubeObject {
   status?: CapiStatus;
 }
 
+function conditionStatusToGraphStatus(status?: string): GraphNodeStatus {
+  if (status === 'True') return 'success';
+  if (status === 'False') return 'error';
+  return 'warning';
+}
+
 /**
  * Derives an explicit GraphNodeStatus from a CAPI resource's conditions / phase.
  */
@@ -44,15 +50,13 @@ export function deriveCapiStatus(item: CapiResource): GraphNodeStatus | undefine
   // v1beta2
   const availableCond = getCondition(conditions, 'Available');
   if (availableCond) {
-    return availableCond.status === 'True' ? 'success' : 'error';
+    return conditionStatusToGraphStatus(availableCond.status);
   }
 
   // v1beta1
   const readyCond = getCondition(conditions, 'Ready');
   if (readyCond) {
-    if (readyCond.status === 'True') return 'success';
-    if (readyCond.status === 'False') return 'error';
-    return 'warning';
+    return conditionStatusToGraphStatus(readyCond.status);
   }
 
   // Phase-based fallback using the centralized utility function
