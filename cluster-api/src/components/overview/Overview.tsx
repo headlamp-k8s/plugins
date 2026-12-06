@@ -837,10 +837,10 @@ export default function ClusterApiOverview() {
                     }}
                   >
                     <Typography variant="caption" color="text.secondary">
-                      <b>{t('Control Plane:')}</b> {kcpTemplates?.length ?? 0}
+                      <b>{t('Control Plane')}:</b> {kcpTemplates?.length ?? 0}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      <b>{t('Worker:')}</b> {kcTemplates?.length ?? 0}
+                      <b>{t('Worker')}:</b> {kcTemplates?.length ?? 0}
                     </Typography>
                   </Box>
                 )}

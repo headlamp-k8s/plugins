@@ -507,8 +507,6 @@
   "No Cluster API resources found": "No Cluster API resources found",
   "Unique Providers": "Unique Providers",
   "Configuration Templates": "Configuration Templates",
-  "Control Plane:": "Control Plane:",
-  "Worker:": "Worker:",
   "Active Condition Issues": "Active Condition Issues",
   "False or Unknown conditions across all resources": "False or Unknown conditions across all resources",
   "Conditions": "Conditions",
