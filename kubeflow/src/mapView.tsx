@@ -23,6 +23,7 @@ import { ProfilesDetail } from './components/notebooks/ProfilesDetail';
 import { PipelinesDetail } from './components/pipelines/PipelinesDetail';
 import { SparkApplicationsDetail } from './components/spark/SparkApplicationsDetail';
 import { TrainJobsDetail } from './components/training/TrainJobsDetail';
+import { deriveKubeflowMapStatus } from './mapStatus';
 import { KatibExperimentClass } from './resources/katibExperiment';
 import { NotebookClass } from './resources/notebook';
 import { PipelineClass } from './resources/pipeline';
@@ -114,7 +115,7 @@ function createKubeflowMapSource(r: MapResourceConfig) {
           id: it.metadata.uid,
           kubeObject: it,
           detailsComponent: r.DetailComponent,
-          status: undefined, // Add logic to derive status if needed
+          status: deriveKubeflowMapStatus(r.kind, it),
           weight: r.kind === 'Profile' ? 100 : 0, // Profile as top level
         }));
 
