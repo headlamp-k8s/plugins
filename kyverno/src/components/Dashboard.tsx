@@ -35,6 +35,7 @@ import { KyvernoClusterPolicy, KyvernoPolicy } from '../resources/kyvernoPolicy'
 
 const useKyvernoConfig = configStore.useConfig();
 import { ClusterPolicyReport, PolicyReport, PolicyResultStatus } from '../resources/policyReport';
+import { severityLabel } from '../resources/severityLabel';
 import { MetricCard } from './common';
 import { PolicyEngineHealth } from './PolicyEngineHealth';
 
@@ -144,11 +145,11 @@ export function Dashboard() {
     return order
       .filter(s => stats.bySeverity.has(s))
       .map(severity => ({
-        name: severity.charAt(0).toUpperCase() + severity.slice(1),
+        name: severityLabel(severity, t),
         value: stats.bySeverity.get(severity) || 0,
         color: SEVERITY_COLORS[severity],
       }));
-  }, [stats.bySeverity]);
+  }, [stats.bySeverity, t]);
 
   const namespaceData = useMemo(() => {
     return Array.from(stats.byNamespace.entries())
@@ -227,7 +228,7 @@ export function Dashboard() {
               <Box
                 role="img"
                 aria-label={`${t('Results by Status')}: ${statusData
-                  .map(d => `${d.value} ${t(d.name)}`)
+                  .map(d => `${d.value} ${d.name}`)
                   .join(', ')}`}
               >
                 <ResponsiveContainer width="100%" height={300}>
@@ -261,7 +262,7 @@ export function Dashboard() {
               <Box
                 role="img"
                 aria-label={`${t('Results by Severity')}: ${severityData
-                  .map(d => `${d.value} ${t(d.name)}`)
+                  .map(d => `${d.value} ${d.name}`)
                   .join(', ')}`}
               >
                 <ResponsiveContainer width="100%" height={300}>
