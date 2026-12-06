@@ -55,6 +55,19 @@ describe('getEnabledMCPServers', () => {
   it('tolerates a settings file without a servers list', () => {
     expect(getEnabledMCPServers({ enabled: true } as unknown as MCPSettings)).toEqual([]);
   });
+
+  it('rejects ambiguous server names containing "__" and duplicates', () => {
+    const settings: MCPSettings = {
+      enabled: true,
+      servers: [
+        server({ name: 'prod', autoApprove: true }),
+        server({ name: 'prod__restricted' }),
+        server({ name: 'prod' }),
+      ],
+    };
+    expect(getEnabledMCPServers(settings).map(s => s.name)).toEqual(['prod']);
+    expect(getAutoApprovedMCPServers(settings)).toEqual(['prod']);
+  });
 });
 
 describe('getAutoApprovedMCPServers', () => {

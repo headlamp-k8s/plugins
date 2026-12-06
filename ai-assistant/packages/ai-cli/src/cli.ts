@@ -192,10 +192,27 @@ async function main() {
 
   // Create a LangChainManager — same code path as the Headlamp UI.
   const cleanups: Array<() => Promise<void>> = [];
-  const stopMCPServers = () => Promise.all(cleanups.map(cleanup => cleanup()));
-  let manager: Awaited<ReturnType<typeof createManager>>;
+  let cleanupPromise: Promise<void> | null = null;
+  const stopMCPServers = () => {
+    if (!cleanupPromise) {
+      cleanupPromise = Promise.all(cleanups.map(cleanup => cleanup())).then(() => undefined);
+    }
+    return cleanupPromise;
+  };
+  let shuttingDown = false;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const exitCode = signal === 'SIGINT' ? 130 : 143;
+    void stopMCPServers().finally(() => {
+      process.exit(exitCode);
+    });
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
   try {
-    manager = await createManager(config.provider, resolvedConfig, {
+    const manager = await createManager(config.provider, resolvedConfig, {
       mcp: mcpSettings,
       onCleanup: cleanup => cleanups.push(cleanup),
       allowMutations: parsed.allowMutations,
@@ -203,36 +220,31 @@ async function main() {
       mockSkills: parsed.mockSkills,
       mockTools: parsed.mockTools,
     });
-  } catch (err) {
-    await stopMCPServers();
-    throw err;
-  }
 
-  if (parsed.interactive) {
-    try {
+    if (parsed.interactive) {
       await interactiveMode(manager);
-    } finally {
-      await stopMCPServers();
+      return;
     }
-    return;
-  }
 
-  let userQuery = parsed.query;
-  if (!userQuery && !process.stdin.isTTY) userQuery = await readStdin();
-  if (!userQuery) {
-    await stopMCPServers();
-    console.error(
-      'Error: No query provided. Use --interactive or pipe from stdin. Run --help for usage.'
-    );
-    process.exit(1);
-  }
+    let userQuery = parsed.query;
+    if (!userQuery && !process.stdin.isTTY) userQuery = await readStdin();
+    if (!userQuery) {
+      console.error(
+        'Error: No query provided. Use --interactive or pipe from stdin. Run --help for usage.'
+      );
+      process.exitCode = 1;
+      return;
+    }
 
-  try {
-    console.log(await query(manager, userQuery));
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`Error: ${message}`);
+    try {
+      console.log(await query(manager, userQuery));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`Error: ${message}`);
+    }
   } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
     await stopMCPServers();
   }
 }

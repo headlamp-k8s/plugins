@@ -122,15 +122,17 @@ export async function interactiveMode(manager: LangChainAssistantSession): Promi
     if (inputClosed) return Promise.resolve('');
     return new Promise(resolve => {
       let settled = false;
+      const onClose = () => {
+        inputClosed = true;
+        resolveOnce('');
+      };
       const resolveOnce = (answer: string) => {
         if (settled) return;
         settled = true;
+        rl.off('close', onClose);
         resolve(answer);
       };
-      rl.once('close', () => {
-        inputClosed = true;
-        resolveOnce('');
-      });
+      rl.once('close', onClose);
       rl.question(question, answer => resolveOnce(answer));
     });
   });
