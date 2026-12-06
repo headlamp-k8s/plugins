@@ -34,6 +34,7 @@ import {
   getActionStatus,
   getReleaseHistory,
   listReleases,
+  listSupersededReleases,
   rollbackRelease,
 } from '../../api/releases';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
@@ -155,6 +156,8 @@ function compareAppVersions(left: string, right: string) {
 export default function ReleaseList({ fetchReleases = listReleases }: ReleaseListProps) {
   const { t } = useTranslation();
   const [releases, setReleases] = useState<Release[] | null>(null);
+  const [supersededReleases, setSupersededReleases] = useState<Release[] | null>(null);
+  const [supersededError, setSupersededError] = useState(false);
   const [latestMap, setLatestMap] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState('');
@@ -174,6 +177,8 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const { enqueueSnackbar } = useSnackbar();
   const deleteStatusTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const bulkDeleteTimeoutsRef = React.useRef<NodeJS.Timeout[]>([]);
+  const showSuperseded = statusFilter === 'superseded';
+  const searchQuery = search.trim().toLowerCase();
 
   useEffect(() => {
     fetchReleases()
@@ -191,6 +196,27 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
         setLatestMap({});
       });
   }, [refetchCounter, fetchReleases, enqueueSnackbar]);
+
+  useEffect(() => {
+    setSupersededReleases(null);
+    setSupersededError(false);
+    if (!showSuperseded) return;
+
+    let active = true;
+    listSupersededReleases()
+      .then((response: ReleasesResponse) => {
+        if (active) setSupersededReleases(response.releases ?? []);
+      })
+      .catch(error => {
+        if (!active) return;
+        console.error('Failed to fetch superseded releases:', error);
+        setSupersededError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showSuperseded, refetchCounter]);
 
   useEffect(() => {
     return () => {
@@ -217,34 +243,46 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
     ).then(entries => setLatestMap(Object.fromEntries(entries)));
   }, [releases]);
 
-  const filteredReleases = useMemo(() => {
-    if (!releases) return null;
+  const displayedReleases = useMemo(() => {
+    if (!showSuperseded) return releases;
+    if (!supersededReleases) return null;
 
-    const query = search.trim().toLowerCase();
-    return releases.filter(release => {
+    const revisions = new Map<string, Release>();
+    for (const release of [...(releases ?? []), ...supersededReleases]) {
+      if (release.info.status === 'superseded') {
+        const key = `${createReleaseKey(release.namespace, release.name)}|${release.version}`;
+        revisions.set(key, release);
+      }
+    }
+    return Array.from(revisions.values());
+  }, [releases, showSuperseded, supersededReleases]);
+
+  const filteredReleases = useMemo(() => {
+    if (!displayedReleases) return null;
+
+    return displayedReleases.filter(release => {
       const matchesSearch =
-        !query ||
+        !searchQuery ||
         [release.name, release.namespace, release.chart?.metadata?.name].some(value =>
-          value?.toLowerCase().includes(query)
+          value?.toLowerCase().includes(searchQuery)
         );
       const matchesNamespace = !namespaceFilter || release.namespace === namespaceFilter;
       const matchesStatus = !statusFilter || release.info.status === statusFilter;
 
       return matchesSearch && matchesNamespace && matchesStatus;
     });
-  }, [releases, search, namespaceFilter, statusFilter]);
+  }, [displayedReleases, searchQuery, namespaceFilter, statusFilter]);
 
   const availableNamespaces = useMemo(() => {
-    if (!releases) return [];
-
-    const namespaces = new Set(releases.map(r => r.namespace));
+    const rows = [...(releases ?? []), ...(supersededReleases ?? [])];
+    const namespaces = new Set(rows.map(r => r.namespace));
     return Array.from(namespaces).sort();
-  }, [releases]);
+  }, [releases, supersededReleases]);
 
-  const availableStatuses = useMemo(
-    () => [...new Set((releases ?? []).map(release => release.info.status).filter(Boolean))].sort(),
-    [releases]
-  );
+  const availableStatuses = useMemo(() => {
+    const statuses = (releases ?? []).map(release => release.info.status).filter(Boolean);
+    return [...new Set([...statuses, 'superseded'])].sort();
+  }, [releases]);
 
   // Count how many of the currently visible (filtered) releases are selected
   const selectedVisibleCount = useMemo(() => {
@@ -642,7 +680,9 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
         ]}
       />
       <SectionBox>
-        <BulkActionsToolbar selectedCount={selectedReleases.size} onDelete={handleBulkDelete} />
+        {!showSuperseded && (
+          <BulkActionsToolbar selectedCount={selectedReleases.size} onDelete={handleBulkDelete} />
+        )}
         <BulkDeleteDialog
           open={openBulkDeleteAlert}
           count={selectedReleases.size}
@@ -651,10 +691,15 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
           onConfirm={handleConfirmBulkDelete}
         />
         <SimpleTable
+          // SimpleTable retains its old rows on later pages until refreshed.
+          key={JSON.stringify([searchQuery, namespaceFilter, statusFilter])}
+          errorMessage={
+            showSuperseded && supersededError ? t('Failed to load release history') : null
+          }
           columns={[
             {
               label: '',
-              header: (
+              header: !showSuperseded && (
                 <Checkbox
                   size="small"
                   checked={
@@ -674,6 +719,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
               ),
               gridTemplate: 'min-content',
               getter: (release: Release) => {
+                if (showSuperseded) return null;
                 const key = createReleaseKey(release.namespace, release.name);
                 const isSelected = selectedReleases.has(key);
                 return (
@@ -701,12 +747,16 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
                     </Box>
                   )}
                   <Box ml={1}>
-                    <Link
-                      routeName="/helm/:namespace/releases/:releaseName"
-                      params={{ releaseName: release.name, namespace: release.namespace }}
-                    >
-                      {release.name}
-                    </Link>
+                    {showSuperseded ? (
+                      release.name
+                    ) : (
+                      <Link
+                        routeName="/helm/:namespace/releases/:releaseName"
+                        params={{ releaseName: release.name, namespace: release.namespace }}
+                      >
+                        {release.name}
+                      </Link>
+                    )}
                   </Box>
                 </Box>
               ),
@@ -716,14 +766,14 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
               getter: release => release.namespace,
             },
             {
-              label: t('Current Version'),
+              label: showSuperseded ? t('App Version') : t('Current Version'),
               getter: release => formatVersion(release.chart.metadata.appVersion),
               sort: (a, b) =>
                 compareAppVersions(a.chart.metadata.appVersion, b.chart.metadata.appVersion),
             },
             {
               label: t('Latest Version'),
-              getter: release => formatVersion(latestMap[release?.name]),
+              getter: release => (showSuperseded ? '—' : formatVersion(latestMap[release?.name])),
             },
             {
               label: t('Version'),
@@ -759,15 +809,17 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
             {
               label: t('Actions'),
               gridTemplate: 'min-content',
-              getter: (release: Release) => (
-                <ReleaseActionsMenu
-                  release={release}
-                  latestAppVersion={latestMap[release.name]}
-                  onUpgrade={handleUpgrade}
-                  onRollback={handleRollback}
-                  onDelete={handleDelete}
-                />
-              ),
+              getter: (release: Release) =>
+                !showSuperseded && (
+                  <ReleaseActionsMenu
+                    key={`${createReleaseKey(release.namespace, release.name)}|${release.version}`}
+                    release={release}
+                    latestAppVersion={latestMap[release.name]}
+                    onUpgrade={handleUpgrade}
+                    onRollback={handleRollback}
+                    onDelete={handleDelete}
+                  />
+                ),
             },
           ]}
           data={filteredReleases}

@@ -15,7 +15,7 @@
  */
 
 import { expect, it, vi } from 'vitest';
-import { listReleases } from './releases';
+import { listReleases, listSupersededReleases } from './releases';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 
@@ -27,6 +27,14 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 it('requests all Helm release states for status filtering', async () => {
   await listReleases();
   expect(request).toHaveBeenCalledWith('/helm/releases/list?all=true', {
+    method: 'GET',
+    headers: {},
+  });
+});
+
+it('requests superseded revisions as a separate Helm state', async () => {
+  await listSupersededReleases();
+  expect(request).toHaveBeenCalledWith('/helm/releases/list?superseded=true', {
     method: 'GET',
     headers: {},
   });

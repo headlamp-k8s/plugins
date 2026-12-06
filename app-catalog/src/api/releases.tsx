@@ -25,6 +25,14 @@ export function listReleases() {
   });
 }
 
+export function listSupersededReleases() {
+  // Helm includes historical revisions only when superseded is the sole state requested.
+  return request('/helm/releases/list?superseded=true', {
+    method: 'GET',
+    headers: { ...getHeadlampAPIHeaders() },
+  });
+}
+
 export function getRelease(namespace: string, releaseName: string) {
   return request(`/helm/releases?name=${releaseName}&namespace=${namespace}`, {
     method: 'GET',
