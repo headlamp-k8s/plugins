@@ -61,11 +61,13 @@ PATCH applies a JSON patch (strategic merge, falling back to JSON merge patch fo
 
   return tool(
     async ({ url, method, body }) => {
+      const m = method.toUpperCase();
+      let clusterScoped: boolean | undefined;
       const run = (patchType: 'strategic' | 'merge') => {
         let patchDirectory: string | undefined;
         try {
           let patchFile: string | undefined;
-          if (method.toUpperCase() === 'PATCH') {
+          if (m === 'PATCH') {
             patchDirectory = mkdtempSync(join(tmpdir(), 'headlamp-ai-patch-'));
             patchFile = join(patchDirectory, 'patch.json');
             writeFileSync(patchFile, body ?? '', { encoding: 'utf-8', mode: 0o600 });
@@ -76,7 +78,8 @@ PATCH applies a JSON patch (strategic merge, falling back to JSON merge patch fo
             body,
             allowedMethods,
             patchType,
-            patchFile
+            patchFile,
+            clusterScoped
           );
           return execFileSync('kubectl', args, {
             encoding: 'utf-8',
@@ -89,6 +92,12 @@ PATCH applies a JSON patch (strategic merge, falling back to JSON merge patch fo
         }
       };
       try {
+        if (m === 'PATCH' && !url.includes('?') && allowedMethods.has(m)) {
+          const parsed = parsePatchPath(url);
+          if (!parsed.namespace && !CLUSTER_SCOPED_RESOURCES.has(parsed.plural)) {
+            clusterScoped = isClusterScopedViaDiscovery(parsed.discoveryPath, parsed.plural);
+          }
+        }
         try {
           return run('strategic');
         } catch (err: unknown) {
@@ -137,7 +146,8 @@ export function buildKubectlArgs(
   body?: string,
   allowedMethods: Set<string> = ALL_METHODS,
   patchType: 'strategic' | 'merge' = 'strategic',
-  patchFile = '/dev/stdin'
+  patchFile = '/dev/stdin',
+  clusterScoped?: boolean
 ): { args: string[]; input?: string } {
   // Validate the URL is a Kubernetes API path, not a flag injection attempt.
   // kubectl --raw expects a path like /api/v1/pods — reject anything that
@@ -191,7 +201,7 @@ export function buildKubectlArgs(
     } catch {
       throw new Error('PATCH body must be valid JSON');
     }
-    const target = parsePatchTarget(url);
+    const target = parsePatchTarget(url, clusterScoped);
     const args = ['patch', target.resource, target.name];
     if (target.namespace) args.push('--namespace', target.namespace);
     if (target.subresource) args.push('--subresource', target.subresource);
@@ -237,13 +247,20 @@ interface PatchTarget {
   subresource?: string;
 }
 
+interface PatchPath {
+  group: string;
+  version: string;
+  plural: string;
+  name: string;
+  namespace?: string;
+  subresource?: string;
+  discoveryPath: string;
+}
+
 /**
- * Splits a Kubernetes API object path into the arguments `kubectl patch` needs.
- *
- * Supports `/api/v1/[namespaces/<ns>/]<plural>/<name>[/<subresource>]` and
- * `/apis/<group>/<version>/[namespaces/<ns>/]<plural>/<name>[/<subresource>]`.
+ * Parses and validates the structural segments of a Kubernetes API object path.
  */
-function parsePatchTarget(url: string): PatchTarget {
+function parsePatchPath(url: string): PatchPath {
   const segments = url.split('/').filter(Boolean);
   let group = '';
   let version: string | undefined;
@@ -282,7 +299,49 @@ function parsePatchTarget(url: string): PatchTarget {
       throw new Error(`Invalid PATCH path: unsupported segment "${part}"`);
     }
   }
-  if (!namespace && !CLUSTER_SCOPED_RESOURCES.has(plural)) {
+
+  return {
+    group,
+    version,
+    plural,
+    name,
+    namespace,
+    subresource,
+    discoveryPath: group ? `/apis/${group}/${version}` : `/api/${version}`,
+  };
+}
+
+/**
+ * Queries the Kubernetes API discovery endpoint for the group/version to determine
+ * whether the given resource plural is cluster-scoped (`namespaced: false`).
+ */
+function isClusterScopedViaDiscovery(discoveryPath: string, plural: string): boolean {
+  try {
+    const raw = execFileSync('kubectl', ['get', '--raw', discoveryPath], {
+      encoding: 'utf-8',
+      timeout: 30_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    const parsed = JSON.parse(raw) as {
+      resources?: Array<{ name?: string; namespaced?: boolean }>;
+    };
+    const match = parsed.resources?.find(resource => resource.name === plural);
+    return match?.namespaced === false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Splits a Kubernetes API object path into the arguments `kubectl patch` needs.
+ *
+ * Supports `/api/v1/[namespaces/<ns>/]<plural>/<name>[/<subresource>]` and
+ * `/apis/<group>/<version>/[namespaces/<ns>/]<plural>/<name>[/<subresource>]`.
+ */
+function parsePatchTarget(url: string, clusterScoped?: boolean): PatchTarget {
+  const { group, version, plural, name, namespace, subresource } = parsePatchPath(url);
+  const isClusterScoped = clusterScoped ?? CLUSTER_SCOPED_RESOURCES.has(plural);
+  if (!namespace && !isClusterScoped) {
     throw new Error(
       'Invalid PATCH path: namespaced resources require an explicit /namespaces/<namespace>/ segment'
     );

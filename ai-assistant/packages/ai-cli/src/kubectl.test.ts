@@ -346,6 +346,48 @@ describe('kubectl tool PATCH execution', () => {
     expect(output.error).toBe(true);
     expect(mocks.execFileSync).not.toHaveBeenCalled();
   });
+
+  it('allows cluster-scoped custom resources discovered as non-namespaced and supports merge fallback', async () => {
+    const clusterCrUrl = '/apis/example.com/v1/widgets/w1';
+    mocks.execFileSync
+      .mockReturnValueOnce(JSON.stringify({ resources: [{ name: 'widgets', namespaced: false }] }))
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error('failed'), {
+          stderr: 'Error from server (UnsupportedMediaType): strategic merge patch not supported',
+        });
+      })
+      .mockReturnValueOnce('widget.example.com/w1 patched');
+
+    const tool = createKubectlTool({ readOnly: false });
+    const output = await tool.invoke({ url: clusterCrUrl, method: 'PATCH', body });
+
+    expect(output).toBe('widget.example.com/w1 patched');
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(3);
+    expect(mocks.execFileSync.mock.calls[0][1]).toEqual(['get', '--raw', '/apis/example.com/v1']);
+    expect(mocks.execFileSync.mock.calls[1][1].slice(0, 3)).toEqual([
+      'patch',
+      'widgets.v1.example.com',
+      'w1',
+    ]);
+    expect(mocks.execFileSync.mock.calls[1][1]).not.toContain('--namespace');
+    expect(mocks.execFileSync.mock.calls[2][1]).toContain('merge');
+  });
+
+  it('rejects namespaced custom resources without a namespace segment after discovery', async () => {
+    mocks.execFileSync.mockReturnValueOnce(
+      JSON.stringify({ resources: [{ name: 'widgets', namespaced: true }] })
+    );
+
+    const tool = createKubectlTool({ readOnly: false });
+    const output = JSON.parse(
+      String(await tool.invoke({ url: '/apis/example.com/v1/widgets/w1', method: 'PATCH', body }))
+    );
+
+    expect(output.error).toBe(true);
+    expect(output.message).toContain('explicit /namespaces/<namespace>/ segment');
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(1);
+    expect(mocks.execFileSync.mock.calls[0][1]).toEqual(['get', '--raw', '/apis/example.com/v1']);
+  });
 });
 
 describe('shouldRetryPatchAsMerge', () => {
