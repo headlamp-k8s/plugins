@@ -31,8 +31,7 @@ import _ from 'lodash';
 import { useSnackbar } from 'notistack';
 import { useEffect, useRef, useState } from 'react';
 import semver from 'semver';
-import { fetchChart, getActionStatus, upgradeRelease } from '../../api/releases';
-import { APP_CATALOG_HELM_REPOSITORY } from '../../constants/catalog';
+import { fetchUpgradeCharts, getActionStatus, upgradeRelease } from '../../api/releases';
 import { jsonToYAML, yamlToJSON } from '../../helpers';
 
 /**
@@ -84,69 +83,69 @@ export function EditorDialog(props: {
     value: string;
     title: string;
     version: string;
-  }>();
+  }>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const chartName = release.chart.metadata.name as string;
+  const translate = useRef(t);
 
   useEffect(() => {
+    translate.current = t;
+  }, [t]);
+
+  useEffect(() => {
+    if (!openEditor || !isUpdateRelease) {
+      setIsLoading(false);
+      return;
+    }
+
     let isMounted = true;
+    setVersions([]);
+    setSelectedVersion(null);
+    setIsLoading(true);
 
-    if (isUpdateRelease) {
-      const fetchChartVersions = async () => {
-        let response;
-        let error: Error | null = null;
-        try {
-          const metadataName =
-            release.chart.metadata.name === APP_CATALOG_HELM_REPOSITORY
-              ? '/' + release.chart.metadata.name
-              : release.chart.metadata.name;
-          response = await fetchChart(metadataName);
-        } catch (err) {
-          error = err;
-        }
-
-        if (!isMounted) {
-          return;
-        }
-
-        if (!!error) {
+    fetchUpgradeCharts(chartName)
+      .then(({ charts, refreshFailed }) => {
+        if (!isMounted) return;
+        if (refreshFailed) {
           enqueueSnackbar(
-            t('Error fetching chart versions: {{ message }}', { message: error.message }),
-            {
-              variant: 'error',
-              autoHideDuration: 5000,
-            }
+            translate.current(
+              'Some chart versions could not be refreshed. Cached versions are still available.'
+            ),
+            { variant: 'warning', autoHideDuration: 5000 }
           );
-          return;
         }
-
-        setIsLoading(false);
-        const charts = response.charts;
-        // sort by semantic versioning
-        const chartsCopy = _.cloneDeep(charts).sort((a: any, b: any) => {
-          let compareValue = semver.compare(semver.coerce(a.version), semver.coerce(b.version));
-          if (compareValue === 0) {
-            compareValue = a.version.localeCompare(b.version);
-          }
-          // Return the negative value for descending order without another pass
-          return -compareValue;
+        charts.sort((a, b) => {
+          const comparison = semver.compare(semver.coerce(b.version), semver.coerce(a.version));
+          return comparison || b.version.localeCompare(a.version);
         });
         setVersions(
-          chartsCopy.map((chart: any) => ({
+          charts.map(chart => ({
             title: `${chart.name} v${chart.version}`,
             value: chart.name,
             version: chart.version,
           }))
         );
-      };
-
-      setIsLoading(true);
-      fetchChartVersions();
-    }
+      })
+      .catch((error: Error) => {
+        if (!isMounted) return;
+        enqueueSnackbar(
+          translate.current('Error fetching chart versions: {{ message }}', {
+            message: error.message,
+          }),
+          {
+            variant: 'error',
+            autoHideDuration: 5000,
+          }
+        );
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [isUpdateRelease]);
+  }, [chartName, enqueueSnackbar, isUpdateRelease, openEditor, releaseName, releaseNamespace]);
 
   function handleValueChange(event: any) {
     if (event.target.checked) {
