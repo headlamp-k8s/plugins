@@ -23,6 +23,28 @@ For the charts to be shown, Prometheus must be installed in the cluster.
 You can install Prometheus from Headlamp (desktop version only) by selecting the Apps
 page from the sidebar, searching for "prometheus" and installing the app/chart from the "prometheus-community" repository.
 
+### Metrics stored outside the cluster
+
+The plugin sends its queries through the Kubernetes API server's service proxy, so it needs a
+Service in the cluster that answers the
+[Prometheus HTTP query API](https://prometheus.io/docs/prometheus/latest/querying/api/)
+(`/api/v1/query` and `/api/v1/query_range`).
+
+Collectors that only scrape and forward metrics with `remote_write`, such as Grafana Alloy or the
+OpenTelemetry Collector, do not serve that API. With only such a collector in the cluster,
+auto-detection finds nothing and the charts show "Couldn't detect Prometheus in your cluster."
+
+To use the charts in that setup, run something in the cluster that can answer queries for the
+stored metrics, for example a Prometheus, Thanos Query or Mimir query frontend Service. Then, in
+the plugin settings for that cluster:
+
+1. Turn off **Auto detect**.
+2. Set **Prometheus Service Address** to that Service as `namespace/service-name:port`, for
+   example `monitoring/thanos-query:9090`.
+3. If the API is served under a path prefix (Mimir uses `/prometheus`), set **Prometheus Service
+   Subpath** as well.
+4. Use **Test Connection** to check that the plugin can reach it.
+
 ## Knative
 
 For the charts of Knative Services, Revisions and Eventing resources, and the metrics they need,

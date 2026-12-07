@@ -22,7 +22,8 @@ import skeletonImg from '../../../assets/chart-skeleton.png';
 import { disableMetrics } from '../../util';
 import { formatBytes, PLUGIN_NAME } from '../../util';
 
-const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/prometheus#readme';
+const learnMoreLink =
+  'https://github.com/headlamp-k8s/plugins/tree/main/prometheus#metrics-stored-outside-the-cluster';
 
 const StyledGrid = styled(Grid)(({ theme }) => ({
   backgroundImage: `url(${skeletonImg})`,
@@ -69,6 +70,11 @@ export function PrometheusNotFoundBanner(props: {
         <Typography variant="h5">{t("Couldn't detect Prometheus in your cluster.")}</Typography>
         <Typography variant="h6">
           {t('Either configure prometheus plugin or install prometheus in your cluster.')}
+        </Typography>
+        <Typography>
+          {t(
+            'The plugin needs a Prometheus query API in the cluster, set as namespace/service:port. Collectors that only forward metrics with remote_write, such as Grafana Alloy, do not provide one.'
+          )}
         </Typography>
       </Grid>
       <Grid item>
