@@ -20,6 +20,7 @@ import {
   volcanoFlowApiVersion,
   volcanoJobApiVersion,
   volcanoSchedulingApiVersion,
+  volcanoTopologyApiVersion,
 } from './utils/volcanoApi';
 
 async function areApiGroupsInstalled(apiPaths: string[]): Promise<boolean> {
@@ -43,4 +44,8 @@ export async function isVolcanoCoreInstalled(): Promise<boolean> {
 
 export async function isVolcanoFlowInstalled(): Promise<boolean> {
   return areApiGroupsInstalled([getApiPath(volcanoFlowApiVersion)]);
+}
+
+export async function isVolcanoTopologyInstalled(): Promise<boolean> {
+  return areApiGroupsInstalled([getApiPath(volcanoTopologyApiVersion)]);
 }
