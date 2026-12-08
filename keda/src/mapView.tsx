@@ -16,7 +16,7 @@
 
 import { Icon } from '@iconify/react';
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
-import { useMemo } from 'react';
+import { type ComponentType, useMemo } from 'react';
 import { ClusterTriggerAuthenticationDetail } from './components/clustertriggerauthentication/Detail';
 import { ScaledJobDetail } from './components/scaledjobs/Detail';
 import { ScaledObjectDetail } from './components/scaledobjects/Detail';
@@ -32,7 +32,44 @@ export const makeKubeToKubeEdge = (from: any, to: any): any => ({
   target: to.metadata.uid,
 });
 
-const findAuthenticationEdges = (
+type MapDetailProps = {
+  namespace?: string;
+  name?: string;
+  cluster?: string;
+};
+
+/** Returns true when two Kubernetes resources belong to the same Headlamp cluster. */
+export function sameCluster(a?: { cluster?: string }, b?: { cluster?: string }): boolean {
+  return (a?.cluster ?? '') === (b?.cluster ?? '');
+}
+
+/** Wraps a KEDA detail component so map nodes open against the node's own cluster. */
+function makeDetailsComponent(Detail: ComponentType<MapDetailProps>, isNamespaced = true) {
+  return function KedaNodeDetails({ node }: { node: any }) {
+    const metadata = node.kubeObject?.jsonData?.metadata ?? node.kubeObject?.metadata;
+    if (!metadata?.name) {
+      return null;
+    }
+
+    return (
+      <Detail
+        name={metadata.name}
+        namespace={isNamespaced ? metadata.namespace : undefined}
+        cluster={node.kubeObject?.cluster}
+      />
+    );
+  };
+}
+
+const TriggerAuthenticationNodeDetails = makeDetailsComponent(TriggerAuthenticationDetail);
+const ClusterTriggerAuthenticationNodeDetails = makeDetailsComponent(
+  ClusterTriggerAuthenticationDetail,
+  false
+);
+const ScaledObjectNodeDetails = makeDetailsComponent(ScaledObjectDetail);
+const ScaledJobNodeDetails = makeDetailsComponent(ScaledJobDetail);
+
+export const findAuthenticationEdges = (
   sourceObject: ScaledObject | ScaledJob,
   triggerAuthentications: TriggerAuthentication[],
   clusterTriggerAuthentications: ClusterTriggerAuthentication[]
@@ -53,11 +90,14 @@ const findAuthenticationEdges = (
       if (authRefKind === TriggerAuthentication.kind) {
         auth = triggerAuthentications.find(
           auth =>
+            sameCluster(auth, sourceObject) &&
             auth.metadata.namespace === sourceObject.metadata.namespace &&
             auth.metadata.name === authRefName
         );
       } else if (authRefKind === ClusterTriggerAuthentication.kind) {
-        auth = clusterTriggerAuthentications.find(auth => auth.metadata.name === authRefName);
+        auth = clusterTriggerAuthentications.find(
+          auth => sameCluster(auth, sourceObject) && auth.metadata.name === authRefName
+        );
       }
 
       if (auth) {
@@ -68,6 +108,92 @@ const findAuthenticationEdges = (
 
   return edges;
 };
+
+export function findScaledObjectEdges(
+  scaledObjects: ScaledObject[],
+  triggerAuthentications: TriggerAuthentication[],
+  clusterTriggerAuthentications: ClusterTriggerAuthentication[],
+  hpas: any[]
+) {
+  const edges = [];
+
+  scaledObjects?.forEach(scaledObject => {
+    const scaledObjectNamespace = scaledObject.metadata.namespace;
+    const scaledObjectName = scaledObject.metadata.name;
+    const { scaleTargetRef: scaledObjectTargetRef } = scaledObject.spec;
+
+    const authEdges = findAuthenticationEdges(
+      scaledObject,
+      triggerAuthentications,
+      clusterTriggerAuthentications
+    );
+    edges.push(...authEdges);
+
+    if (scaledObjectTargetRef && scaledObjectTargetRef.name) {
+      const relatedHPA = hpas?.find(hpa => {
+        const hpaNamespace = hpa.jsonData?.metadata?.namespace || hpa.metadata?.namespace;
+        const hpaOwnerRefs =
+          hpa.jsonData?.metadata?.ownerReferences || hpa.metadata?.ownerReferences;
+
+        return (
+          sameCluster(hpa, scaledObject) &&
+          hpaNamespace === scaledObjectNamespace &&
+          hpaOwnerRefs?.find(
+            ownerRef =>
+              ownerRef.apiVersion === ScaledObject.apiVersion &&
+              ownerRef.kind === ScaledObject.kind &&
+              ownerRef.name === scaledObjectName
+          )
+        );
+      });
+
+      if (relatedHPA) {
+        edges.push(makeKubeToKubeEdge(scaledObject, relatedHPA));
+      }
+    }
+  });
+
+  return edges;
+}
+
+export function findScaledJobEdges(
+  scaledJobs: ScaledJob[],
+  triggerAuthentications: TriggerAuthentication[],
+  clusterTriggerAuthentications: ClusterTriggerAuthentication[],
+  jobs: any[]
+) {
+  const edges = [];
+
+  scaledJobs?.forEach(scaledJob => {
+    const scaledJobNamespace = scaledJob.metadata.namespace;
+    const { jobTargetRef } = scaledJob.spec;
+
+    const authEdges = findAuthenticationEdges(
+      scaledJob,
+      triggerAuthentications,
+      clusterTriggerAuthentications
+    );
+    edges.push(...authEdges);
+
+    if (jobTargetRef && jobTargetRef.template && jobTargetRef.template.spec) {
+      const relatedJobs = jobs?.filter(
+        job =>
+          sameCluster(job, scaledJob) &&
+          job.metadata.namespace === scaledJobNamespace &&
+          job.metadata.ownerReferences?.some(
+            ownerRef =>
+              ownerRef.kind === ScaledJob.kind && ownerRef.name === scaledJob.metadata.name
+          )
+      );
+
+      relatedJobs?.forEach(job => {
+        edges.push(makeKubeToKubeEdge(scaledJob, job));
+      });
+    }
+  });
+
+  return edges;
+}
 
 const triggerAuthenticationSource = {
   id: 'keda-trigger-authentications',
@@ -83,12 +209,7 @@ const triggerAuthenticationSource = {
         id: it.metadata.uid,
         kubeObject: it,
         weight: 1000,
-        detailsComponent: ({ node }) => (
-          <TriggerAuthenticationDetail
-            namespace={node.kubeObject.jsonData.metadata.namespace}
-            name={node.kubeObject.jsonData.metadata.name}
-          />
-        ),
+        detailsComponent: TriggerAuthenticationNodeDetails,
       }));
 
       return {
@@ -112,9 +233,7 @@ const clusterTriggerAuthenticationSource = {
         id: it.metadata.uid,
         kubeObject: it,
         weight: 1000,
-        detailsComponent: ({ node }) => (
-          <ClusterTriggerAuthenticationDetail name={node.kubeObject.jsonData.metadata.name} />
-        ),
+        detailsComponent: ClusterTriggerAuthenticationNodeDetails,
       }));
 
       return {
@@ -141,50 +260,15 @@ const scaledObjectSource = {
         id: it.metadata.uid,
         kubeObject: it,
         weight: 2000,
-        detailsComponent: ({ node }) => (
-          <ScaledObjectDetail
-            namespace={node.kubeObject.jsonData.metadata.namespace}
-            name={node.kubeObject.jsonData.metadata.name}
-          />
-        ),
+        detailsComponent: ScaledObjectNodeDetails,
       }));
 
-      const edges = [];
-
-      scaledObjects?.forEach(scaledObject => {
-        const scaledObjectNamespace = scaledObject.metadata.namespace;
-        const scaledObjectName = scaledObject.metadata.name;
-        const { scaleTargetRef: scaledObjectTargetRef } = scaledObject.spec;
-
-        const authEdges = findAuthenticationEdges(
-          scaledObject,
-          triggerAuthentications,
-          clusterTriggerAuthentications
-        );
-        edges.push(...authEdges);
-
-        if (scaledObjectTargetRef && scaledObjectTargetRef.name) {
-          const relatedHPA = hpas?.find(hpa => {
-            const hpaNamespace = hpa.jsonData?.metadata?.namespace || hpa.metadata?.namespace;
-            const hpaOwnerRefs =
-              hpa.jsonData?.metadata?.ownerReferences || hpa.metadata?.ownerReferences;
-
-            return (
-              hpaNamespace === scaledObjectNamespace &&
-              hpaOwnerRefs?.find(
-                ownerRef =>
-                  ownerRef.apiVersion === ScaledObject.apiVersion &&
-                  ownerRef.kind === ScaledObject.kind &&
-                  ownerRef.name === scaledObjectName
-              )
-            );
-          });
-
-          if (relatedHPA) {
-            edges.push(makeKubeToKubeEdge(scaledObject, relatedHPA));
-          }
-        }
-      });
+      const edges = findScaledObjectEdges(
+        scaledObjects,
+        triggerAuthentications,
+        clusterTriggerAuthentications,
+        hpas
+      );
 
       return {
         nodes,
@@ -211,42 +295,15 @@ const scaledJobSource = {
         id: it.metadata.uid,
         kubeObject: it,
         weight: 2000,
-        detailsComponent: ({ node }) => (
-          <ScaledJobDetail
-            namespace={node.kubeObject.jsonData.metadata.namespace}
-            name={node.kubeObject.jsonData.metadata.name}
-          />
-        ),
+        detailsComponent: ScaledJobNodeDetails,
       }));
 
-      const edges = [];
-
-      scaledJobs?.forEach(scaledJob => {
-        const scaledJobNamespace = scaledJob.metadata.namespace;
-        const { jobTargetRef } = scaledJob.spec;
-
-        const authEdges = findAuthenticationEdges(
-          scaledJob,
-          triggerAuthentications,
-          clusterTriggerAuthentications
-        );
-        edges.push(...authEdges);
-
-        if (jobTargetRef && jobTargetRef.template && jobTargetRef.template.spec) {
-          const relatedJobs = jobs?.filter(
-            job =>
-              job.metadata.namespace === scaledJobNamespace &&
-              job.metadata.ownerReferences?.some(
-                ownerRef =>
-                  ownerRef.kind === ScaledJob.kind && ownerRef.name === scaledJob.metadata.name
-              )
-          );
-
-          relatedJobs?.forEach(job => {
-            edges.push(makeKubeToKubeEdge(scaledJob, job));
-          });
-        }
-      });
+      const edges = findScaledJobEdges(
+        scaledJobs,
+        triggerAuthentications,
+        clusterTriggerAuthentications,
+        jobs
+      );
 
       return {
         nodes,
