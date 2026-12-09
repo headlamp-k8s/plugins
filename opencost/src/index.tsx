@@ -31,7 +31,8 @@ import type Pod from '@kinvolk/headlamp-plugin/lib/K8s/pod';
 import type Service from '@kinvolk/headlamp-plugin/lib/K8s/service';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { useBetween } from 'use-between';
 import { OpencostDetailSection } from './detail';
 import { fetchOpencostData } from './request';
@@ -117,22 +118,25 @@ function resourceTypeFromId(id: string) {
 let openCostDataCache = null;
 
 const useOpenCostData = () => {
-  const cluster = K8s.useCluster();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState<boolean | null>(null);
   const [resourceType, setResourceType] = useState('');
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(current => current + 1), []);
 
   useEffect(() => {
-    if (resourceType === '') {
+    if (!isEnabledInListView() || resourceType === '') {
+      setData(null);
+      setIsLoading(false);
       return;
     }
     setIsLoading(true);
     const fetchData = async () => {
-      const [namespace, serviceName] = await getServiceDetails(cluster ?? undefined);
+      const [namespace, serviceName] = await getServiceDetails();
       const result = await fetchOpencostData(
         namespace,
         serviceName,
-        getDisplayTimespan(cluster ?? undefined),
+        getDisplayTimespan(),
         resourceType,
         true
       );
@@ -142,18 +146,32 @@ const useOpenCostData = () => {
     };
 
     fetchData();
-  }, [cluster, resourceType]);
+  }, [resourceType, revision]);
 
-  return { data, isLoading, sharedResourceType: resourceType, setResourceType };
+  return {
+    data,
+    isLoading,
+    sharedResourceType: resourceType,
+    setResourceType,
+    refresh,
+  };
 };
 
 const useSharedData = () => useBetween(useOpenCostData);
 
 function OpenCostData(props: { resource; resourceType }) {
   const cluster = K8s.useCluster();
+  const adminSettings = useSelector((state: any) => state.adminSettings);
   const { resource, resourceType } = props;
-  const { data, isLoading, sharedResourceType, setResourceType } = useSharedData();
+  const { data, isLoading, sharedResourceType, setResourceType, refresh } = useSharedData();
 
+  useEffect(() => {
+    refresh();
+  }, [adminSettings, cluster, refresh]);
+
+  if (!isEnabledInListView(cluster ?? undefined)) {
+    return null;
+  }
   if (resourceType !== sharedResourceType && (isLoading === null || isLoading === false)) {
     setResourceType(resourceType);
   } else if (isLoading) {

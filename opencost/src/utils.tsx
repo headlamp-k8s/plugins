@@ -30,10 +30,19 @@ type Conf = {
 
 type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
 };
 
-const settingsAPI = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
-  .Settings;
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
 
 /** True when the host supports schema-generated settings. */
 export function hasSchemaSettingsAPI(): boolean {
@@ -49,9 +58,16 @@ function getEffectiveSetting<K extends keyof Conf>(
   key: K,
   clusterName?: string
 ): Conf[K] | undefined {
-  const effective = settingsAPI?.get(PLUGIN_NAME, key, clusterName);
+  const activeCluster = clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined;
+  const effective = settingsAPI?.get(PLUGIN_NAME, key, activeCluster);
   if (effective !== undefined) {
     return effective as Conf[K];
+  }
+  if (
+    settingsAPI?.isHidden(PLUGIN_NAME, key) === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, key) === true
+  ) {
+    return undefined;
   }
   return getConfigStore().get()?.[key];
 }

@@ -26,6 +26,7 @@ import { Box, Grid, Link, Paper, Typography } from '@mui/material';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import {
   Area,
   AreaChart,
@@ -85,6 +86,7 @@ const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/opencos
 
 export function OpencostDetailSection({ resource, type }) {
   const cluster = K8s.useCluster() ?? undefined;
+  const adminSettings = useSelector((state: any) => state.adminSettings);
   const resourceName = resource.jsonData?.metadata?.name;
   const [accumulatedData, setAccumulatedData] = useState(null);
   const [tsData, setTsData] = useState(null);
@@ -155,7 +157,7 @@ export function OpencostDetailSection({ resource, type }) {
     };
 
     fetchData();
-  }, [cluster, displayTimespan, resourceName, type]);
+  }, [adminSettings, cluster, displayTimespan, resourceName, type]);
 
   const handleDisplayTimespanChange = timespan => {
     setDisplayTimespan(timespan);

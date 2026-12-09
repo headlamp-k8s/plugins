@@ -21,6 +21,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   calls: [] as Array<[string, string, string | undefined]>,
+  hidden: new Set<string>(),
+  disabled: new Set<string>(),
+  cluster: undefined as string | undefined,
   effective: {} as Record<string, unknown>,
   stored: {} as Record<string, unknown>,
   discovered: [true, 'opencost:9003', 'opencost'] as [boolean, string, string],
@@ -35,11 +38,16 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => {
 
   return {
     ConfigStore: TestConfigStore,
+    Utils: {
+      getCluster: () => state.cluster ?? null,
+    },
     Settings: {
       get: vi.fn((plugin: string, key: string, cluster?: string) => {
         state.calls.push([plugin, key, cluster]);
         return state.effective[key];
       }),
+      isHidden: (_plugin: string, key: string) => state.hidden.has(key),
+      isDisabled: (_plugin: string, key: string) => state.disabled.has(key),
     },
   };
 });
@@ -101,12 +109,16 @@ describe('OpenCost settings schema', () => {
 describe('OpenCost effective settings', () => {
   beforeEach(() => {
     state.calls = [];
+    state.hidden.clear();
+    state.disabled.clear();
+    state.cluster = undefined;
     state.effective = {};
     state.stored = {};
     state.discovered = [true, 'opencost:9003', 'opencost'];
   });
 
   it('uses the new Settings API and preserves boolean false', () => {
+    state.cluster = 'production';
     state.effective = {
       isEnabledInListView: false,
       defaultTimespan: '7d',
@@ -114,9 +126,9 @@ describe('OpenCost effective settings', () => {
     };
 
     expect(hasSchemaSettingsAPI()).toBe(true);
-    expect(isEnabledInListView('production')).toBe(false);
-    expect(getDisplayTimespan('production')).toBe('7d');
-    expect(getDisplayCurrency('production')).toBe('€');
+    expect(isEnabledInListView()).toBe(false);
+    expect(getDisplayTimespan()).toBe('7d');
+    expect(getDisplayCurrency()).toBe('€');
     expect(state.calls).toContainEqual(['@headlamp-k8s/opencost', 'displayCurrency', 'production']);
   });
 
@@ -133,15 +145,24 @@ describe('OpenCost effective settings', () => {
   });
 
   it('passes the active cluster to effective service settings', async () => {
+    state.cluster = 'production';
     state.effective = {
       namespace: 'costs',
       serviceURL: 'opencost:http-ui',
     };
 
-    await expect(getServiceDetails('production')).resolves.toEqual(['costs', 'opencost:http-ui']);
+    await expect(getServiceDetails()).resolves.toEqual(['costs', 'opencost:http-ui']);
+    expect(state.calls).toEqual([
+      ['@headlamp-k8s/opencost', 'namespace', 'production'],
+      ['@headlamp-k8s/opencost', 'serviceURL', 'production'],
+    ]);
   });
 
   it('does not build API paths from invalid values', async () => {
+    state.stored = {
+      namespace: 'user-namespace',
+      serviceURL: 'user-service:http-ui',
+    };
     state.effective = {
       namespace: '../kube-system',
       serviceURL: 'opencost/../../secrets',
@@ -150,5 +171,14 @@ describe('OpenCost effective settings', () => {
     expect(isValidNamespace(state.effective.namespace)).toBe(false);
     expect(isValidServiceReference(state.effective.serviceURL)).toBe(false);
     await expect(getServiceDetails()).resolves.toEqual(['opencost', 'opencost:9003']);
+  });
+
+  it('does not revive user values for hidden or disabled settings', () => {
+    state.hidden.add('displayCurrency');
+    state.disabled.add('isEnabledInListView');
+    state.stored = { displayCurrency: '£', isEnabledInListView: false };
+
+    expect(getDisplayCurrency()).toBe('$');
+    expect(isEnabledInListView()).toBe(true);
   });
 });
