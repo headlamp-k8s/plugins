@@ -14,10 +14,61 @@
  * limitations under the License.
  */
 
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { useSelector } from 'react-redux';
 
 export interface KyvernoConfig {
   policyEngineHealthEnabled: boolean;
 }
 
-export const configStore = new ConfigStore<KyvernoConfig>('@headlamp-k8s/kyverno');
+export const PLUGIN_NAME = '@headlamp-k8s/kyverno';
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+
+export const configStore = new HeadlampPlugin.ConfigStore<KyvernoConfig>(PLUGIN_NAME);
+const useConfig = configStore.useConfig();
+
+/** True when the host can generate the package-declared settings form. */
+export function hasSchemaSettingsAPI(): boolean {
+  return Boolean(settingsAPI);
+}
+
+/** Resolve the effective health setting while preserving legacy user storage. */
+export function isPolicyEngineHealthEnabled(
+  config = configStore.get(),
+  clusterName?: string
+): boolean {
+  const activeCluster = clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined;
+  const effective = settingsAPI?.get(PLUGIN_NAME, 'policyEngineHealthEnabled', activeCluster);
+  const managed =
+    settingsAPI?.isHidden(PLUGIN_NAME, 'policyEngineHealthEnabled') === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, 'policyEngineHealthEnabled') === true;
+  const value =
+    effective === undefined && managed ? undefined : effective ?? config?.policyEngineHealthEnabled;
+  return value === true;
+}
+
+/** React subscription to user and administrator settings changes. */
+export function useKyvernoConfig(): KyvernoConfig {
+  const userConfig = useConfig();
+  const cluster = K8s.useCluster();
+  useSelector((state: any) => state.adminSettings);
+  return {
+    policyEngineHealthEnabled: isPolicyEngineHealthEnabled(userConfig, cluster ?? undefined),
+  };
+}

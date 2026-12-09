@@ -55,6 +55,11 @@ used for readiness checks, including cleanup policies.
 Prometheus is discovered automatically. If none is found, the section is omitted.
 Other plugin views do not require Prometheus.
 
+The setting is declared in `headlamp.settingsSchema`. On Headlamp hosts with the
+experimental/preview schema API, the form is generated and supports effective
+administrator or cluster defaults. Older hosts retain the legacy custom toggle.
+The setting only changes UI visibility; it cannot grant Kubernetes access.
+
 ### Known Limitations
 
 - The Policy Impact Map supports legacy Policy and ClusterPolicy resources only,
