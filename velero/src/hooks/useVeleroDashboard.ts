@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { useMemo } from 'react';
-import { useVeleroNamespace } from '../config';
+import { getVeleroNamespaceListOptions, useVeleroNamespaceRequests } from '../config';
 import {
   type BackupPhaseCounts,
   countBackupPhases,
@@ -40,8 +39,6 @@ export type ResourceQueryState = {
 };
 
 export type VeleroDashboardState = {
-  cluster?: string;
-  veleroNamespace: string;
   queries: {
     backups: ResourceQueryState;
     restores: ResourceQueryState;
@@ -69,9 +66,8 @@ function queryState(list: unknown[] | null, error: Error | null | undefined): Re
  * configured Velero namespace, then builds Phase 5 health summary data.
  */
 export function useVeleroDashboard(): VeleroDashboardState {
-  const veleroNamespace = useVeleroNamespace();
-  const cluster = getCluster() || undefined;
-  const listOpts = { namespace: veleroNamespace, cluster };
+  const namespaceRequests = useVeleroNamespaceRequests();
+  const listOpts = getVeleroNamespaceListOptions(namespaceRequests);
 
   const [schedules, schedulesError] = VeleroSchedule.useList(listOpts);
   const [backups, backupsError] = VeleroBackup.useList(listOpts);
@@ -130,8 +126,6 @@ export function useVeleroDashboard(): VeleroDashboardState {
   );
 
   return {
-    cluster,
-    veleroNamespace,
     queries: {
       backups: queryState(backups, backupsError),
       restores: queryState(restores, restoresError),

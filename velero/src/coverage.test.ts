@@ -612,6 +612,7 @@ describe('buildLatestBackupBySchedule', () => {
       {
         name: 'b-daily',
         cluster: 'cluster-b',
+        namespace: 'velero-b',
         scheduleName: 'daily',
         completionTimestamp: '2026-07-03T10:00:00Z',
       },
@@ -619,6 +620,7 @@ describe('buildLatestBackupBySchedule', () => {
 
     expect(latest.get(scheduleBackupLookupKey('cluster-a', 'daily'))?.name).toBe('a-daily');
     expect(latest.get(scheduleBackupLookupKey('cluster-b', 'daily'))?.name).toBe('b-daily');
+    expect(latest.get(scheduleBackupLookupKey('cluster-b', 'daily'))?.namespace).toBe('velero-b');
     expect(latest.size).toBe(2);
   });
 });
