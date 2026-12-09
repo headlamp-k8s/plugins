@@ -29,6 +29,11 @@ import { addRepository } from '../../api/repository';
 import { APP_CATALOG_HELM_REPOSITORY } from '../../constants/catalog';
 import { errorMessage, jsonToYAML, yamlToJSON } from '../../helpers';
 
+// How often the install status is checked, and how many checks in a row may
+// fail before the dialog stops checking and reports the error.
+const INSTALL_STATUS_INTERVAL = 2000;
+const INSTALL_STATUS_MAX_FAILED_CHECKS = 3;
+
 type FieldType = {
   value: string;
   title: string;
@@ -145,29 +150,51 @@ export function EditorDialog(props: {
     }
   }, [selectedVersion]);
 
-  function checkInstallStatus(releaseName: string) {
+  // Polls the install status until the install finishes. A failed check is
+  // retried, so a brief network error doesn't end the polling; after
+  // INSTALL_STATUS_MAX_FAILED_CHECKS failures in a row the error is shown.
+  function checkInstallStatus(releaseName: string, failedChecks = 0) {
     setTimeout(() => {
-      getActionStatus(releaseName, 'install').then((response: any) => {
-        if (response.status === 'processing') {
-          checkInstallStatus(releaseName);
-        } else if (!response.status || response.status !== 'success') {
+      getActionStatus(releaseName, 'install')
+        .then((response: any) => {
+          if (response.status === 'processing') {
+            checkInstallStatus(releaseName);
+          } else if (!response.status || response.status !== 'success') {
+            enqueueSnackbar(
+              t('Error creating release {{ message }}', { message: response.message }),
+              {
+                variant: 'error',
+              }
+            );
+            handleEditor(false);
+            setInstallLoading(false);
+          } else {
+            enqueueSnackbar(t('Release {{ releaseName }} created successfully', { releaseName }), {
+              variant: 'success',
+            });
+            handleEditor(false);
+            setInstallLoading(false);
+          }
+        })
+        .catch(error => {
+          if (failedChecks + 1 < INSTALL_STATUS_MAX_FAILED_CHECKS) {
+            checkInstallStatus(releaseName, failedChecks + 1);
+            return;
+          }
+
           enqueueSnackbar(
-            t('Error creating release {{ message }}', { message: response.message }),
+            t('Error checking the status of release {{ releaseName }}: {{ message }}', {
+              releaseName,
+              message: errorMessage(error),
+            }),
             {
               variant: 'error',
             }
           );
           handleEditor(false);
           setInstallLoading(false);
-        } else {
-          enqueueSnackbar(t('Release {{ releaseName }} created successfully', { releaseName }), {
-            variant: 'success',
-          });
-          handleEditor(false);
-          setInstallLoading(false);
-        }
-      });
-    }, 2000);
+        });
+    }, INSTALL_STATUS_INTERVAL);
   }
 
   function installAndCreateReleaseHandler() {

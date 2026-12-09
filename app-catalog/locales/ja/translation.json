@@ -10,6 +10,7 @@
   "Error fetching chart values {{ error }}": "",
   "Error creating release {{ message }}": "",
   "Release {{ releaseName }} created successfully": "",
+  "Error checking the status of release {{ releaseName }}: {{ message }}": "",
   "Release name is required": "",
   "Namespace is required": "",
   "Version is required": "",

@@ -16,7 +16,7 @@
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VANILLA_HELM_REPO } from '../../constants/catalog';
 import { EditorDialog } from './EditorDialog';
 
@@ -183,6 +183,63 @@ describe('EditorDialog', () => {
         )
       );
       expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
+
+    describe('status checks', () => {
+      beforeEach(() => {
+        // The dialog checks the status every 2 seconds. Fake timers skip the
+        // waits; shouldAdvanceTime keeps Testing Library's waitFor working.
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        mockAddRepository.mockResolvedValue({ message: 'success' });
+        mockCreateRelease.mockResolvedValue({ message: 'install request accepted' });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      async function runStatusChecks(count: number) {
+        await submitInstall();
+        await waitFor(() => expect(mockCreateRelease).toHaveBeenCalled());
+
+        for (let check = 1; check <= count; check++) {
+          await vi.advanceTimersByTimeAsync(2000);
+          await waitFor(() => expect(mockGetActionStatus).toHaveBeenCalledTimes(check));
+        }
+      }
+
+      it('reports the error after three failed status checks in a row', async () => {
+        mockGetActionStatus.mockRejectedValue(new Error('Internal Server Error - lookup failed'));
+
+        await runStatusChecks(3);
+
+        await waitFor(() =>
+          expect(mockEnqueueSnackbar).toHaveBeenCalledWith(
+            'Error checking the status of release web: Internal Server Error - lookup failed',
+            { variant: 'error' }
+          )
+        );
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(mockGetActionStatus).toHaveBeenCalledTimes(3);
+      });
+
+      it('keeps checking after a failed status check', async () => {
+        mockGetActionStatus
+          .mockRejectedValueOnce(new Error('Service Unavailable'))
+          .mockResolvedValue({ status: 'success' });
+
+        await runStatusChecks(2);
+
+        await waitFor(() =>
+          expect(mockEnqueueSnackbar).toHaveBeenCalledWith('Release web created successfully', {
+            variant: 'success',
+          })
+        );
+        expect(mockEnqueueSnackbar).not.toHaveBeenCalledWith(
+          expect.stringContaining('Error checking the status'),
+          expect.anything()
+        );
+      });
     });
   });
 });
