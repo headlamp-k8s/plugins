@@ -2,6 +2,70 @@
   "name": "@headlamp-k8s/opencost",
   "version": "0.1.3",
   "description": "OpenCost plugin for Headlamp",
+  "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "isEnabledInListView": {
+          "type": "boolean",
+          "default": true,
+          "title": "Enable in list view",
+          "description": "Show OpenCost values in supported resource lists."
+        },
+        "namespace": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "title": "Namespace",
+          "description": "Namespace where OpenCost is installed.",
+          "errorMessage": "Enter a valid Kubernetes namespace."
+        },
+        "serviceURL": {
+          "type": "string",
+          "maxLength": 79,
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(?::[a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+          "title": "Service URL",
+          "description": "OpenCost service name and optional named port, for example opencost:9003.",
+          "errorMessage": "Enter a Kubernetes service name and optional named port."
+        },
+        "defaultTimespan": {
+          "type": "string",
+          "enum": [
+            "today",
+            "yesterday",
+            "24h",
+            "48h",
+            "week",
+            "lastweek",
+            "7d",
+            "14d"
+          ],
+          "enumNames": [
+            "Today",
+            "Yesterday",
+            "24 hours",
+            "48 hours",
+            "Week",
+            "Last week",
+            "7 days",
+            "14 days"
+          ],
+          "default": "14d",
+          "title": "Default timespan",
+          "description": "Time range used for OpenCost allocation data."
+        },
+        "displayCurrency": {
+          "type": "string",
+          "maxLength": 16,
+          "default": "$",
+          "title": "Display currency",
+          "description": "Currency symbol displayed before costs."
+        }
+      }
+    }
+  },
   "scripts": {
     "start": "headlamp-plugin start",
     "build": "headlamp-plugin build",
@@ -32,7 +96,8 @@
     ]
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "^0.14.0"
+    "@kinvolk/headlamp-plugin": "^0.14.0",
+    "ajv": "^8.20.0"
   },
   "dependencies": {
     "use-between": "^1.3.5"

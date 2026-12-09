@@ -14,8 +14,11 @@
  * limitations under the License.
  */
 
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import { isOpenCostInstalled } from './request';
+
+/** Exact package name used to resolve layered Headlamp settings. */
+export const PLUGIN_NAME = '@headlamp-k8s/opencost';
 
 type Conf = {
   isEnabledInListView: boolean;
@@ -25,36 +28,78 @@ type Conf = {
   displayCurrency: string;
 };
 
-export function getConfigStore(): ConfigStore<Conf> {
-  return new ConfigStore<Conf>('@headlamp-k8s/opencost');
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+};
+
+const settingsAPI = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+  .Settings;
+
+/** True when the host supports schema-generated settings. */
+export function hasSchemaSettingsAPI(): boolean {
+  return Boolean(settingsAPI);
 }
 
-export async function getServiceDetails(): Promise<[string, string]> {
-  const configStore = getConfigStore();
+/** Create the legacy per-user settings store for compatibility with older hosts. */
+export function getConfigStore(): HeadlampPlugin.ConfigStore<Conf> {
+  return new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
+}
 
-  const config = configStore.get();
+function getEffectiveSetting<K extends keyof Conf>(
+  key: K,
+  clusterName?: string
+): Conf[K] | undefined {
+  const effective = settingsAPI?.get(PLUGIN_NAME, key, clusterName);
+  if (effective !== undefined) {
+    return effective as Conf[K];
+  }
+  return getConfigStore().get()?.[key];
+}
 
-  if (config?.serviceURL) {
-    return [config?.namespace, config?.serviceURL];
+const NAMESPACE_PATTERN = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
+const SERVICE_PATTERN = /^[a-z0-9](?:[-a-z0-9.]*[a-z0-9])?(?::[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)?$/;
+
+/** Test whether a namespace is safe to interpolate into the Kubernetes API path. */
+export function isValidNamespace(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 63 && NAMESPACE_PATTERN.test(value);
+}
+
+/** Test whether a service reference is safe to interpolate into the Kubernetes API path. */
+export function isValidServiceReference(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 79 && SERVICE_PATTERN.test(value);
+}
+
+/** Resolve the service namespace and reference, using cluster discovery when unconfigured. */
+export async function getServiceDetails(clusterName?: string): Promise<[string, string]> {
+  const namespace = getEffectiveSetting('namespace', clusterName);
+  const serviceURL = getEffectiveSetting('serviceURL', clusterName);
+
+  if (isValidNamespace(namespace) && isValidServiceReference(serviceURL)) {
+    return [namespace, serviceURL];
   }
 
-  const [installed, name, namespace] = await isOpenCostInstalled();
+  const [installed, name, discoveredNamespace] = await isOpenCostInstalled();
   if (installed) {
-    return [namespace, name];
+    return [discoveredNamespace, name];
   }
   return ['', ''];
 }
 
-export function getDisplayCurrency(): string {
-  const configStore = getConfigStore();
-  const config = configStore.get();
-
-  return config?.displayCurrency ?? '$';
+/** Return the effective currency, preserving the legacy user-setting fallback. */
+export function getDisplayCurrency(clusterName?: string): string {
+  const value = getEffectiveSetting('displayCurrency', clusterName);
+  return typeof value === 'string' ? value : '$';
 }
 
-export function getDisplayTimespan(): string {
-  const configStore = getConfigStore();
-  const config = configStore.get();
+/** Return an allowed effective timespan, falling back to the legacy default. */
+export function getDisplayTimespan(clusterName?: string): string {
+  const value = getEffectiveSetting('defaultTimespan', clusterName);
+  const allowed = ['today', 'yesterday', '24h', '48h', 'week', 'lastweek', '7d', '14d'];
+  return typeof value === 'string' && allowed.includes(value) ? value : '14d';
+}
 
-  return config?.defaultTimespan ?? '14d';
+/** Return whether cost columns are enabled, including administrator overrides. */
+export function isEnabledInListView(clusterName?: string): boolean {
+  const value = getEffectiveSetting('isEnabledInListView', clusterName);
+  return typeof value === 'boolean' ? value : true;
 }
