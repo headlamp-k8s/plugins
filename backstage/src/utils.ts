@@ -14,15 +14,16 @@
  * limitations under the License.
  */
 
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 
+export const PLUGIN_NAME = '@headlamp-k8s/backstage';
 /**
  * ClusterLevelConf represents the configuration for a single cluster.
  * @typedef {Object} ClusterLevelConf
  * @property {string} backstageUrl - The URL for the Backstage instance associated with this cluster.
  */
-type ClusterLevelConf = {
-  backstageUrl: string;
+export type ClusterLevelConf = {
+  backstageUrl?: string;
 };
 
 /**
@@ -30,16 +31,59 @@ type ClusterLevelConf = {
  * @typedef {Object} Config
  * @property {ClusterLevelConf} [cluster] - The configuration for a specific cluster, where the key is the cluster name.
  */
-type Config = {
+export type Config = {
   [cluster: string]: ClusterLevelConf;
 };
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
 
 /**
  * Returns a ConfigStore instance for the backstage plugin.
  * @returns {ConfigStore<Config>} A ConfigStore instance for managing the backstage plugin configuration.
  */
-export function getConfigStore(): ConfigStore<Config> {
-  return new ConfigStore<Config>('@headlamp-k8s/backstage');
+export function getConfigStore(): HeadlampPlugin.ConfigStore<Config> {
+  return new HeadlampPlugin.ConfigStore<Config>(PLUGIN_NAME);
+}
+
+/** Resolve one cluster's effective administrator or user Backstage URL. */
+export function resolveClusterConfig(
+  config: Config | undefined,
+  cluster: string
+): ClusterLevelConf | null {
+  const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
+  const managed = isClusterSettingHidden(cluster) || isClusterSettingDisabled(cluster);
+  const candidate =
+    effective && typeof effective === 'object'
+      ? (effective as Partial<ClusterLevelConf>)
+      : effective !== undefined || managed
+      ? undefined
+      : config?.[cluster];
+  if (!candidate || !isValidBackstageBaseUrl(candidate.backstageUrl ?? '')) {
+    return null;
+  }
+  return { backstageUrl: candidate.backstageUrl! };
+}
+
+export function isClusterSettingHidden(cluster: string): boolean {
+  return settingsAPI?.isHidden(PLUGIN_NAME, cluster) === true;
+}
+
+export function isClusterSettingDisabled(cluster: string): boolean {
+  return settingsAPI?.isDisabled(PLUGIN_NAME, cluster) === true;
 }
 
 /**
@@ -48,12 +92,7 @@ export function getConfigStore(): ConfigStore<Config> {
  * @returns {ClusterLevelConf | null} The configuration for the specified cluster, or null if not found.
  */
 export function getClusterConfig(cluster: string): ClusterLevelConf | null {
-  const configStore = getConfigStore();
-  const conf = configStore.get();
-  if (!conf) {
-    return null;
-  }
-  return conf[cluster] || null;
+  return resolveClusterConfig(getConfigStore().get(), cluster);
 }
 
 /**
