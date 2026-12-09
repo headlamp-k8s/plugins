@@ -26,7 +26,13 @@ import { normalizeState } from '../../resources/common';
 import { Workflow, WorkflowActionStatus } from '../../resources/workflow';
 import { booleanValue, fallback, renderRecordSection, statusValue } from '../common/detailHelpers';
 import type { TinkerbellDetailProps } from '../common/detailTypes';
-import { getCurrentAction, getCurrentTask, getTaskState, getWorkflowState } from './helpers';
+import {
+  getCurrentAction,
+  getCurrentTask,
+  getTaskState,
+  getWorkflowState,
+  isFailedActionState,
+} from './helpers';
 
 /** Workflow action row enriched with its parent task name. */
 interface WorkflowActionRow extends WorkflowActionStatus {
@@ -62,13 +68,13 @@ function getWorkflowActions(item: Workflow): WorkflowActionRow[] {
 }
 
 /**
- * Gets failed workflow actions for a focused troubleshooting summary.
+ * Gets failed and timed-out workflow actions for a focused troubleshooting summary.
  *
  * @param item - Workflow resource to inspect.
- * @returns Failed action rows.
+ * @returns Failed and timed-out action rows.
  */
 function getFailedActions(item: Workflow): WorkflowActionRow[] {
-  return getWorkflowActions(item).filter(action => normalizeState(action.state) === 'Failed');
+  return getWorkflowActions(item).filter(action => isFailedActionState(action.state));
 }
 
 /**

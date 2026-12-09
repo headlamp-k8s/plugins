@@ -15,7 +15,7 @@
  */
 
 import type { WorkflowTaskStatus } from '../../resources/workflow';
-import { getTaskState } from './helpers';
+import { getTaskState, isFailedActionState } from './helpers';
 
 describe('getTaskState', () => {
   it('uses the task state when it is available', () => {
@@ -46,7 +46,37 @@ describe('getTaskState', () => {
     expect(getTaskState(task)).toBe('Success');
   });
 
+  it('returns Timeout when an action timed out and none are running or failed', () => {
+    const task: WorkflowTaskStatus = {
+      actions: [{ state: 'SUCCESS' }, { state: 'TIMEOUT' }, { state: 'PENDING' }],
+    };
+
+    expect(getTaskState(task)).toBe('Timeout');
+  });
+
+  it('returns Pending while the remaining actions wait to run', () => {
+    const task: WorkflowTaskStatus = {
+      actions: [{ state: 'SUCCESS' }, { state: 'PENDING' }],
+    };
+
+    expect(getTaskState(task)).toBe('Pending');
+  });
+
   it('returns Unknown when no task or action state is available', () => {
     expect(getTaskState({ actions: [] })).toBe('Unknown');
+  });
+});
+
+describe('isFailedActionState', () => {
+  it('treats failed and timed-out actions as failed', () => {
+    expect(isFailedActionState('FAILED')).toBe(true);
+    expect(isFailedActionState('TIMEOUT')).toBe(true);
+    expect(isFailedActionState('STATE_TIMEOUT')).toBe(true);
+  });
+
+  it('does not treat other states as failed', () => {
+    for (const state of ['SUCCESS', 'RUNNING', 'PENDING', undefined]) {
+      expect(isFailedActionState(state)).toBe(false);
+    }
   });
 });
