@@ -2,6 +2,24 @@
   "name": "@headlamp-k8s/velero",
   "version": "0.2.0-alpha",
   "description": "Headlamp plugin for Velero backup coverage, backup and restore creation, schedule management, storage and data movement details, health overview, and resource map",
+  "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "veleroNamespace": {
+          "type": "string",
+          "default": "velero",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "title": "Velero namespace",
+          "description": "Namespace where Velero Schedule, Backup, and Restore resources are stored.",
+          "errorMessage": "Enter a valid Kubernetes namespace."
+        }
+      }
+    }
+  },
   "scripts": {
     "start": "headlamp-plugin start",
     "build": "headlamp-plugin build",
@@ -33,7 +51,8 @@
   },
   "devDependencies": {
     "@kinvolk/headlamp-plugin": "^0.14.0",
-    "@mui/icons-material": "^5.16.7"
+    "@mui/icons-material": "^5.16.7",
+    "ajv": "^8.20.0"
   },
   "dependencies": {
     "cron-parser": "^5.3.0",
