@@ -135,6 +135,17 @@ function getTrustMessages(
   });
 }
 
+/**
+ * Creates the screen-reader announcement for the chart's resolved trust state.
+ *
+ * @param chart - The loaded chart metadata.
+ * @param t - Translation function for localized badge and status labels.
+ * @returns A concise announcement combining the chart's trust details.
+ */
+export function getTrustAnnouncement(chart: TrustMetadata, t: (key: string) => string): string {
+  return getTrustMessages(getTrustStatus(chart), t, true).join(' ');
+}
+
 interface TrustBadgesProps {
   /** The chart whose trust metadata is shown. */
   chart?: TrustMetadata | null;
@@ -177,8 +188,17 @@ export function TrustBadges({ chart, variant = 'card' }: TrustBadgesProps) {
               component="span"
               role="img"
               aria-label={t(badge.label)}
+              tabIndex={isDetails ? 0 : undefined}
               display="inline-flex"
               ml="0.5em"
+              sx={{
+                borderRadius: 0.5,
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: 2,
+                },
+              }}
             >
               <Box component="span" aria-hidden="true" display="inline-flex">
                 <Icon

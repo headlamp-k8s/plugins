@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import axe from 'axe-core';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { TrustBadges } from './TrustBadges';
+import { getTrustAnnouncement, TrustBadges } from './TrustBadges';
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -27,9 +28,34 @@ describe('TrustBadges', () => {
   it('shows an accessible verified publisher badge', () => {
     render(<TrustBadges chart={{ repository: { verified_publisher: true } }} variant="details" />);
 
-    expect(screen.getByRole('img', { name: 'Verified Publisher' })).toBeTruthy();
+    const badge = screen.getByRole('img', { name: 'Verified Publisher' });
+    expect(badge.tabIndex).toBe(0);
     expect(screen.getByText('Official chart metadata is not available.')).toBeTruthy();
     expect(screen.getByText('CNCF project metadata is not available.')).toBeTruthy();
+  });
+
+  it('keeps the tooltip hoverable', async () => {
+    render(<TrustBadges chart={{ repository: { verified_publisher: true } }} variant="details" />);
+
+    const badge = screen.getByRole('img', { name: 'Verified Publisher' });
+    fireEvent.mouseOver(badge);
+    const tooltip = await screen.findByRole('tooltip');
+    fireEvent.mouseOut(badge);
+    fireEvent.mouseOver(tooltip);
+
+    expect(screen.getByRole('tooltip').textContent).toBe('Verified Publisher');
+  });
+
+  it('builds a concise localized announcement for the resolved trust state', () => {
+    expect(
+      getTrustAnnouncement(
+        {
+          cncf: true,
+          repository: { official: true, verified_publisher: false },
+        },
+        key => key
+      )
+    ).toBe('Publisher is not marked as verified. Official Chart CNCF Project');
   });
 
   it('shows combined CNCF and official metadata badges', () => {
@@ -125,5 +151,29 @@ describe('TrustBadges', () => {
     for (const badge of badges) {
       expect(badge.hasAttribute('tabindex')).toBe(false);
     }
+  });
+
+  it.each([
+    {
+      name: 'all badges',
+      chart: { cncf: true, official: true, repository: { verified_publisher: true } },
+    },
+    {
+      name: 'no badges',
+      chart: { repository: { verified_publisher: false } },
+    },
+    {
+      name: 'verified only',
+      chart: { repository: { verified_publisher: true } },
+    },
+  ])('has no axe violations for the $name state', async ({ chart }) => {
+    const { container } = render(<TrustBadges chart={chart} variant="details" />);
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+
+    expect(results.violations).toEqual([]);
   });
 });

@@ -75,7 +75,11 @@ const baseChart: ChartFixture = {
 };
 
 const Template: StoryFn<StoryProps> = () => (
-  <Box sx={{ bgcolor: 'background.default', color: 'text.primary', minHeight: '100vh' }}>
+  <Box
+    component="main"
+    id="main"
+    sx={{ bgcolor: 'background.default', color: 'text.primary', minHeight: '100vh', m: -1 }}
+  >
     <Provider store={store}>
       <MemoryRouter initialEntries={['/helm/prometheus-community/charts/prometheus']}>
         <Route path="/helm/:repoName/charts/:chartName">
