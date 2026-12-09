@@ -12,7 +12,15 @@ The App Catalog requires Headlamp 0.47.0 or later, which returns the Helm
 error messages described in
 [Troubleshooting installs, upgrades and rollbacks](#troubleshooting-installs-upgrades-and-rollbacks).
 
-_Note: By default, the App Catalog plugin has its filter set to "Official". This can be changed by navigating to the settings page using the `Settings` button to the right of the title bar._
+_Note: By default, the App Catalog plugin shows only verified packages. This can
+be changed using the inline filter or the plugin settings page._
+
+The **Only verified** setting defaults to enabled. It is declared in
+`headlamp.settingsSchema` for the experimental/preview generated settings form
+and the inline catalog control consumes the same effective administrator or
+user value. Hidden or disabled administrator policy also applies to the inline
+control. The setting filters catalog queries only; it does not alter
+Kubernetes permissions.
 
 ## Troubleshooting installs, upgrades and rollbacks
 
