@@ -63,13 +63,15 @@ export function CertificateRequestDetail() {
               },
               {
                 name: t('Usages'),
-                value: item.spec?.usages?.length && (
+                value: item.spec?.usages?.length ? (
                   <NameValueTable
-                    rows={item.spec?.usages?.map((usage, index) => ({
+                    rows={item.spec.usages.map((usage, index) => ({
                       name: t('Usage {{index}}', { index: index + 1 }),
                       value: usage,
                     }))}
                   />
+                ) : (
+                  t('None')
                 ),
               },
               {
