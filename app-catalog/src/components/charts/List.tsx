@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { Icon } from '@iconify/react';
 import { ConfigStore, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   Link as RouterLink,
@@ -45,6 +44,7 @@ import { fetchChartIcon, fetchChartsFromArtifact } from '../../api/charts';
 import { PAGE_OFFSET_COUNT_FOR_CHARTS, VANILLA_HELM_REPO } from '../../constants/catalog';
 import { AvailableComponentVersions } from '../../helpers/catalog';
 import { EditorDialog } from './EditorDialog';
+import { TrustBadges } from './TrustBadges';
 
 interface AppCatalogConfig {
   /**
@@ -438,45 +438,8 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
                                 component="img"
                               />
                             )}
-                        <Box
-                          display="flex"
-                          alignItems="center"
-                          marginLeft="auto"
-                          marginRight="10px"
-                        >
-                          {(chart?.cncf || chart?.repository?.cncf) && (
-                            <Tooltip title={t('CNCF Project')}>
-                              <Icon
-                                icon="simple-icons:cncf"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '20px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
-                          {(chart?.official || chart?.repository?.official) && (
-                            <Tooltip title={t('Official Chart')}>
-                              <Icon
-                                icon="mdi:star-circle"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '22px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
-                          {chart?.repository?.verified_publisher && (
-                            <Tooltip title={t('Verified Publisher')}>
-                              <Icon
-                                icon="mdi:check-decagram"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '22px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
+                        <Box marginLeft="auto" marginRight="10px">
+                          <TrustBadges chart={chart} />
                         </Box>
                       </Box>
                       <CardContent
