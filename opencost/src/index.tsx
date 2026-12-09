@@ -17,6 +17,7 @@
 import './loader.css';
 import { Icon } from '@iconify/react';
 import {
+  K8s,
   registerDetailsViewHeaderAction,
   registerDetailsViewSectionsProcessor,
   registerPluginSettings,
@@ -35,7 +36,13 @@ import { useBetween } from 'use-between';
 import { OpencostDetailSection } from './detail';
 import { fetchOpencostData } from './request';
 import { Settings } from './settings';
-import { getConfigStore, getDisplayCurrency, getDisplayTimespan, getServiceDetails } from './utils';
+import {
+  getDisplayCurrency,
+  getDisplayTimespan,
+  getServiceDetails,
+  hasSchemaSettingsAPI,
+  isEnabledInListView,
+} from './utils';
 
 function IconAction() {
   const handleClick = event => {
@@ -57,7 +64,11 @@ function IconAction() {
 
 registerDetailsViewHeaderAction(IconAction);
 
-registerPluginSettings('@headlamp-k8s/opencost', Settings, true);
+// Older Headlamp releases do not render package schemas. Keep the legacy
+// component registered only on those hosts; the new host generates the form.
+if (!hasSchemaSettingsAPI()) {
+  registerPluginSettings('@headlamp-k8s/opencost', Settings, true);
+}
 
 registerDetailsViewSectionsProcessor(function addSubheaderSection(resource, sections) {
   if (
@@ -106,6 +117,7 @@ function resourceTypeFromId(id: string) {
 let openCostDataCache = null;
 
 const useOpenCostData = () => {
+  const cluster = K8s.useCluster();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState<boolean | null>(null);
   const [resourceType, setResourceType] = useState('');
@@ -116,11 +128,11 @@ const useOpenCostData = () => {
     }
     setIsLoading(true);
     const fetchData = async () => {
-      const [namespace, serviceName] = await getServiceDetails();
+      const [namespace, serviceName] = await getServiceDetails(cluster ?? undefined);
       const result = await fetchOpencostData(
         namespace,
         serviceName,
-        getDisplayTimespan(),
+        getDisplayTimespan(cluster ?? undefined),
         resourceType,
         true
       );
@@ -130,7 +142,7 @@ const useOpenCostData = () => {
     };
 
     fetchData();
-  }, [resourceType]);
+  }, [cluster, resourceType]);
 
   return { data, isLoading, sharedResourceType: resourceType, setResourceType };
 };
@@ -138,6 +150,7 @@ const useOpenCostData = () => {
 const useSharedData = () => useBetween(useOpenCostData);
 
 function OpenCostData(props: { resource; resourceType }) {
+  const cluster = K8s.useCluster();
   const { resource, resourceType } = props;
   const { data, isLoading, sharedResourceType, setResourceType } = useSharedData();
 
@@ -147,7 +160,7 @@ function OpenCostData(props: { resource; resourceType }) {
     return <>{`...`}</>;
   } else {
     const totalCost = data?.data[0]?.[resource.jsonData?.metadata?.name]?.totalCost ?? 0;
-    return <>{totalCost ? `${getDisplayCurrency()} ${totalCost}` : 'N/A'}</>;
+    return <>{totalCost ? `${getDisplayCurrency(cluster ?? undefined)} ${totalCost}` : 'N/A'}</>;
   }
 }
 
@@ -156,10 +169,7 @@ function getCost(value): number {
 }
 
 registerResourceTableColumnsProcessor(function processor({ id, columns }) {
-  const configStore = getConfigStore();
-  const conf = configStore.get();
-
-  if ((conf?.isEnabledInListView ?? true) && acceptedList.includes(id)) {
+  if (isEnabledInListView() && acceptedList.includes(id)) {
     const filteredColumns = (columns as ResourceTableColumn<AcceptedTypes>[]).filter(
       col => col.id !== 'opencost'
     );
