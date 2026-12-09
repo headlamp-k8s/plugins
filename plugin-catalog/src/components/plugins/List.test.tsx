@@ -23,6 +23,8 @@ import { PluginList, PluginPackage } from './List';
 const state = vi.hoisted(() => ({
   mode: 'headlamp' as 'loading' | 'aks' | 'headlamp',
   config: {} as PluginCatalogConfig,
+  hidden: new Set<keyof PluginCatalogConfig>(),
+  disabled: new Set<keyof PluginCatalogConfig>(),
   list: vi.fn(async () => []),
 }));
 
@@ -43,6 +45,8 @@ vi.mock('react-router-dom', async importOriginal => ({
 vi.mock('../../config', () => ({
   usePluginCatalogConfig: () => state.config,
   configStore: { update: vi.fn() },
+  isPluginCatalogSettingHidden: (_key: keyof PluginCatalogConfig) => state.hidden.has(_key),
+  isPluginCatalogSettingDisabled: (_key: keyof PluginCatalogConfig) => state.disabled.has(_key),
 }));
 vi.mock('../../aks', async importOriginal => ({
   ...(await importOriginal<typeof import('../../aks')>()),
@@ -140,6 +144,8 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   state.mode = 'headlamp';
   state.config = {};
+  state.hidden.clear();
+  state.disabled.clear();
   vi.clearAllMocks();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
@@ -267,6 +273,24 @@ describe('catalog host filtering', () => {
     expect(screen.queryByText('Do you want to show non-official plugins?')).toBeNull();
   });
 
+  it('hides and disables administrator-managed inline catalog controls', async () => {
+    state.hidden.add('displayOnlyOfficialPlugins');
+    state.disabled.add('displayOnlyVerifiedPlugins');
+    render(<PluginList />);
+    await screen.findByText(flux.display_name);
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Only verified publishers, Filters (1)',
+      })
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Only official plugins' })).toBeNull();
+    const verified = screen.getByRole('checkbox', { name: 'Only verified publishers' });
+    expect(verified).toHaveProperty('disabled', true);
+    fireEvent.click(verified);
+    expect(configStore.update).not.toHaveBeenCalled();
+  });
+
   it('shows only allowlisted identities in AKS mode, without official/verified flags', async () => {
     state.mode = 'aks';
     fetchMock.mockImplementation(async () => response([flux, other, thirdParty, impersonator]));
@@ -277,6 +301,24 @@ describe('catalog host filtering', () => {
     expect(screen.queryByText(impersonator.display_name)).toBeNull();
     expect(queries().every(q => !q.has('official') && !q.has('verified_publisher'))).toBe(true);
     expect(screen.getByRole('checkbox', { name: 'AKS optimized' })).toHaveProperty('checked', true);
+  });
+
+  it('guards hidden and disabled AKS inline policy controls', async () => {
+    state.mode = 'aks';
+    state.hidden.add('displayOnlyAksOptimizedPlugins');
+    render(<PluginList />);
+    await screen.findByText(flux.display_name);
+    expect(screen.queryByRole('checkbox', { name: 'AKS optimized' })).toBeNull();
+
+    cleanup();
+    state.hidden.clear();
+    state.disabled.add('displayOnlyAksOptimizedPlugins');
+    render(<PluginList />);
+    await screen.findByText(flux.display_name);
+    const control = screen.getByRole('checkbox', { name: 'AKS optimized' });
+    expect(control).toHaveProperty('disabled', true);
+    fireEvent.click(control);
+    expect(configStore.update).not.toHaveBeenCalled();
   });
 
   it('does not broaden AKS results when no optimized plugins are found', async () => {
