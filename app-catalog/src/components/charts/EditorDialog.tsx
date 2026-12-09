@@ -27,7 +27,7 @@ import { fetchChartDetailFromArtifact, fetchChartValues } from '../../api/charts
 import { createRelease, getActionStatus } from '../../api/releases';
 import { addRepository } from '../../api/repository';
 import { APP_CATALOG_HELM_REPOSITORY } from '../../constants/catalog';
-import { jsonToYAML, yamlToJSON } from '../../helpers';
+import { errorMessage, jsonToYAML, yamlToJSON } from '../../helpers';
 
 type FieldType = {
   value: string;
@@ -237,14 +237,17 @@ export function EditorDialog(props: {
           })
           .catch(error => {
             handleEditor(false);
-            enqueueSnackbar(t('Error creating release request {{ error }}', { error }), {
-              variant: 'error',
-            });
+            enqueueSnackbar(
+              t('Error creating release request {{ error }}', { error: errorMessage(error) }),
+              {
+                variant: 'error',
+              }
+            );
           });
       })
       .catch(error => {
         handleEditor(false);
-        enqueueSnackbar(t('Error adding repository {{ error }}', { error }), {
+        enqueueSnackbar(t('Error adding repository {{ error }}', { error: errorMessage(error) }), {
           variant: 'error',
         });
       });

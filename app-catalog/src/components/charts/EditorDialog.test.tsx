@@ -20,9 +20,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VANILLA_HELM_REPO } from '../../constants/catalog';
 import { EditorDialog } from './EditorDialog';
 
-const { mockFetchChartValues, mockFetchChartDetail } = vi.hoisted(() => ({
+const {
+  mockFetchChartValues,
+  mockFetchChartDetail,
+  mockAddRepository,
+  mockCreateRelease,
+  mockGetActionStatus,
+  mockEnqueueSnackbar,
+} = vi.hoisted(() => ({
   mockFetchChartValues: vi.fn(),
   mockFetchChartDetail: vi.fn(),
+  mockAddRepository: vi.fn(),
+  mockCreateRelease: vi.fn(),
+  mockGetActionStatus: vi.fn(),
+  mockEnqueueSnackbar: vi.fn(),
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
@@ -56,8 +67,12 @@ vi.mock('../../api/charts', () => ({
   fetchChartValues: mockFetchChartValues,
 }));
 
-vi.mock('../../api/releases', () => ({ createRelease: vi.fn(), getActionStatus: vi.fn() }));
-vi.mock('../../api/repository', () => ({ addRepository: vi.fn() }));
+vi.mock('../../api/releases', () => ({
+  createRelease: mockCreateRelease,
+  getActionStatus: mockGetActionStatus,
+}));
+vi.mock('../../api/repository', () => ({ addRepository: mockAddRepository }));
+vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar: mockEnqueueSnackbar }) }));
 
 const podinfo = {
   name: 'podinfo',
@@ -127,5 +142,47 @@ describe('EditorDialog', () => {
 
     await waitFor(() => expect(mockFetchChartValues).toHaveBeenLastCalledWith('nginx-id', '1.0.0'));
     await waitFor(() => expect(installDisabled()).toBe(false));
+  });
+
+  describe('install errors', () => {
+    const repositoryError = Object.assign(
+      new Error(
+        'Bad Gateway - failed to download or parse the repository index (reference: 0123456789abcdef)'
+      ),
+      { status: 502 }
+    );
+
+    beforeEach(() => {
+      mockFetchChartValues.mockReset().mockResolvedValue('replicaCount: 1\n');
+      mockAddRepository.mockReset();
+      mockCreateRelease.mockReset();
+      mockGetActionStatus.mockReset();
+      mockEnqueueSnackbar.mockReset();
+    });
+
+    async function submitInstall() {
+      render(renderDialog(nginx));
+      await waitFor(() => expect(installDisabled()).toBe(false));
+
+      fireEvent.change(screen.getByLabelText('Release Name *'), { target: { value: 'web' } });
+      fireEvent.change(screen.getByLabelText('Release Description *'), {
+        target: { value: 'install web' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    }
+
+    it('shows the server message and reference when adding the repository fails', async () => {
+      mockAddRepository.mockRejectedValue(repositoryError);
+
+      await submitInstall();
+
+      await waitFor(() =>
+        expect(mockEnqueueSnackbar).toHaveBeenCalledWith(
+          `Error adding repository ${repositoryError.message}`,
+          { variant: 'error' }
+        )
+      );
+      expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
   });
 });
