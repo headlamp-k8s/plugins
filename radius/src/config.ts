@@ -14,13 +14,50 @@
  * limitations under the License.
  */
 
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import { DEFAULT_UCP_API_VERSION, PLUGIN_NAME } from './constants';
 
 /**
  * Interface for plugin settings stored in localStorage
  */
-interface RadiusPluginSettings {
+export interface RadiusPluginSettings {
   ucpApiVersion?: string;
+}
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+const legacySettingsKey = `plugin.settings.${PLUGIN_NAME}`;
+const UCP_API_VERSION_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[A-Za-z0-9.-]+)?$/;
+
+/** True when the host can generate the package-declared settings form. */
+export function hasSchemaSettingsAPI(): boolean {
+  return Boolean(settingsAPI);
+}
+
+/** Return only syntactically safe Radius API-version values. */
+export function isValidUCPApiVersion(value: unknown): value is string {
+  return typeof value === 'string' && UCP_API_VERSION_PATTERN.test(value);
+}
+
+function getStoredConfig(): RadiusPluginSettings | undefined {
+  try {
+    return new HeadlampPlugin.ConfigStore<RadiusPluginSettings>(PLUGIN_NAME).get();
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -30,13 +67,29 @@ interface RadiusPluginSettings {
  * @returns The UCP API version string
  */
 export function getUCPApiVersion(): string {
-  try {
-    const settingsKey = `plugin.settings.${PLUGIN_NAME}`;
-    const settingsJson = localStorage.getItem(settingsKey);
+  const activeCluster = HeadlampPlugin.Utils.getCluster() ?? undefined;
+  const effective = settingsAPI?.get(PLUGIN_NAME, 'ucpApiVersion', activeCluster);
+  if (isValidUCPApiVersion(effective)) {
+    return effective;
+  }
+  if (
+    effective !== undefined ||
+    settingsAPI?.isHidden(PLUGIN_NAME, 'ucpApiVersion') === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, 'ucpApiVersion') === true
+  ) {
+    return DEFAULT_UCP_API_VERSION;
+  }
 
+  const current = getStoredConfig()?.ucpApiVersion;
+  if (isValidUCPApiVersion(current)) {
+    return current;
+  }
+
+  try {
+    const settingsJson = localStorage.getItem(legacySettingsKey);
     if (settingsJson) {
       const settings: RadiusPluginSettings = JSON.parse(settingsJson);
-      if (settings.ucpApiVersion) {
+      if (isValidUCPApiVersion(settings.ucpApiVersion)) {
         return settings.ucpApiVersion;
       }
     }
