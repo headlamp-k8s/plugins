@@ -50,3 +50,16 @@ export function errorMessage(error: unknown): string {
 
   return String(error ?? '');
 }
+
+/**
+ * Formats the message from a failed action status for the end of a
+ * notification, for example "Rollback failed for web: <message>". Headlamp
+ * reports there why a release operation failed, such as a Helm error, a
+ * timeout, or that the server is shutting down.
+ *
+ * @param message - The action status message, which may be missing.
+ * @returns ": <message>", or an empty string when there's no message.
+ */
+export function statusMessageDetail(message: unknown): string {
+  return typeof message === 'string' && message.trim() ? `: ${message.trim()}` : '';
+}

@@ -35,6 +35,7 @@ import {
   listReleases,
   rollbackRelease,
 } from '../../api/releases';
+import { statusMessageDetail } from '../../helpers';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -281,13 +282,12 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
               DELETE_STATUS_POLLING_INTERVAL
             );
           } else if (response.status !== 'success') {
-            const errorDetail =
-              typeof response.message === 'string' && response.message.trim()
-                ? `: ${response.message.trim()}`
-                : '';
-            enqueueSnackbar(`Failed to delete release ${name}${errorDetail}`, {
-              variant: 'error',
-            });
+            enqueueSnackbar(
+              `Failed to delete release ${name}${statusMessageDetail(response.message)}`,
+              {
+                variant: 'error',
+              }
+            );
             setIsDeleting(false);
             if (deleteStatusTimeoutRef.current) {
               clearTimeout(deleteStatusTimeoutRef.current);
@@ -378,7 +378,10 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
                   });
                   setRefetchCounter(prev => prev + 1);
                 } else if (response.status === 'failed') {
-                  enqueueSnackbar(`Rollback failed for ${releaseName}`, { variant: 'error' });
+                  enqueueSnackbar(
+                    `Rollback failed for ${releaseName}${statusMessageDetail(response.message)}`,
+                    { variant: 'error' }
+                  );
                   setRefetchCounter(prev => prev + 1);
                 } else {
                   setTimeout(
