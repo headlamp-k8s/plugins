@@ -62,6 +62,7 @@ export function PipelineExperimentsList() {
               <HeadlampLink
                 routeName={getPipelineExperimentDetailsPath()}
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
