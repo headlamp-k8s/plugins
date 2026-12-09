@@ -38,7 +38,7 @@ import {
 } from '../common/notebookUtils';
 
 function NotebooksOverviewPageContent() {
-  const { t } = useTranslation('kubeflow');
+  const { t } = useTranslation();
   const [notebooks, notebooksError] = NotebookClass.useList();
   const [profiles, profilesError] = ProfileClass.useList();
   const [podDefaults, podDefaultsError] = PodDefaultClass.useList();
@@ -52,7 +52,7 @@ function NotebooksOverviewPageContent() {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
         <CircularProgress />
-        <Typography sx={{ ml: 2 }}>{t('kubeflow|Loading Notebooks Dashboard...')}</Typography>
+        <Typography sx={{ ml: 2 }}>{t('Loading Notebooks Dashboard...')}</Typography>
       </Box>
     );
   }
@@ -111,43 +111,43 @@ function NotebooksOverviewPageContent() {
 
   const summaryCards = [
     {
-      title: t('kubeflow|Notebook Servers'),
+      title: t('Notebook Servers'),
       value: notebookAvailability ?? notebooksList.length,
       icon: 'mdi:notebook-outline',
       subtitle: notebookAvailability
-        ? t('kubeflow|Notebook data unavailable')
-        : t('kubeflow|{{running}} running, {{pending}} pending{{failed}}', {
+        ? t('Notebook data unavailable')
+        : t('{{running}} running, {{pending}} pending{{failed}}', {
             running: runningCount,
             pending: pendingCount,
-            failed: failedCount > 0 ? t('kubeflow|, {{count}} failed', { count: failedCount }) : '',
+            failed: failedCount > 0 ? t(', {{count}} failed', { count: failedCount }) : '',
           }),
       color: '', // Default Headlamp color is derived from theme by leaving empty or using specific palette
     },
     {
-      title: t('kubeflow|Profiles'),
+      title: t('Profiles'),
       value: profileAvailability ?? profilesList.length,
       icon: 'mdi:account-group',
       subtitle: profileAvailability
-        ? t('kubeflow|Profiles data unavailable')
-        : t('kubeflow|{{count}} tenant(s) configured', { count: profilesList.length }),
+        ? t('Profiles data unavailable')
+        : t('{{count}} tenant(s) configured', { count: profilesList.length }),
       color: '',
     },
     {
-      title: t('kubeflow|PodDefaults'),
+      title: t('PodDefaults'),
       value: podDefaultsAvailability ?? podDefaultsList.length,
       icon: 'mdi:puzzle',
       subtitle: podDefaultsAvailability
-        ? t('kubeflow|PodDefaults data unavailable')
-        : t('kubeflow|{{count}} injection rule(s)', { count: podDefaultsList.length }),
+        ? t('PodDefaults data unavailable')
+        : t('{{count}} injection rule(s)', { count: podDefaultsList.length }),
       color: '',
     },
     {
-      title: t('kubeflow|Total CPU Requested'),
+      title: t('Total CPU Requested'),
       value: notebookAvailability ?? `${totalResources.cpu.toFixed(1)}`,
       icon: 'mdi:cpu-64-bit',
       subtitle: notebookAvailability
-        ? t('kubeflow|Notebook resource totals unavailable')
-        : t('kubeflow|{{memory}} Gi memory, {{gpu}} GPUs', {
+        ? t('Notebook resource totals unavailable')
+        : t('{{memory}} Gi memory, {{gpu}} GPUs', {
             memory: totalResources.memory.toFixed(1),
             gpu: totalResources.gpu,
           }),
@@ -158,16 +158,16 @@ function NotebooksOverviewPageContent() {
   return (
     <Box sx={{ padding: '24px 16px', pt: '32px' }}>
       <Typography variant="h1" sx={{ fontSize: '1.87rem', fontWeight: 700, mb: 1 }}>
-        {t('kubeflow|Notebooks Dashboard')}
+        {t('Notebooks Dashboard')}
       </Typography>
       <Typography variant="body1" sx={{ color: 'text.secondary', fontStyle: 'italic', mb: 4 }}>
-        {t('kubeflow|Notebook servers, profiles, and PodDefaults overview')}
+        {t('Notebook servers, profiles, and PodDefaults overview')}
       </Typography>
 
       {hasListErrors && (
         <Alert severity="warning" sx={{ mb: 4, borderRadius: '4px' }}>
           {t(
-            'kubeflow|Some Kubeflow resources could not be listed. Cards marked as Not installed, Not authorized, or Unavailable reflect the current access state.'
+            'Some Kubeflow resources could not be listed. Cards marked as Not installed, Not authorized, or Unavailable reflect the current access state.'
           )}
         </Alert>
       )}
@@ -217,7 +217,7 @@ function NotebooksOverviewPageContent() {
       {notebookAvailability ? (
         <Alert severity="info" variant="outlined" sx={{ mb: 4 }}>
           {t(
-            'kubeflow|Notebook data is {{availability}} so the notebook table, namespace distribution, and image breakdown are hidden.',
+            'Notebook data is {{availability}} so the notebook table, namespace distribution, and image breakdown are hidden.',
             {
               availability: notebookAvailability,
             }
@@ -228,19 +228,19 @@ function NotebooksOverviewPageContent() {
           {/* Recent Notebooks Table */}
           {notebooksList.length > 0 && (
             <Box sx={{ mb: 4 }}>
-              <SectionBox title={t('kubeflow|All Notebook Servers')}>
+              <SectionBox title={t('All Notebook Servers')}>
                 <SimpleTable
                   columns={[
                     {
-                      label: t('frequent|Name'),
+                      label: t('Name'),
                       getter: (item: any) => item?.jsonData?.metadata?.name || '-',
                     },
                     {
-                      label: t('frequent|Namespace'),
+                      label: t('Namespace'),
                       getter: (item: any) => item?.jsonData?.metadata?.namespace || '-',
                     },
                     {
-                      label: t('frequent|Type'),
+                      label: t('Type'),
                       getter: (item: any) => {
                         const containers = item?.jsonData?.spec?.template?.spec?.containers || [];
                         const image = containers[0]?.image || '-';
@@ -248,7 +248,7 @@ function NotebooksOverviewPageContent() {
                       },
                     },
                     {
-                      label: t('kubeflow|Image'),
+                      label: t('Image'),
                       getter: (item: any) => {
                         const containers = item?.jsonData?.spec?.template?.spec?.containers || [];
                         const image = containers[0]?.image || '-';
@@ -267,12 +267,12 @@ function NotebooksOverviewPageContent() {
                       },
                     },
                     {
-                      label: t('frequent|Status'),
+                      label: t('Status'),
                       getter: (item: any) => <NotebookStatusBadge jsonData={item?.jsonData} />,
                     },
                   ]}
                   data={notebooksList}
-                  emptyMessage={t('kubeflow|No notebook servers found.')}
+                  emptyMessage={t('No notebook servers found.')}
                 />
               </SectionBox>
             </Box>
@@ -308,42 +308,42 @@ function NotebooksOverviewPageContent() {
               return (
                 <Grid container spacing={3}>
                   <Grid item xs={12} md={6}>
-                    <SectionBox title={t('kubeflow|Notebooks by Namespace')}>
+                    <SectionBox title={t('Notebooks by Namespace')}>
                       <SimpleTable
                         columns={[
                           {
-                            label: t('frequent|Namespace'),
+                            label: t('Namespace'),
                             getter: (row: { namespace: string }) => row.namespace,
                           },
                           {
-                            label: t('frequent|Count'),
+                            label: t('Count'),
                             getter: (row: { namespace: string }) =>
                               countsByNamespace[row.namespace] ?? 0,
                           },
                         ]}
                         data={namespaceRows}
-                        emptyMessage={t('frequent|No namespaces found.')}
+                        emptyMessage={t('No namespaces found.')}
                       />
                     </SectionBox>
                   </Grid>
                   <Grid item xs={12} md={6}>
-                    <SectionBox title={t('kubeflow|Images in Use')}>
+                    <SectionBox title={t('Images in Use')}>
                       <SimpleTable
                         columns={[
                           {
-                            label: t('kubeflow|Image'),
+                            label: t('Image'),
                             getter: (row: { image: string }) => {
                               const parts = row.image.split('/');
                               return parts[parts.length - 1];
                             },
                           },
                           {
-                            label: t('kubeflow|Used By'),
+                            label: t('Used By'),
                             getter: (row: { image: string }) => countsByImage[row.image] ?? 0,
                           },
                         ]}
                         data={imageRows}
-                        emptyMessage={t('kubeflow|No images found.')}
+                        emptyMessage={t('No images found.')}
                       />
                     </SectionBox>
                   </Grid>
@@ -357,7 +357,7 @@ function NotebooksOverviewPageContent() {
 }
 
 export function NotebooksOverview() {
-  const { t } = useTranslation('kubeflow');
+  const { t } = useTranslation();
   const { isInstalled: notebooksApiInstalled, isCheckLoading: notebooksApiLoading } =
     useApiGroupInstalled('/apis/kubeflow.org/v1');
 
@@ -368,7 +368,7 @@ export function NotebooksOverview() {
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
         <CircularProgress />
         <Typography sx={{ ml: 2 }}>
-          {t('kubeflow|Checking cluster capabilities for Notebooks...')}
+          {t('Checking cluster capabilities for Notebooks...')}
         </Typography>
       </Box>
     );
@@ -378,10 +378,10 @@ export function NotebooksOverview() {
     return (
       <Box sx={{ padding: '24px 16px', pt: '32px' }}>
         <Typography variant="h1" sx={{ fontSize: '1.87rem', fontWeight: 700, mb: 1 }}>
-          {t('kubeflow|Notebooks Dashboard')}
+          {t('Notebooks Dashboard')}
         </Typography>
         <Alert severity="warning" sx={{ mt: 2, borderRadius: '4px' }}>
-          {t('kubeflow|Required Kubeflow Notebooks API group is not detected on this cluster.')}
+          {t('Required Kubeflow Notebooks API group is not detected on this cluster.')}
         </Alert>
       </Box>
     );
