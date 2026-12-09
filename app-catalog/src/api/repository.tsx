@@ -14,17 +14,21 @@
  * limitations under the License.
  */
 
-import { ApiProxy, getHeadlampAPIHeaders } from '@kinvolk/headlamp-plugin/lib';
+import { helmRequest } from './helmRequest';
 
-const request = ApiProxy.request;
-
+/**
+ * Adds a Helm repository, or updates it if it already exists.
+ *
+ * @param repoName - The repository name.
+ * @param repoURL - The repository URL.
+ * @returns A promise that rejects with the server's message on failure (see helmRequest).
+ */
 export function addRepository(repoName: string, repoURL: string) {
-  return request('/helm/repositories', {
+  return helmRequest('/helm/repositories', {
     method: 'POST',
     body: JSON.stringify({
       name: repoName,
       url: repoURL,
     }),
-    headers: { ...getHeadlampAPIHeaders() },
   });
 }

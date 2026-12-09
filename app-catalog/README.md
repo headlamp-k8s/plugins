@@ -8,7 +8,36 @@ This plugin adds an app catalog to Headlamp, powered by ArtifactHub and Helm.
 
 This plugin enables the ability to install Helm charts from artifacthub directly within Headlamp.
 
+The App Catalog requires Headlamp 0.47.0 or later, which returns the Helm
+error messages described in
+[Troubleshooting installs, upgrades and rollbacks](#troubleshooting-installs-upgrades-and-rollbacks).
+
 _Note: By default, the App Catalog plugin has its filter set to "Official". This can be changed by navigating to the settings page using the `Settings` button to the right of the title bar._
+
+## Troubleshooting installs, upgrades and rollbacks
+
+When a Helm request fails, the App Catalog shows the message Headlamp returns
+for it, after the HTTP status text:
+
+- **Repository errors.** If Headlamp can't download or parse a chart
+  repository's index, the notification reads, for example,
+  `Error adding repository Bad Gateway - failed to download or parse the repository index (reference: 0123456789abcdef)`.
+  The reference matches one entry in the Headlamp server log, which has the
+  full error. Share the reference with whoever runs Headlamp.
+- **Too many failed requests.** Headlamp limits repeated failed repository
+  fetches. `Too Many Requests - too many failed repository requests, try again later`
+  means the limit was reached; try again in about a minute.
+  `too many repository requests in progress` means other requests are still
+  running; try again in a few seconds.
+- **Install status.** After Headlamp accepts an install, the dialog closes
+  and the App Catalog checks the install's status every 2 seconds until it
+  finishes. If three checks in a row fail, it shows the error and stops
+  checking. The install may still finish; check the Installed list.
+- **Failed release operations.** When an install, upgrade or delete fails, or
+  a rollback started from the Installed list fails, the notification ends with
+  Headlamp's reason, such as a Helm error,
+  `release operation timed out after 10m0s`, or that the server is shutting
+  down.
 
 ## Developing Headlamp Plugins
 

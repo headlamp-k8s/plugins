@@ -34,3 +34,32 @@ export function yamlToJSON<T = unknown>(yamlObj: string): T {
 export function jsonToYAML(jsonObj: any) {
   return yaml.dump(jsonObj);
 }
+
+/**
+ * Returns the text to show for a failed request. Errors from Helm requests
+ * (see helmRequest) carry the status text and the server's message, for
+ * example "Bad Gateway - <message> (reference: <id>)".
+ *
+ * @param error - The value the request rejected with.
+ * @returns The error's message, or the value as a string.
+ */
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return String(error ?? '');
+}
+
+/**
+ * Formats the message from a failed action status for the end of a
+ * notification, for example "Rollback failed for web: <message>". Headlamp
+ * reports there why a release operation failed, such as a Helm error, a
+ * timeout, or that the server is shutting down.
+ *
+ * @param message - The action status message, which may be missing.
+ * @returns ": <message>", or an empty string when there's no message.
+ */
+export function statusMessageDetail(message: unknown): string {
+  return typeof message === 'string' && message.trim() ? `: ${message.trim()}` : '';
+}
