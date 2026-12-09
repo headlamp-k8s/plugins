@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import { useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { KarpenterDisruptionChart } from './components/Chart/KarpenterDisruptionChart/KarpenterDisruptionChart';
 import { NodeClaimCreationChart } from './components/Chart/KarpenterNodeClaimCreationChart/KarpenterNodeClaimCreationChart';
 import { KarpenterNodeClaimsProvisionChart } from './components/Chart/KarpenterNodeClaimProvisionChart/KarpenterNodeClaimProvisionChart';
@@ -34,7 +36,7 @@ export const PLUGIN_NAME = 'prometheus';
  * @property {string} defaultTimespan - The default timespan for metrics.
  * @property {string} defaultResolution - The default resolution for metrics.
  */
-type ClusterData = {
+export type ClusterData = {
   autoDetect?: boolean;
   isMetricsEnabled?: boolean;
   address?: string;
@@ -49,16 +51,110 @@ type ClusterData = {
  * Conf type represents the configuration data for the prometheus plugin.
  * @property {[cluster: string]: ClusterData} - The configuration data for each cluster.
  */
-type Conf = {
+export type Conf = {
   [cluster: string]: ClusterData;
+};
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+const ADDRESS_PATTERN =
+  /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?\/[a-z0-9](?:[-a-z0-9.]*[a-z0-9])?:[0-9]+$/;
+const SUB_PATH_PATTERN = /^\/?(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*)?$/;
+const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
+const useStoredConfig = configStore.useConfig();
+
+function isManaged(cluster: string): boolean {
+  return (
+    settingsAPI?.isHidden(PLUGIN_NAME, cluster) === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, cluster) === true
+  );
+}
+
+function isValidClusterData(value: unknown): value is ClusterData {
+  if (!value || typeof value !== 'object') return false;
+  const data = value as ClusterData;
+  return (
+    (data.isMetricsEnabled === undefined || typeof data.isMetricsEnabled === 'boolean') &&
+    (data.autoDetect === undefined || typeof data.autoDetect === 'boolean') &&
+    (data.address === undefined || data.address === '' || ADDRESS_PATTERN.test(data.address)) &&
+    (data.subPath === undefined ||
+      (typeof data.subPath === 'string' &&
+        SUB_PATH_PATTERN.test(data.subPath) &&
+        !data.subPath.split('/').includes('..'))) &&
+    (data.defaultTimespan === undefined || typeof data.defaultTimespan === 'string') &&
+    (data.defaultResolution === undefined || typeof data.defaultResolution === 'string') &&
+    (data.tinkerbellJob === undefined || typeof data.tinkerbellJob === 'string')
+  );
+}
+
+/** Resolve one cluster without allowing a managed missing value to use stale user state. */
+export function getEffectiveClusterConfig(
+  config: Conf | undefined,
+  cluster: string
+): ClusterData | null {
+  if (!cluster) return null;
+  const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
+  if (isValidClusterData(effective)) return effective;
+  if (effective !== undefined || isManaged(cluster)) return null;
+  return config?.[cluster] ?? null;
+}
+
+export function isPrometheusClusterHidden(cluster: string): boolean {
+  return settingsAPI?.isHidden(PLUGIN_NAME, cluster) === true;
+}
+
+export function isPrometheusClusterDisabled(cluster: string): boolean {
+  return settingsAPI?.isDisabled(PLUGIN_NAME, cluster) === true;
+}
+
+configStore.useConfig = () => {
+  return function useEffectivePrometheusConfig(): Conf {
+    const config = useStoredConfig();
+    const adminSettings = useSelector((state: any) => state.adminSettings);
+    const clusters = HeadlampPlugin.K8s.useClustersConf() || {};
+    const activeCluster = HeadlampPlugin.Utils.getCluster();
+    const configuredClusterNames = Object.keys(clusters).sort().join('\0');
+    const clusterNames = useMemo(
+      () =>
+        Array.from(
+          new Set([...Object.keys(config ?? {}), ...configuredClusterNames.split('\0')])
+        ).filter(Boolean),
+      [config, configuredClusterNames]
+    );
+    return useMemo(() => {
+      const result = { ...(config ?? {}) };
+      const resolvableClusters = activeCluster
+        ? Array.from(new Set([...clusterNames, activeCluster]))
+        : clusterNames;
+      for (const cluster of resolvableClusters) {
+        const effective = getEffectiveClusterConfig(config, cluster);
+        if (effective) result[cluster] = effective;
+        else delete result[cluster];
+      }
+      return result;
+    }, [activeCluster, adminSettings, clusterNames, config]);
+  };
 };
 
 /**
  * getConfigStore returns the config store for the prometheus plugin.
  * @returns {ConfigStore<Conf>} The config store.
  */
-export function getConfigStore(): ConfigStore<Conf> {
-  return new ConfigStore<Conf>(PLUGIN_NAME);
+export function getConfigStore(): HeadlampPlugin.ConfigStore<Conf> {
+  return configStore;
 }
 
 /**
@@ -67,12 +163,7 @@ export function getConfigStore(): ConfigStore<Conf> {
  * @returns {ClusterData | null} The configuration for the cluster, or null if not found.
  */
 function getClusterConfig(cluster: string): ClusterData | null {
-  const configStore = getConfigStore();
-  const conf = configStore.get();
-  if (!cluster || !conf) {
-    return null;
-  }
-  return conf[cluster] || null;
+  return getEffectiveClusterConfig(configStore.get(), cluster);
 }
 
 /**
@@ -80,9 +171,10 @@ function getClusterConfig(cluster: string): ClusterData | null {
  * @param {string} cluster - The name of the cluster.
  */
 export function enableMetrics(cluster: string) {
+  if (isPrometheusClusterHidden(cluster) || isPrometheusClusterDisabled(cluster)) return;
   const store = getConfigStore();
   const config = store.get() || {};
-  const clusterConfig = config[cluster] || { autoDetect: true };
+  const clusterConfig = getEffectiveClusterConfig(config, cluster) || { autoDetect: true };
   store.update({
     ...config,
     [cluster]: {
@@ -97,9 +189,10 @@ export function enableMetrics(cluster: string) {
  * @param {string} cluster - The name of the cluster.
  */
 export function disableMetrics(cluster: string) {
+  if (isPrometheusClusterHidden(cluster) || isPrometheusClusterDisabled(cluster)) return;
   const store = getConfigStore();
   const config = store.get() || {};
-  const clusterConfig = config[cluster] || { autoDetect: true };
+  const clusterConfig = getEffectiveClusterConfig(config, cluster) || { autoDetect: true };
   store.update({
     ...config,
     [cluster]: {
