@@ -54,6 +54,9 @@
       "plugin:jsx-a11y/recommended"
     ]
   },
+  "engines": {
+    "headlamp": ">=0.47.0"
+  },
   "devDependencies": {
     "@kinvolk/headlamp-plugin": "^0.14.0"
   },

@@ -8,6 +8,10 @@ This plugin adds an app catalog to Headlamp, powered by ArtifactHub and Helm.
 
 This plugin enables the ability to install Helm charts from artifacthub directly within Headlamp.
 
+The App Catalog requires Headlamp 0.47.0 or later, which returns the Helm
+error messages described in
+[Troubleshooting installs, upgrades and rollbacks](#troubleshooting-installs-upgrades-and-rollbacks).
+
 _Note: By default, the App Catalog plugin has its filter set to "Official". This can be changed by navigating to the settings page using the `Settings` button to the right of the title bar._
 
 ## Troubleshooting installs, upgrades and rollbacks
@@ -34,9 +38,6 @@ for it, after the HTTP status text:
   Headlamp's reason, such as a Helm error,
   `release operation timed out after 10m0s`, or that the server is shutting
   down.
-
-Headlamp versions without reference IDs return the underlying error text
-instead, which is shown the same way.
 
 ## Developing Headlamp Plugins
 
