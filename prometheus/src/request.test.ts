@@ -24,6 +24,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 import {
+  getPrometheusPortsFromResponse,
   inspectPrometheusDiscovery,
   isPrometheusInstalled,
   KubernetesType,
@@ -207,6 +208,63 @@ describe('request module', () => {
 
       await expect(isPrometheusInstalled()).rejects.toThrow('pods is forbidden');
       expect(mockRequest).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getPrometheusPortsFromResponse', () => {
+    test('falls back to default port 9090 when Pod container omits ports', () => {
+      const ports = getPrometheusPortsFromResponse({
+        kind: 'PodList',
+        items: [
+          {
+            metadata: { name: 'prometheus-pod', namespace: 'monitoring' },
+            spec: {
+              containers: [{ name: 'prometheus', image: 'prom' }],
+            },
+          },
+        ],
+      } as any);
+
+      expect(ports).toEqual(['9090']);
+    });
+
+    test('falls back to default port 9090 when Service spec omits ports', () => {
+      const ports = getPrometheusPortsFromResponse({
+        kind: 'ServiceList',
+        items: [
+          {
+            metadata: { name: 'prometheus-svc', namespace: 'monitoring' },
+            spec: {},
+          },
+        ],
+      } as any);
+
+      expect(ports).toEqual(['9090']);
+    });
+
+    test('includes ports with omitted protocol or TCP and ignores UDP', () => {
+      const ports = getPrometheusPortsFromResponse({
+        kind: 'PodList',
+        items: [
+          {
+            metadata: { name: 'prometheus-pod', namespace: 'monitoring' },
+            spec: {
+              containers: [
+                {
+                  name: 'prometheus',
+                  ports: [
+                    { containerPort: 9091 },
+                    { containerPort: 9092, protocol: 'TCP' },
+                    { containerPort: 9093, protocol: 'UDP' },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      } as any);
+
+      expect(ports).toEqual(['9091', '9092']);
     });
   });
 });
