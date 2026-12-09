@@ -15,19 +15,43 @@
  */
 
 import { createMuiTheme } from '@kinvolk/headlamp-plugin/lib/lib/themes';
+import hostStore from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
 import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import Ajv from 'ajv';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { areFluxManagedActionsAllowed, FluxSettings, type PluginConfig, store } from '.';
+import {
+  areFluxManagedActionsAllowed,
+  FluxSettings,
+  getFluxOverviewShowFilter,
+  getFluxOverviewSortFilter,
+  type PluginConfig,
+  store,
+} from '.';
 
 const longClusterName = 'production-cluster-with-an-unbroken-context-name-'.repeat(4);
-const clusters = vi.hoisted(() => ({ qa: {}, prod: {} } as Record<string, object>));
+const { admin, clusters } = vi.hoisted(() => ({
+  clusters: { qa: {}, prod: {} } as Record<string, object>,
+  admin: {
+    values: {} as Record<string, unknown>,
+    hidden: new Set<string>(),
+    disabled: new Set<string>(),
+  },
+}));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
   const actual = await importOriginal<typeof import('@kinvolk/headlamp-plugin/lib')>();
   return {
     ...actual,
     K8s: { ...actual.K8s, useClustersConf: () => clusters },
+    Settings: {
+      get: (_plugin: string, key: string) => admin.values[key],
+      isHidden: (_plugin: string, key: string) => admin.hidden.has(key),
+      isDisabled: (_plugin: string, key: string) => admin.disabled.has(key),
+    },
     useTranslation: () => ({
       t: (key: string, options?: Record<string, string>) =>
         key.replace(/{{(\w+)}}/g, (_, name) => options?.[name] ?? ''),
@@ -39,9 +63,11 @@ const theme = createMuiTheme({ name: 'light', base: 'light' });
 
 function renderSettings() {
   return render(
-    <ThemeProvider theme={theme}>
-      <FluxSettings />
-    </ThemeProvider>
+    <Provider store={hostStore}>
+      <ThemeProvider theme={theme}>
+        <FluxSettings />
+      </ThemeProvider>
+    </Provider>
   );
 }
 
@@ -56,6 +82,12 @@ function clusterSwitch(cluster: string) {
 }
 
 describe('areFluxManagedActionsAllowed', () => {
+  beforeEach(() => {
+    admin.values = {};
+    admin.hidden.clear();
+    admin.disabled.clear();
+  });
+
   it('allows actions only in clusters that were opted in', () => {
     const config = { allowFluxManagedActions: { qa: true, prod: false } };
 
@@ -68,11 +100,35 @@ describe('areFluxManagedActionsAllowed', () => {
     expect(areFluxManagedActionsAllowed(undefined, 'qa')).toBe(false);
     expect(areFluxManagedActionsAllowed({}, 'qa')).toBe(false);
   });
+
+  it('never falls back to a user opt-in when an action setting is managed', () => {
+    admin.hidden.add('allowFluxManagedActions');
+    expect(areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: true } }, 'qa')).toBe(
+      false
+    );
+  });
+
+  it('uses an administrator action map instead of the user opt-in', () => {
+    admin.values.allowFluxManagedActions = { qa: false };
+    expect(areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: true } }, 'qa')).toBe(
+      false
+    );
+  });
+
+  it('uses built-in overview filters for managed-empty values', () => {
+    admin.hidden.add('overviewShowFilter');
+    admin.disabled.add('overviewSortFilter');
+    expect(getFluxOverviewShowFilter({ overviewShowFilter: 'all' })).toBe('configured');
+    expect(getFluxOverviewSortFilter({ overviewSortFilter: 'alphabetical' })).toBe('failed');
+  });
 });
 
 describe('FluxSettings', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    admin.values = {};
+    admin.hidden.clear();
+    admin.disabled.clear();
     store.set({} as PluginConfig);
   });
 
@@ -130,6 +186,17 @@ describe('FluxSettings', () => {
     expect(store.get()?.allowFluxManagedActions).toEqual({ qa: true, prod: true });
   });
 
+  it('debounces repeated changes to the same switch', () => {
+    renderSettings();
+
+    fireEvent.click(linkHRelSwitch());
+    act(() => vi.advanceTimersByTime(50));
+    fireEvent.click(linkHRelSwitch());
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(store.get()?.linkHRelToKs).toBe(false);
+  });
+
   it('links each cluster switch to the warning', () => {
     renderSettings();
 
@@ -148,5 +215,65 @@ describe('FluxSettings', () => {
 
     expect(screen.getByRole('heading', { name: 'Map settings', level: 2 })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Resource actions', level: 2 })).toBeTruthy();
+  });
+
+  it('hides and disables administrator-managed controls', () => {
+    admin.hidden.add('linkHRelToKs');
+    admin.disabled.add('allowFluxManagedActions');
+    renderSettings();
+
+    expect(
+      screen.queryByLabelText('Link HelmReleases to Kustomizations instead of HelmRepositories')
+    ).toBeNull();
+    for (const cluster of ['qa', 'prod']) {
+      expect((clusterSwitch(cluster) as HTMLInputElement).disabled).toBe(true);
+    }
+  });
+
+  it('synchronizes an enabled switch when the effective value changes', () => {
+    const view = renderSettings();
+    expect((linkHRelSwitch() as HTMLInputElement).checked).toBe(false);
+
+    admin.values.linkHRelToKs = true;
+    view.rerender(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={theme}>
+          <FluxSettings />
+        </ThemeProvider>
+      </Provider>
+    );
+    expect((linkHRelSwitch() as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('renders no setting sections when all groups are hidden', () => {
+    admin.hidden.add('linkHRelToKs');
+    admin.hidden.add('allowFluxManagedActions');
+    renderSettings();
+
+    expect(screen.queryByRole('heading', { name: 'Map settings' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Resource actions' })).toBeNull();
+  });
+});
+
+describe('Flux settings schema', () => {
+  const schema = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).headlamp
+    ?.settingsSchema;
+  const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
+
+  it('declares existing defaults and the cluster-action map', () => {
+    const data = {};
+    expect(validate(data)).toBe(true);
+    expect(data).toMatchObject({
+      linkHRelToKs: false,
+      overviewShowFilter: 'configured',
+      overviewSortFilter: 'failed',
+      allowFluxManagedActions: {},
+    });
+  });
+
+  it('rejects invalid filters, action values, and unknown keys', () => {
+    expect(validate({ overviewShowFilter: 'other' })).toBe(false);
+    expect(validate({ allowFluxManagedActions: { qa: 'true' } })).toBe(false);
+    expect(validate({ unexpected: true })).toBe(false);
   });
 });
