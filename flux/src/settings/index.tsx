@@ -14,31 +14,36 @@
  * limitations under the License.
  */
 
-import { ConfigStore, K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Typography } from '@mui/material';
 import Box from '@mui/material/Box';
-import FormHelperText from '@mui/material/FormHelperText';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { useSelector } from 'react-redux';
 
 interface AutoSaveSwitchProps {
   label: string;
   onSave: (value: boolean) => void;
   defaultValue?: boolean;
-  helperText?: ReactNode;
   describedBy?: string;
+  disabled?: boolean;
 }
 
 function AutoSaveSwitch({
   label,
   onSave,
   defaultValue,
-  helperText = null,
   describedBy,
+  disabled = false,
 }: AutoSaveSwitchProps) {
   const [value, setValue] = useState(defaultValue);
   const [timer, setTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setValue(defaultValue);
+  }, [defaultValue]);
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const newValue = event.target.checked;
@@ -61,14 +66,12 @@ function AutoSaveSwitch({
   }, [timer]);
 
   return (
-    <>
-      <Switch
-        checked={value}
-        inputProps={{ 'aria-label': label, 'aria-describedby': describedBy }}
-        onChange={handleChange}
-      />
-      {helperText && <FormHelperText sx={{ ml: 1.75, mt: 0.5 }}>{helperText}</FormHelperText>}
-    </>
+    <Switch
+      checked={disabled ? defaultValue : value}
+      disabled={disabled}
+      inputProps={{ 'aria-label': label, 'aria-describedby': describedBy }}
+      onChange={handleChange}
+    />
   );
 }
 
@@ -119,7 +122,96 @@ const DEFAULT_CONFIG: PluginConfig = {
   allowFluxManagedActions: {},
 };
 
-export const store = new ConfigStore<PluginConfig>('@headlamp-k8s/flux');
+export const PLUGIN_NAME = '@headlamp-k8s/flux';
+export const store = new HeadlampPlugin.ConfigStore<PluginConfig>(PLUGIN_NAME);
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string, ...nestedKeys: string[]): boolean;
+  isDisabled(pluginName: string, key: string, ...nestedKeys: string[]): boolean;
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+
+function isManaged(key: keyof PluginConfig, clusterName?: string): boolean {
+  return (
+    settingsAPI?.isHidden(PLUGIN_NAME, key) === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, key) === true ||
+    (key === 'allowFluxManagedActions' &&
+      clusterName !== undefined &&
+      (settingsAPI?.isHidden(PLUGIN_NAME, key, clusterName) === true ||
+        settingsAPI?.isDisabled(PLUGIN_NAME, key, clusterName) === true))
+  );
+}
+
+/** Resolve an effective setting without letting managed values fall back to user state. */
+export function getFluxSetting<K extends keyof PluginConfig>(
+  key: K,
+  config = store.get(),
+  clusterName?: string
+): PluginConfig[K] | undefined {
+  const effective = settingsAPI?.get(
+    PLUGIN_NAME,
+    key,
+    clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined
+  );
+  if (effective !== undefined) {
+    return effective as PluginConfig[K];
+  }
+  return isManaged(key, clusterName) ? undefined : config?.[key];
+}
+
+export function isFluxSettingHidden(key: keyof PluginConfig): boolean {
+  return isFluxSettingHiddenFor(key);
+}
+
+export function isFluxSettingDisabled(key: keyof PluginConfig): boolean {
+  return isFluxSettingDisabledFor(key);
+}
+
+export function isFluxSettingHiddenFor(key: keyof PluginConfig, clusterName?: string): boolean {
+  return (
+    settingsAPI?.isHidden(PLUGIN_NAME, key) === true ||
+    (key === 'allowFluxManagedActions' &&
+      clusterName !== undefined &&
+      settingsAPI?.isHidden(PLUGIN_NAME, key, clusterName) === true)
+  );
+}
+
+export function isFluxSettingDisabledFor(key: keyof PluginConfig, clusterName?: string): boolean {
+  return (
+    settingsAPI?.isDisabled(PLUGIN_NAME, key) === true ||
+    (key === 'allowFluxManagedActions' &&
+      clusterName !== undefined &&
+      settingsAPI?.isDisabled(PLUGIN_NAME, key, clusterName) === true)
+  );
+}
+
+export function getFluxOverviewSortFilter(config: Partial<PluginConfig> = store.get()): string {
+  const effective = getFluxSetting('overviewSortFilter', config as PluginConfig);
+  if (effective !== undefined) return effective;
+  return isManaged('overviewSortFilter')
+    ? DEFAULT_CONFIG.overviewSortFilter
+    : config?.overviewSortFilter ?? DEFAULT_CONFIG.overviewSortFilter;
+}
+
+export function getFluxOverviewShowFilter(
+  config: Partial<PluginConfig> = store.get()
+): PluginConfig['overviewShowFilter'] {
+  const effective = getFluxSetting('overviewShowFilter', config as PluginConfig);
+  if (effective !== undefined) return effective;
+  return isManaged('overviewShowFilter')
+    ? DEFAULT_CONFIG.overviewShowFilter
+    : config?.overviewShowFilter ?? DEFAULT_CONFIG.overviewShowFilter;
+}
 
 /**
  * Whether mutating actions are shown on Flux-managed resources in the given cluster.
@@ -129,7 +221,9 @@ export function areFluxManagedActionsAllowed(
   config: Partial<PluginConfig> | undefined,
   cluster: string
 ): boolean {
-  return config?.allowFluxManagedActions?.[cluster] === true;
+  return (
+    getFluxSetting('allowFluxManagedActions', config as PluginConfig, cluster)?.[cluster] === true
+  );
 }
 
 export function FluxSettings() {
@@ -137,10 +231,12 @@ export function FluxSettings() {
   const linkHRelLabel = t('Link HelmReleases to Kustomizations instead of HelmRepositories');
   const clusters = K8s.useClustersConf() || {};
   const actionsWarningId = useId();
+  const adminSettings = useSelector((state: any) => state.adminSettings);
   const [currentConfig, setCurrentConfig] = useState<PluginConfig>(() => ({
     ...DEFAULT_CONFIG,
     ...store.get(),
   }));
+  void adminSettings;
 
   // Merge into the latest stored config rather than this render's snapshot, so
   // switches saved within the same debounce window don't overwrite each other.
@@ -150,39 +246,51 @@ export function FluxSettings() {
   }
 
   function handleClusterActionsSave(cluster: string, allowed: boolean) {
+    if (
+      isFluxSettingHiddenFor('allowFluxManagedActions', cluster) ||
+      isFluxSettingDisabledFor('allowFluxManagedActions', cluster)
+    ) {
+      return;
+    }
     handleSave({
       allowFluxManagedActions: { ...store.get()?.allowFluxManagedActions, [cluster]: allowed },
     });
   }
 
-  const settingsRows = [
-    {
-      name: linkHRelLabel,
+  const settingsRows = isFluxSettingHidden('linkHRelToKs')
+    ? []
+    : [
+        {
+          name: linkHRelLabel,
+          value: (
+            <AutoSaveSwitch
+              label={linkHRelLabel}
+              defaultValue={getFluxSetting('linkHRelToKs', currentConfig) ?? false}
+              disabled={isFluxSettingDisabled('linkHRelToKs')}
+              onSave={value => handleSave({ linkHRelToKs: value })}
+            />
+          ),
+        },
+      ];
+
+  const resourceActionsRows = Object.keys(clusters)
+    .filter(cluster => !isFluxSettingHiddenFor('allowFluxManagedActions', cluster))
+    .map(cluster => ({
+      name: cluster,
       value: (
         <AutoSaveSwitch
-          label={linkHRelLabel}
-          defaultValue={currentConfig?.linkHRelToKs}
-          onSave={value => handleSave({ linkHRelToKs: value })}
+          key={cluster}
+          label={t(
+            'Show edit, scale, delete and rollback actions on Flux-managed resources in {{cluster}}',
+            { cluster }
+          )}
+          defaultValue={areFluxManagedActionsAllowed(currentConfig, cluster)}
+          disabled={isFluxSettingDisabledFor('allowFluxManagedActions', cluster)}
+          onSave={allowed => handleClusterActionsSave(cluster, allowed)}
+          describedBy={actionsWarningId}
         />
       ),
-    },
-  ];
-
-  const resourceActionsRows = Object.keys(clusters).map(cluster => ({
-    name: cluster,
-    value: (
-      <AutoSaveSwitch
-        key={cluster}
-        label={t(
-          'Show edit, scale, delete and rollback actions on Flux-managed resources in {{cluster}}',
-          { cluster }
-        )}
-        defaultValue={areFluxManagedActionsAllowed(currentConfig, cluster)}
-        onSave={allowed => handleClusterActionsSave(cluster, allowed)}
-        describedBy={actionsWarningId}
-      />
-    ),
-  }));
+    }));
 
   return (
     <Box sx={{ pt: 2 }}>
@@ -190,26 +298,28 @@ export function FluxSettings() {
         {t('Map settings')}
       </Typography>
       <SettingsRows rows={settingsRows} />
-      <Box sx={{ mt: 4 }}>
-        <Typography variant="h5" component="h2">
-          {t('Resource actions')}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          {t('Show edit, scale, delete and rollback actions on Flux-managed resources')}
-        </Typography>
-        <Typography
-          variant="caption"
-          component="p"
-          color="text.secondary"
-          id={actionsWarningId}
-          sx={{ mt: 0.5 }}
-        >
-          {t(
-            'Changes made in Headlamp may be reverted by Flux on the next reconciliation, or leave the cluster out of sync with Git. Intended for testing in non-production clusters.'
-          )}
-        </Typography>
-        <SettingsRows rows={resourceActionsRows} />
-      </Box>
+      {resourceActionsRows.length > 0 && (
+        <Box sx={{ mt: 4 }}>
+          <Typography variant="h5" component="h2">
+            {t('Resource actions')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {t('Show edit, scale, delete and rollback actions on Flux-managed resources')}
+          </Typography>
+          <Typography
+            variant="caption"
+            component="p"
+            color="text.secondary"
+            id={actionsWarningId}
+            sx={{ mt: 0.5 }}
+          >
+            {t(
+              'Changes made in Headlamp may be reverted by Flux on the next reconciliation, or leave the cluster out of sync with Git. Intended for testing in non-production clusters.'
+            )}
+          </Typography>
+          <SettingsRows rows={resourceActionsRows} />
+        </Box>
+      )}
     </Box>
   );
 }
