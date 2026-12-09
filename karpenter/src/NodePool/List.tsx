@@ -58,13 +58,15 @@ export function nodePoolClass() {
   };
 }
 
+const NodePoolResourceClass = nodePoolClass();
+
 function NodePoolsList() {
   const { t } = useTranslation();
 
   return (
     <ResourceListView
       title={t('NodePools')}
-      resourceClass={nodePoolClass()}
+      resourceClass={NodePoolResourceClass}
       columns={[
         'name',
         {
