@@ -15,7 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   ContainerInfo,
   ContainerInfoProps,
@@ -39,12 +39,12 @@ import { Box, CircularProgress, Grid, Link as MuiLink, Typography } from '@mui/m
 import { Fragment, ReactNode } from 'react';
 import { Trans } from 'react-i18next';
 import { useKedaInstalled } from '../../hooks/useKedaInstalled';
-import { AuthTargetRef } from '../../resources/authentication';
 import { ClusterTriggerAuthentication } from '../../resources/clusterTriggerAuthentication';
 import { KedaTriggerMetricType } from '../../resources/common';
 import { ScaledJob } from '../../resources/scaledjob';
 import { ScaledObject } from '../../resources/scaledobject';
 import { TriggerAuthentication } from '../../resources/triggerAuthentication';
+import { AuthTargetRefTables, getAuthTargetRefKind, isAuthTargetRef } from './AuthTargetRefs';
 
 interface NotInstalledBannerProps {
   isLoading?: boolean;
@@ -120,44 +120,8 @@ export function BaseKedaAuthenticationDetail({
 }: BaseKedaAuthenticationProps) {
   const { t } = useTranslation();
 
-  function isAuthTargetRef(value: any): value is AuthTargetRef {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      'parameter' in value &&
-      'name' in value &&
-      'key' in value &&
-      typeof value.parameter === 'string' &&
-      typeof value.name === 'string' &&
-      typeof value.key === 'string'
-    );
-  }
-
   const renderValue = (value: any): ReactNode => {
     if (Array.isArray(value)) {
-      if (value.every(item => isAuthTargetRef(item))) {
-        return value.map((item, index) => (
-          <NameValueTable
-            key={index}
-            rows={[
-              { name: 'parameter', value: item.parameter },
-              {
-                name: 'name',
-                value: (
-                  <Link
-                    routeName={K8s.ResourceClasses.Secret.kind}
-                    params={{ name: item.name, namespace }}
-                  >
-                    {item.name}
-                  </Link>
-                ),
-              },
-              { name: 'key', value: item.key },
-            ]}
-          />
-        ));
-      }
-
       if (value.every(item => typeof item === 'object' && item !== null)) {
         return value.map((item, index) => (
           <NameValueTable
@@ -185,6 +149,20 @@ export function BaseKedaAuthenticationDetail({
     return String(value);
   };
 
+  // KEDA looks up the objects of a ClusterTriggerAuthentication in its own cluster object
+  // namespace, so there is no namespace to link to unless the authentication is namespaced.
+  const targetRefNamespace = resourceType.isNamespaced ? namespace : undefined;
+
+  const renderSpecValue = (key: string, value: any): ReactNode => {
+    const targetRefKind = getAuthTargetRefKind(key);
+    if (targetRefKind && Array.isArray(value) && value.every(isAuthTargetRef)) {
+      return (
+        <AuthTargetRefTables refs={value} kind={targetRefKind} namespace={targetRefNamespace} />
+      );
+    }
+    return renderValue(value);
+  };
+
   return (
     <KedaInstallCheck>
       <DetailsGrid
@@ -208,7 +186,7 @@ export function BaseKedaAuthenticationDetail({
                     {Object.entries(item.spec).map(([key, value]) => (
                       <Fragment key={key}>
                         <h2>{key}</h2>
-                        {renderValue(value)}
+                        {renderSpecValue(key, value)}
                       </Fragment>
                     ))}
                   </SectionBox>
