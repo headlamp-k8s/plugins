@@ -1,0 +1,56 @@
+# Security Insights for the Headlamp plugins repository.
+# Schema: https://github.com/ossf/security-insights/blob/v2.2.0/docs/schema.md
+header:
+  schema-version: 2.2.0
+  last-updated: '2026-11-30'
+  last-reviewed: '2026-11-30'
+  url: https://raw.githubusercontent.com/headlamp-k8s/plugins/main/.github/security-insights.yml
+  project-si-source: https://raw.githubusercontent.com/kubernetes-sigs/headlamp/main/.github/security-insights.yml
+  comment: |
+    Project-level metadata is inherited from the parent Security Insights
+    file in kubernetes-sigs/headlamp.
+
+repository:
+  url: https://github.com/headlamp-k8s/plugins
+  status: active
+  accepts-change-request: true
+  accepts-automated-change-request: true
+  core-team:
+    # The global owners in .github/CODEOWNERS.
+    - name: illume
+      social: https://github.com/illume
+      primary: false
+    - name: skoeva
+      social: https://github.com/skoeva
+      primary: false
+    - name: ashu8912
+      social: https://github.com/ashu8912
+      primary: false
+    - name: yolossn
+      social: https://github.com/yolossn
+      primary: false
+    - name: vyncent-t
+      social: https://github.com/vyncent-t
+      primary: false
+    - name: sniok
+      social: https://github.com/sniok
+      primary: false
+    - name: gambtho
+      social: https://github.com/gambtho
+      primary: false
+    - name: tejhan
+      social: https://github.com/tejhan
+      primary: false
+    - name: joaquimrocha
+      social: https://github.com/joaquimrocha
+      primary: false
+  license:
+    url: https://github.com/headlamp-k8s/plugins/blob/main/LICENSE
+    expression: Apache-2.0
+  documentation:
+    contributing-guide: https://github.com/headlamp-k8s/plugins/blob/main/CONTRIBUTING.md
+    security-policy: https://github.com/headlamp-k8s/plugins/blob/main/SECURITY.md
+  security:
+    assessments:
+      self:
+        comment: No security self-assessment has been published for this repository yet.
