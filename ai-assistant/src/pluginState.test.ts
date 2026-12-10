@@ -37,6 +37,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockStoreUpdate = vi.fn();
 const mockStoreData: Record<string, unknown> = {};
 const mockCluster = { current: 'alpha' };
+const mockAdminSettings = vi.hoisted(() => ({}));
 const aiTools = vi.hoisted(() => ({
   effective: undefined as unknown,
   initialize: vi.fn(async (settings: any) => settings?.enabledTools ?? []),
@@ -87,7 +88,8 @@ vi.mock('use-between', () => ({
 }));
 
 vi.mock('react-redux', () => ({
-  useSelector: (selector: (state: unknown) => unknown) => selector({ adminSettings: {} }),
+  useSelector: (selector: (state: unknown) => unknown) =>
+    selector({ adminSettings: mockAdminSettings }),
 }));
 
 // Import AFTER mocks are declared
@@ -107,6 +109,15 @@ describe('usePluginConfig', () => {
     rerender();
 
     expect(result.current.previewEnabled).toBe(true);
+  });
+
+  it('keeps an identical effective settings snapshot stable across rerenders', () => {
+    const { result, rerender } = renderHook(() => usePluginConfig());
+    const first = result.current;
+
+    rerender();
+
+    expect(result.current).toBe(first);
   });
 });
 

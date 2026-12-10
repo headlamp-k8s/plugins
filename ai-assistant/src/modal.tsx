@@ -2241,7 +2241,12 @@ export default function AIPrompt(props: {
               onTestModeResponse={handleTestModeResponse}
               onToggleAgentMode={holmesEnabled ? handleToggleAgentModeRequest : undefined}
               onToolsChange={newEnabledTools => {
-                if (toolsReadOnly) return;
+                if (
+                  isManagedSettingHidden('enabledTools') ||
+                  isManagedSettingDisabled('enabledTools')
+                ) {
+                  return;
+                }
                 setEnabledTools(newEnabledTools);
                 // Recreate AI manager with new tools
                 handleChangeConfig(activeConfig, selectedModel);

@@ -269,8 +269,11 @@ export const useStoredPluginConfig = pluginStore.useConfig();
 export const usePluginConfig = () => {
   const config = useStoredPluginConfig();
   const cluster = K8s.useCluster();
-  useSelector((state: any) => state.adminSettings);
-  return getEffectivePluginConfig(config, cluster);
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  return React.useMemo(
+    () => getEffectivePluginConfig(config, cluster),
+    [adminSettings, cluster, config]
+  );
 };
 
 function usePluginSettings() {
