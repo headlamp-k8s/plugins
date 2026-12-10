@@ -46,6 +46,7 @@ export function OwnedJobsSection(props: OwnedJobsSectionProps) {
   const { items: jobs, errors } = K8s.ResourceClasses.Job.useList({
     namespace: scaledJob?.metadata?.namespace,
     labelSelector: `scaledjob.keda.sh/name=${scaledJob?.metadata?.name}`,
+    cluster: scaledJob?.cluster,
   });
 
   const onlyOneNamespace = !!scaledJob?.metadata?.namespace;
@@ -63,17 +64,18 @@ export function OwnedJobsSection(props: OwnedJobsSectionProps) {
   );
 }
 
-export function ScaledJobDetail(props: { namespace?: string; name?: string }) {
+export function ScaledJobDetail(props: { namespace?: string; name?: string; cluster?: string }) {
   const { t } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
-  const { namespace = params.namespace, name = params.name } = props;
+  const { namespace = params.namespace, name = params.name, cluster } = props;
 
   return (
-    <KedaInstallCheck>
+    <KedaInstallCheck cluster={cluster}>
       <DetailsGrid
         resourceType={ScaledJob}
         name={name}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         actions={item =>
           item
