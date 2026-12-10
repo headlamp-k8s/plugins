@@ -346,14 +346,14 @@ function clusterParam(cluster?: string): { cluster?: string } {
  * @param response - A PodList or ServiceList response.
  * @returns {string[]} - The Prometheus service ports.
  */
-function getPrometheusPortsFromResponse(response: KubernetesSearchResponse): string[] {
+export function getPrometheusPortsFromResponse(response: KubernetesSearchResponse): string[] {
   const ports: string[] = [];
   if (response.kind === 'PodList') {
     // Pod response
-    for (const item of response.items) {
-      for (const container of item.spec.containers) {
-        for (const port of container.ports) {
-          if (port.protocol === 'TCP') {
+    for (const item of response.items ?? []) {
+      for (const container of item.spec?.containers ?? []) {
+        for (const port of container.ports ?? []) {
+          if (!port.protocol || port.protocol === 'TCP') {
             ports.push(String(port.containerPort));
           }
         }
@@ -361,9 +361,9 @@ function getPrometheusPortsFromResponse(response: KubernetesSearchResponse): str
     }
   } else if (response.kind === 'ServiceList') {
     // Service response
-    for (const item of response.items) {
-      for (const port of item.spec.ports) {
-        if (port.protocol === 'TCP') {
+    for (const item of response.items ?? []) {
+      for (const port of item.spec?.ports ?? []) {
+        if (!port.protocol || port.protocol === 'TCP') {
           ports.push(String(port.port));
         }
       }
