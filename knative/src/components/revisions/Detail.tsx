@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { DetailsGrid, Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, Chip, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
-import { useClusters } from '../../hooks/useClusters';
 import { useKnativeInstalled } from '../../hooks/useKnativeInstalled';
 import { KRevision, KService } from '../../resources/knative';
 import { getSafeUrl } from '../../utils/url';
@@ -113,8 +113,11 @@ function TrafficDisplayWithService({ revision }: { revision: KRevision }) {
 
 export function RevisionDetail() {
   const { name, namespace } = useParams<{ namespace: string; name: string }>();
-  const clusters = useClusters();
-  const { isKnativeInstalled, isKnativeCheckLoading } = useKnativeInstalled('serving', clusters);
+  const cluster = K8s.useCluster();
+  const { isKnativeInstalled, isKnativeCheckLoading } = useKnativeInstalled(
+    'serving',
+    cluster ? [cluster] : []
+  );
 
   if (!isKnativeInstalled) {
     return <NotInstalledBanner isLoading={isKnativeCheckLoading} />;
@@ -149,6 +152,7 @@ export function RevisionDetail() {
             resourceType={KRevision}
             name={name}
             namespace={namespace}
+            cluster={cluster ?? undefined}
             withEvents
             noDefaultActions
             actions={rev => {
