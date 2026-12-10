@@ -49,6 +49,8 @@ export interface AIToolsSettingsProps {
   isToolEnabled: (toolId: string) => boolean;
   /** Callback invoked when the user toggles a tool. */
   onToolToggle: (toolId: string) => void;
+  /** Whether administrator policy makes all tool toggles read-only. */
+  disabled?: boolean;
   /** Optional wrapper component for layout. Falls back to a simple Box with title. */
   SectionWrapper?: React.ComponentType<{ title: string; children: React.ReactNode }>;
   /** Optional host settings table for aligned labels and controls. */
@@ -68,6 +70,7 @@ export function AIToolsSettings({
   tools,
   isToolEnabled,
   onToolToggle,
+  disabled = false,
   SectionWrapper = DefaultSectionWrapper,
   SettingsTable = DefaultSettingsTable,
 }: AIToolsSettingsProps): React.ReactElement {
@@ -93,6 +96,7 @@ export function AIToolsSettings({
               value: (
                 <Switch
                   checked={isToolEnabled(tool.id)}
+                  disabled={disabled}
                   onChange={() => onToolToggle(tool.id)}
                   color="primary"
                   inputProps={{

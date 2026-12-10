@@ -16,9 +16,9 @@
 
 import { Icon } from '@iconify/react';
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { NameValueTable } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { useClustersConf } from '@kinvolk/headlamp-plugin/lib/k8s';
 import { Button, IconButton, Tooltip } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -28,7 +28,13 @@ import Select from '@mui/material/Select';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
+import {
+  getEffectiveClusterConfig,
+  isPrometheusClusterDisabled,
+  isPrometheusClusterHidden,
+} from '../../util';
 import { DiscoveryIntrospectionDialog } from './DiscoveryIntrospectionDialog';
 
 /**
@@ -79,7 +85,19 @@ export function Settings(props: SettingsProps) {
   const [introspectionOpen, setIntrospectionOpen] = useState(false);
   const request = ApiProxy.request;
 
-  const clusters = useClustersConf() || {};
+  const clusters = K8s.useClustersConf() || {};
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  const clusterHidden = isPrometheusClusterHidden(selectedCluster);
+  const clusterDisabled = isPrometheusClusterDisabled(selectedCluster);
+  const draftClusterData = data?.[selectedCluster] || {};
+  const effectiveClusterData = useMemo(
+    () => getEffectiveClusterConfig(data, selectedCluster) || {},
+    [adminSettings, data, selectedCluster]
+  );
+  const selectedClusterData =
+    clusterHidden || clusterDisabled
+      ? effectiveClusterData
+      : { ...effectiveClusterData, ...draftClusterData };
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -88,23 +106,30 @@ export function Settings(props: SettingsProps) {
   }, [clusters, selectedCluster]);
 
   useEffect(() => {
-    if (selectedCluster && !data?.[selectedCluster]) {
+    if (selectedCluster && !data?.[selectedCluster] && !clusterHidden && !clusterDisabled) {
+      const initialConfig = effectiveClusterData;
       onDataChange({
         ...data,
         [selectedCluster]: {
-          isMetricsEnabled: true,
-          autoDetect: true,
-          defaultTimespan: '24h',
-          defaultResolution: 'medium',
+          ...initialConfig,
+          isMetricsEnabled: initialConfig.isMetricsEnabled ?? true,
+          autoDetect: initialConfig.autoDetect ?? true,
+          defaultTimespan: initialConfig.defaultTimespan ?? '24h',
+          defaultResolution: initialConfig.defaultResolution ?? 'medium',
         },
       });
     }
-  }, [selectedCluster, data, onDataChange]);
-
-  const selectedClusterData = data?.[selectedCluster] || {};
+  }, [clusterDisabled, clusterHidden, data, effectiveClusterData, onDataChange, selectedCluster]);
   const isMetricsEnabled = selectedClusterData.isMetricsEnabled ?? true;
   const isAutoDetectEnabled = isMetricsEnabled && (selectedClusterData.autoDetect ?? true);
   const isAddressFieldEnabled = isMetricsEnabled && !isAutoDetectEnabled;
+
+  function updateSelectedCluster(patch: Partial<typeof selectedClusterData>): void {
+    onDataChange({
+      ...(data || {}),
+      [selectedCluster]: { ...selectedClusterData, ...patch },
+    });
+  }
 
   useEffect(() => {
     if (selectedClusterData.address) {
@@ -174,15 +199,12 @@ export function Settings(props: SettingsProps) {
         <Switch
           inputProps={{ 'aria-label': t('Enable Metrics') }}
           checked={isMetricsEnabled}
+          disabled={clusterDisabled}
           onChange={e => {
             const newMetricsEnabled = e.target.checked;
-            onDataChange({
-              ...(data || {}),
-              [selectedCluster]: {
-                ...((data || {})[selectedCluster] || {}),
-                isMetricsEnabled: newMetricsEnabled,
-                autoDetect: newMetricsEnabled ? data?.[selectedCluster]?.autoDetect ?? true : false,
-              },
+            updateSelectedCluster({
+              isMetricsEnabled: newMetricsEnabled,
+              autoDetect: newMetricsEnabled ? selectedClusterData.autoDetect ?? true : false,
             });
           }}
         />
@@ -194,17 +216,9 @@ export function Settings(props: SettingsProps) {
         <Box display="flex" alignItems="center" gap={1}>
           <Switch
             inputProps={{ 'aria-label': t('Auto detect') }}
-            disabled={!isMetricsEnabled}
+            disabled={clusterDisabled || !isMetricsEnabled}
             checked={isAutoDetectEnabled}
-            onChange={e =>
-              onDataChange({
-                ...(data || {}),
-                [selectedCluster]: {
-                  ...((data || {})[selectedCluster] || {}),
-                  autoDetect: e.target.checked,
-                },
-              })
-            }
+            onChange={e => updateSelectedCluster({ autoDetect: e.target.checked })}
           />
           <Tooltip title={t('Prometheus autodetection info')}>
             <span>
@@ -228,7 +242,7 @@ export function Settings(props: SettingsProps) {
           <Box display="flex" gap={2} alignItems="flex-start">
             <TextField
               inputProps={{ 'aria-label': t('Prometheus Service Address') }}
-              disabled={!isAddressFieldEnabled}
+              disabled={clusterDisabled || !isAddressFieldEnabled}
               helperText={
                 addressError
                   ? t('Invalid format. Use: namespace/service-name:port')
@@ -240,19 +254,14 @@ export function Settings(props: SettingsProps) {
               value={selectedClusterData.address || ''}
               onChange={e => {
                 const newAddress = e.target.value;
-                onDataChange({
-                  ...(data || {}),
-                  [selectedCluster]: {
-                    ...((data || {})[selectedCluster] || {}),
-                    address: newAddress,
-                  },
-                });
+                updateSelectedCluster({ address: newAddress });
                 setAddressError(!isValidAddress(newAddress));
               }}
             />
             <Button
               variant="contained"
               disabled={
+                clusterDisabled ||
                 !isAddressFieldEnabled ||
                 addressError ||
                 !selectedClusterData.address ||
@@ -281,16 +290,13 @@ export function Settings(props: SettingsProps) {
         <TextField
           inputProps={{ 'aria-label': t('Prometheus Service Subpath') }}
           value={selectedClusterData.subPath || ''}
-          disabled={!isAddressFieldEnabled}
+          disabled={clusterDisabled || !isAddressFieldEnabled}
           helperText={t(
             "Optional subpath to the Prometheus Service endpoint. Only used when auto-detection is disabled. Examples: 'prometheus'."
           )}
           onChange={e => {
             const newSubPath = e.target.value;
-            onDataChange({
-              ...(data || {}),
-              [selectedCluster]: { ...((data || {})[selectedCluster] || {}), subPath: newSubPath },
-            });
+            updateSelectedCluster({ subPath: newSubPath });
           }}
         />
       ),
@@ -300,14 +306,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <TextField
           inputProps={{ 'aria-label': t('Tinkerbell Scrape Job') }}
-          disabled={!isMetricsEnabled}
+          disabled={clusterDisabled || !isMetricsEnabled}
           value={selectedClusterData.tinkerbellJob ?? 'tinkerbell'}
-          onChange={e =>
-            onDataChange({
-              ...(data || {}),
-              [selectedCluster]: { ...selectedClusterData, tinkerbellJob: e.target.value },
-            })
-          }
+          onChange={e => updateSelectedCluster({ tinkerbellJob: e.target.value })}
         />
       ),
     },
@@ -316,17 +317,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <Select
           inputProps={{ 'aria-label': t('Default Timespan') }}
-          disabled={!isMetricsEnabled}
-          value={data?.[selectedCluster]?.defaultTimespan || '24h'}
-          onChange={e =>
-            onDataChange({
-              ...(data || {}),
-              [selectedCluster]: {
-                ...((data || {})[selectedCluster] || {}),
-                defaultTimespan: e.target.value,
-              },
-            })
-          }
+          disabled={clusterDisabled || !isMetricsEnabled}
+          value={selectedClusterData.defaultTimespan || '24h'}
+          onChange={e => updateSelectedCluster({ defaultTimespan: e.target.value })}
         >
           <MenuItem value={'10m'}>{t('10 minutes')}</MenuItem>
           <MenuItem value={'30m'}>{t('30 minutes')}</MenuItem>
@@ -350,17 +343,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <Select
           inputProps={{ 'aria-label': t('Default Resolution') }}
-          disabled={!isMetricsEnabled}
-          value={data?.[selectedCluster]?.defaultResolution || 'medium'}
-          onChange={e =>
-            onDataChange({
-              ...(data || {}),
-              [selectedCluster]: {
-                ...((data || {})[selectedCluster] || {}),
-                defaultResolution: e.target.value,
-              },
-            })
-          }
+          disabled={clusterDisabled || !isMetricsEnabled}
+          value={selectedClusterData.defaultResolution || 'medium'}
+          onChange={e => updateSelectedCluster({ defaultResolution: e.target.value })}
         >
           <ListSubheader>{t('Automatic resolution')}</ListSubheader>
           <MenuItem value="low">{t('Low res.')}</MenuItem>
@@ -395,7 +380,7 @@ export function Settings(props: SettingsProps) {
           ))}
         </Select>
       </Box>
-      <NameValueTable rows={settingsRows} />
+      {!clusterHidden && <NameValueTable rows={settingsRows} />}
       <DiscoveryIntrospectionDialog
         open={introspectionOpen}
         onClose={() => setIntrospectionOpen(false)}

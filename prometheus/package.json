@@ -24,6 +24,86 @@
     "plugins"
   ],
   "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/clusterConfig"
+      },
+      "definitions": {
+        "clusterConfig": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "isMetricsEnabled": {
+              "type": "boolean",
+              "default": true,
+              "title": "Enable Metrics"
+            },
+            "autoDetect": {
+              "type": "boolean",
+              "default": true,
+              "title": "Auto detect"
+            },
+            "address": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$",
+              "title": "Prometheus Service Address",
+              "description": "Format: namespace/service-name:port"
+            },
+            "subPath": {
+              "type": "string",
+              "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))/?(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*)?/?$",
+              "title": "Prometheus Service Subpath"
+            },
+            "defaultTimespan": {
+              "type": "string",
+              "enum": [
+                "10m",
+                "30m",
+                "1h",
+                "3h",
+                "6h",
+                "12h",
+                "24h",
+                "48h",
+                "today",
+                "yesterday",
+                "week",
+                "lastweek",
+                "7d",
+                "14d"
+              ],
+              "default": "24h",
+              "title": "Default Timespan"
+            },
+            "defaultResolution": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "10s",
+                "30s",
+                "1m",
+                "5m",
+                "15m",
+                "1h"
+              ],
+              "default": "medium",
+              "title": "Default Resolution"
+            },
+            "tinkerbellJob": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "default": "tinkerbell",
+              "title": "Tinkerbell Scrape Job"
+            }
+          }
+        }
+      }
+    },
     "i18n": [
       "en",
       "de",

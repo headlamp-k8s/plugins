@@ -62,6 +62,8 @@ export interface ToolsDialogProps {
   enabledTools: string[];
   /** Commits enabled built-in tools after MCP settings persist successfully. */
   onToolsChange: (enabledTools: string[]) => void | Promise<void>;
+  /** Whether host administrator policy makes tool enablement read-only. */
+  readOnly?: boolean;
   /** Component used to render the dialog shell. Falls back to MUI Dialog. */
   DialogSlot?: React.ElementType;
 }
@@ -80,6 +82,7 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
   onClose,
   enabledTools,
   onToolsChange,
+  readOnly = false,
   DialogSlot = DefaultDialog,
 }) => {
   const { t } = useTranslation();
@@ -360,7 +363,7 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
   };
 
   const handleSave = (): void => {
-    if (saveInProgress.current) return;
+    if (readOnly || saveInProgress.current) return;
     saveInProgress.current = true;
     setIsSaving(true);
     const sessionId = dialogSessionId.current;
@@ -469,7 +472,7 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
                   <Switch
                     size="small"
                     checked={isServerEnabled(serverName)}
-                    disabled={!isMcpConfigReady || isSaving || requiresReload}
+                    disabled={readOnly || !isMcpConfigReady || isSaving || requiresReload}
                     onChange={() => handleToggleServer(serverName)}
                     inputProps={{
                       'aria-label': t('Enable all tools from {{serverName}}', { serverName }),
@@ -515,7 +518,7 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
                           <Switch
                             size="small"
                             edge="end"
-                            disabled={!isMcpConfigReady || isSaving || requiresReload}
+                            disabled={readOnly || !isMcpConfigReady || isSaving || requiresReload}
                             onChange={() => handleToggleMcpTool(tool)}
                             checked={isMcpToolEnabled(tool)}
                             inputProps={{
@@ -607,7 +610,7 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
               <ListItemSecondaryAction>
                 <Switch
                   edge="end"
-                  disabled={isSaving || requiresReload}
+                  disabled={readOnly || isSaving || requiresReload}
                   onChange={() => handleToggleRegularTool(toolName)}
                   checked={isEnabled}
                   color="primary"
@@ -704,7 +707,11 @@ export const ToolsDialog: React.FC<ToolsDialogProps> = ({
         <Button onClick={handleCancel} disabled={isSaving}>
           {t('Cancel')}
         </Button>
-        <Button onClick={handleSave} variant="contained" disabled={isSaving || requiresReload}>
+        <Button
+          onClick={handleSave}
+          variant="contained"
+          disabled={readOnly || isSaving || requiresReload}
+        >
           {t('Save Changes')}
         </Button>
       </DialogActions>

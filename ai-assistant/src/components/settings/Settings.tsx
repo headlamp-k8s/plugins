@@ -58,6 +58,11 @@ import {
   toggleTool,
   usePluginConfig,
 } from '../../pluginState';
+import {
+  isManagedSettingDisabled,
+  isManagedSettingHidden,
+  type ManagedSettingKey,
+} from '../../settings';
 
 /** Skill display info shape (mirrors SkillsViewerDialog.SkillDisplayInfo). */
 interface SkillDisplayInfo {
@@ -246,6 +251,9 @@ export default function Settings() {
   const isTestMode = isTestModeCheck() || savedConfigs?.testMode === true;
   // AKS Desktop ships its own agent, so Holmes is not offered there.
   const holmesEnabled = !isAksDesktopHost();
+  const hidden = (key: ManagedSettingKey) => isManagedSettingHidden(key);
+  const disabled = (key: ManagedSettingKey) => isManagedSettingDisabled(key);
+  const holmesFields = ['holmesNamespace', 'holmesServiceName', 'holmesPort'] as const;
 
   return (
     <AiUiI18nProvider i18n={i18n}>
@@ -261,9 +269,11 @@ export default function Settings() {
           const current = pluginStore.get() || {};
           pluginStore.update({ ...current, autoDetectDismissedProviders: keys } as any);
         }}
-        tools={getAllAvailableTools()}
+        tools={hidden('enabledTools') ? undefined : getAllAvailableTools()}
+        toolsDisabled={disabled('enabledTools')}
         isToolEnabled={toolId => isToolEnabled(pluginSettings, toolId)}
         onToolToggle={toolId => {
+          if (disabled('enabledTools')) return;
           const updatedSettings = toggleTool(pluginSettings, toolId);
           pluginStore.update(updatedSettings);
         }}
@@ -274,6 +284,15 @@ export default function Settings() {
         onHolmesConfigChange={
           holmesEnabled
             ? (patch: Record<string, any>) => {
+                if (
+                  Object.keys(patch).some(
+                    key =>
+                      (holmesFields as readonly string[]).includes(key) &&
+                      (hidden(key as ManagedSettingKey) || disabled(key as ManagedSettingKey))
+                  )
+                ) {
+                  return;
+                }
                 const current = pluginStore.get() || {};
                 pluginStore.update({ ...current, ...patch });
               }
@@ -282,13 +301,21 @@ export default function Settings() {
         defaultHolmesNamespace={HOLMES_SERVICE_NAMESPACE}
         defaultHolmesServiceName={HOLMES_SERVICE_NAME}
         defaultHolmesPort={HOLMES_SERVICE_PORT}
+        hiddenHolmesFields={holmesFields.filter(hidden)}
+        disabledHolmesFields={holmesFields.filter(disabled)}
         previewEnabled={savedConfigs?.previewEnabled ?? true}
+        previewVisible={!hidden('previewEnabled')}
+        previewDisabled={disabled('previewEnabled')}
         onPreviewChange={enabled => {
+          if (disabled('previewEnabled')) return;
           const current = pluginStore.get() || {};
           pluginStore.update({ ...current, previewEnabled: enabled });
         }}
         proactiveDiagnosisEnabled={savedConfigs?.proactiveDiagnosisEnabled ?? false}
+        proactiveDiagnosisVisible={!hidden('proactiveDiagnosisEnabled')}
+        proactiveDiagnosisDisabled={disabled('proactiveDiagnosisEnabled')}
         onProactiveDiagnosisChange={enabled => {
+          if (disabled('proactiveDiagnosisEnabled')) return;
           const current = pluginStore.get() || {};
           pluginStore.update({ ...current, proactiveDiagnosisEnabled: enabled });
         }}

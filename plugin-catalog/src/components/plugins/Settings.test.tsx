@@ -23,7 +23,12 @@ import { useCatalogMode } from '../../aks';
 import { configStore } from '../../config';
 import { Settings } from './Settings';
 
-const { registerPluginSettings } = vi.hoisted(() => ({
+const { adminState, registerPluginSettings } = vi.hoisted(() => ({
+  adminState: {
+    effective: {} as Record<string, unknown>,
+    hidden: new Set<string>(),
+    disabled: new Set<string>(),
+  },
   registerPluginSettings: vi.fn(),
 }));
 
@@ -35,6 +40,15 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async () => {
     ConfigStore,
     Headlamp: { isRunningAsApp: () => false },
     registerPluginSettings,
+    Utils: { getCluster: () => null },
+    Settings: {
+      get: (_plugin: string, key: string) => adminState.effective[key],
+      isHidden: (_plugin: string, key: string) => adminState.hidden.has(key),
+      isDisabled: (_plugin: string, key: string) => adminState.disabled.has(key),
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+        valid: Object.values(value).every(candidate => typeof candidate === 'boolean'),
+      }),
+    },
     useTranslation: () => ({ t: (key: string) => key }),
   };
 });
@@ -54,6 +68,9 @@ function renderSettings() {
 describe('Plugin Catalog settings', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    adminState.effective = {};
+    adminState.hidden.clear();
+    adminState.disabled.clear();
     configStore.set({});
     vi.mocked(useCatalogMode).mockReturnValue('headlamp');
   });
@@ -175,5 +192,18 @@ describe('Plugin Catalog settings', () => {
     renderSettings();
     expect(screen.getByRole('checkbox')).toHaveProperty('checked', true);
     expect(configStore.get()).toEqual({});
+  });
+
+  it('honors effective administrator values and display modes', () => {
+    adminState.effective.displayOnlyOfficialPlugins = false;
+    adminState.hidden.add('displayOnlyVerifiedPlugins');
+    adminState.disabled.add('displayOnlyOfficialPlugins');
+
+    renderSettings();
+
+    const official = screen.getByRole('checkbox', { name: 'Display only official plugins' });
+    expect((official as HTMLInputElement).checked).toBe(false);
+    expect((official as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: 'Display only verified plugins' })).toBeNull();
   });
 });

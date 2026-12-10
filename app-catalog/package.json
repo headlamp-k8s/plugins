@@ -24,6 +24,19 @@
     "plugins"
   ],
   "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "showOnlyVerified": {
+          "type": "boolean",
+          "default": true,
+          "title": "Only verified",
+          "description": "Show charts from verified publishers only."
+        }
+      }
+    },
     "i18n": [
       "en",
       "de",

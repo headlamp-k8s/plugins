@@ -1,5 +1,18 @@
 # Flux
 
+## Settings
+
+The plugin declares its map link preference, overview filters, and per-cluster
+Flux-managed action opt-ins in `headlamp.settingsSchema`. The dynamic cluster
+action map requires the existing custom settings UI, so the generated form is
+not used for this plugin on schema-aware hosts. Runtime map and overview
+consumers nevertheless use the same experimental/preview effective Settings
+API, including hidden and disabled administrator policy.
+
+Administrative controls cannot enable Kubernetes mutations: Kubernetes RBAC is
+still enforced, and Flux reconciliation warnings remain visible. Older hosts
+retain the existing ConfigStore controls and defaults.
+
 The Flux plugin provides a way to visualize Flux (should be installed in your cluster) in Headlamp. Flux is a tool for implementing GitOps and synchronizing Kubernetes clusters with sources of configuration (like Git repositories). It also automates updates to configuration when there is new code to deploy.
 
 This plugin adds a new item (Flux) to the sidebar to give the user an overview of the Flux installation on the cluster.

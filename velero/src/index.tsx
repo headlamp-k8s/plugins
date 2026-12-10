@@ -49,13 +49,17 @@ import ScheduleDetail from './components/schedules/Detail';
 import ScheduleList from './components/schedules/List';
 import VslDetail from './components/vsl/Detail';
 import VslList from './components/vsl/List';
-import { PLUGIN_NAME } from './config';
+import { hasSchemaSettingsAPI, PLUGIN_NAME } from './config';
 import { veleroMapSource } from './mapView';
 import { Settings } from './settings';
 import { veleroRouteNames, veleroRoutePaths } from './utils/veleroRoutes';
 import { registerVeleroIcon, veleroIconName } from './veleroIcon';
 
-registerPluginSettings(PLUGIN_NAME, Settings, true);
+// Older Headlamp releases do not render package schemas. Keep the legacy
+// component registered only on those hosts; the new host generates the form.
+if (!hasSchemaSettingsAPI()) {
+  registerPluginSettings(PLUGIN_NAME, Settings, true);
+}
 registerVeleroIcon();
 registerMapSource(veleroMapSource);
 

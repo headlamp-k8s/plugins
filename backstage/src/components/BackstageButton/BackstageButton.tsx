@@ -15,8 +15,8 @@
  */
 
 import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
-import { useEffect, useState } from 'react';
-import { getConfigStore } from '../../utils';
+import { useSelector } from 'react-redux';
+import { getConfigStore, resolveClusterConfig } from '../../utils';
 import { BackstageButtonPure, BackstageButtonPureProps } from './BackstageButtonPure';
 
 /**
@@ -35,15 +35,12 @@ interface BackstageButtonProps {
 
 export function BackstageButton({ kubernetesId, namespace }: BackstageButtonProps) {
   const cluster = useCluster();
-  const [backstageUrl, setBackstageUrl] = useState('');
 
   const configStore = getConfigStore();
   const useConfig = configStore.useConfig();
   const conf = useConfig();
-
-  useEffect(() => {
-    setBackstageUrl(conf?.[cluster]?.backstageUrl || '');
-  }, [conf, cluster]);
+  useSelector((state: any) => state.adminSettings);
+  const backstageUrl = resolveClusterConfig(conf, cluster)?.backstageUrl || '';
 
   const isInIframe = window.self !== window.top;
 

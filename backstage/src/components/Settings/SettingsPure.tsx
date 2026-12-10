@@ -31,6 +31,8 @@ export interface SettingsPureProps {
   clusters: Record<string, any>;
   selectedCluster: string;
   validUrl: boolean;
+  hidden?: boolean;
+  disabled?: boolean;
   onClusterChange: (cluster: string) => void;
   onUrlChange: (url: string) => void;
 }
@@ -40,6 +42,8 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
   clusters,
   selectedCluster,
   validUrl,
+  hidden = false,
+  disabled = false,
   onClusterChange,
   onUrlChange,
 }) => {
@@ -53,6 +57,7 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
         <TextField
           helperText={!validUrl && backstageUrl ? 'Invalid URL' : 'Enter Backstage URL'}
           error={!validUrl && backstageUrl !== ''}
+          disabled={disabled}
           value={backstageUrl}
           onChange={e => onUrlChange(e.target.value)}
         />
@@ -90,7 +95,7 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
         </Select>
         <FormHelperText>Clusters marked with "✓" have assigned Backstage URLs.</FormHelperText>
       </FormControl>
-      <NameValueTable rows={settingsRows} />
+      {!hidden && <NameValueTable rows={settingsRows} />}
     </SectionBox>
   );
 };

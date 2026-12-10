@@ -16,13 +16,18 @@
 
 import type { ParsedSkill } from '@headlamp-k8s/ai-common/skills/parseSkill';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const skillManagerMock = vi.hoisted(() => ({
   constructorArgs: [] as unknown[][],
   loadedConfigs: [] as unknown[],
   invalidations: 0,
   skills: [] as ParsedSkill[],
+}));
+const policy = vi.hoisted(() => ({
+  hidden: new Set<string>(),
+  disabled: new Set<string>(),
+  update: vi.fn(),
 }));
 
 vi.mock('@headlamp-k8s/ai-common/skills/config', async () => {
@@ -93,13 +98,24 @@ vi.mock('@headlamp-k8s/ai-ui/testing/testMode', () => ({
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   Headlamp: { isRunningAsApp: () => false },
   useTranslation: () => ({ t: (key: string) => key, i18n: {} }),
+  Settings: {
+    get: () => undefined,
+    isHidden: (_plugin: string, key: string) => policy.hidden.has(key),
+    isDisabled: (_plugin: string, key: string) => policy.disabled.has(key),
+    validateForPlugin: (_plugin: string, value: unknown) => ({
+      valid: true,
+      settings: value,
+      errors: [],
+    }),
+  },
+  Utils: { getCluster: () => 'production' },
 }));
 
 vi.mock('../../pluginState', () => ({
   AKS_AGENT_INSTALL_DOC_URL: 'https://example.com/docs',
   getAllAvailableTools: () => [],
   isToolEnabled: () => false,
-  pluginStore: { get: () => ({}), update: vi.fn() },
+  pluginStore: { get: () => ({}), update: policy.update },
   toggleTool: (settings: unknown) => settings,
   usePluginConfig: () => ({ testMode: true }),
 }));
@@ -108,6 +124,12 @@ import { render, screen } from '@testing-library/react';
 import Settings, { SettingsRows, SettingsSection } from './Settings';
 
 describe('Settings', () => {
+  beforeEach(() => {
+    policy.hidden.clear();
+    policy.disabled.clear();
+    policy.update.mockClear();
+  });
+
   it('displays verified companion guidance and includes its byte count', async () => {
     capturedProps.length = 0;
     skillManagerMock.skills.push({
@@ -261,6 +283,26 @@ describe('Settings', () => {
     capturedProps.length = 0;
     render(React.createElement(Settings));
     expect(capturedProps[0].proactiveDiagnosisEnabled).toBe(false);
+  });
+
+  it('applies administrator hidden and disabled controls to the custom UI', () => {
+    policy.hidden.add('previewEnabled');
+    policy.hidden.add('enabledTools');
+    policy.hidden.add('holmesNamespace');
+    policy.disabled.add('proactiveDiagnosisEnabled');
+    policy.disabled.add('holmesPort');
+    capturedProps.length = 0;
+    render(React.createElement(Settings));
+
+    const props = capturedProps[0];
+    expect(props.previewVisible).toBe(false);
+    expect(props.tools).toBeUndefined();
+    expect(props.proactiveDiagnosisDisabled).toBe(true);
+    expect(props.hiddenHolmesFields).toContain('holmesNamespace');
+    expect(props.disabledHolmesFields).toContain('holmesPort');
+
+    (props.onProactiveDiagnosisChange as (enabled: boolean) => void)(true);
+    expect(policy.update).not.toHaveBeenCalled();
   });
 
   it('omits the Holmes settings section on AKS Desktop', () => {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ConfigStore, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   Link as RouterLink,
   Loader,
@@ -41,20 +41,11 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { getCatalogConfig } from '../../api/catalogConfig';
 import { fetchChartIcon, fetchChartsFromArtifact } from '../../api/charts';
+import { store, useShowOnlyVerified } from '../../config';
 import { PAGE_OFFSET_COUNT_FOR_CHARTS, VANILLA_HELM_REPO } from '../../constants/catalog';
 import { AvailableComponentVersions } from '../../helpers/catalog';
 import { EditorDialog } from './EditorDialog';
 import { TrustBadges } from './TrustBadges';
-
-interface AppCatalogConfig {
-  /**
-   * Show only verified packages. If set to false shows all the packages
-   */
-  showOnlyVerified: boolean;
-}
-
-export const store = new ConfigStore<AppCatalogConfig>('app-catalog');
-const useStoreConfig = store.useConfig();
 
 // Define a global variable to hold the available versions of the components in the catalog
 declare global {
@@ -155,10 +146,11 @@ function CategoryForCharts({
 
 interface OnlyVerifiedSwitchProps {
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function OnlyVerifiedSwitch({ checked, onChange }: OnlyVerifiedSwitchProps) {
+function OnlyVerifiedSwitch({ checked, disabled = false, onChange }: OnlyVerifiedSwitchProps) {
   const { t } = useTranslation();
   return (
     <FormControlLabel
@@ -166,6 +158,7 @@ function OnlyVerifiedSwitch({ checked, onChange }: OnlyVerifiedSwitchProps) {
         <Switch
           size="small"
           checked={checked}
+          disabled={disabled}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             onChange(event.target.checked);
           }}
@@ -206,8 +199,7 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
 
   // Keep the config in sync so both the main page toggle and the settings view share the same value.
   // Default to true when no user preference has been stored yet.
-  const config = useStoreConfig();
-  const showOnlyVerified = config?.showOnlyVerified ?? true;
+  const { value: showOnlyVerified, hidden, disabled } = useShowOnlyVerified();
   const chartCfg = getCatalogConfig();
 
   // note: When the users changes the chartCategory or search, then we always go back to the first page
@@ -218,8 +210,6 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
   // note: When the page changes, we fetch the charts, this will run as a reaction to the previous useEffect
   useEffect(
     function fetchChartsOnPageChange() {
-      store.set({ showOnlyVerified: showOnlyVerified });
-
       async function fetchData() {
         try {
           const { data, total } = await fetchCharts(search, showOnlyVerified, chartCategory, page);
@@ -330,15 +320,18 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
       <SectionHeader
         title={t('Applications')}
         titleSideActions={[
-          <Box key="verified-switch" pl={2}>
-            <OnlyVerifiedSwitch
-              checked={showOnlyVerified}
-              onChange={(isChecked: boolean) => {
-                store.set({ showOnlyVerified: isChecked });
-                setPage(1);
-              }}
-            />
-          </Box>,
+          !hidden && (
+            <Box key="verified-switch" pl={2}>
+              <OnlyVerifiedSwitch
+                checked={showOnlyVerified}
+                disabled={disabled}
+                onChange={(isChecked: boolean) => {
+                  store.set({ showOnlyVerified: isChecked });
+                  setPage(1);
+                }}
+              />
+            </Box>
+          ),
         ]}
         actions={[
           <Search search={search} setSearch={setSearch} />,

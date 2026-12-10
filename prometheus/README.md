@@ -1,5 +1,22 @@
 # Prometheus
 
+## Plugin settings
+
+Metrics enablement, discovery, service address/subpath, display ranges, and
+Tinkerbell scrape-job settings are stored per cluster. The cluster-keyed
+schema describes those existing values for administrator validation. The
+existing cluster selector and connection-test UI is retained because generated
+forms do not support this dynamic nested interface.
+
+On Headlamp hosts with the experimental/preview schema Settings API, all
+charts and controls consume the same effective administrator, cluster, and user
+value. Hidden clusters are omitted and disabled clusters are read-only.
+Malformed or administrator-managed values without a usable default fail closed
+instead of reviving stale user state. Older hosts retain ConfigStore behavior.
+
+These settings only select Prometheus endpoints and presentation. They do not
+grant backend privilege or bypass Kubernetes RBAC.
+
 This plugin adds advanced charts to the details view of workload resources.
 
 It also shows optional Argo CD Application charts for sync activity, average sync duration, and

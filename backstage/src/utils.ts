@@ -14,15 +14,16 @@
  * limitations under the License.
  */
 
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 
+export const PLUGIN_NAME = '@headlamp-k8s/backstage';
 /**
  * ClusterLevelConf represents the configuration for a single cluster.
  * @typedef {Object} ClusterLevelConf
  * @property {string} backstageUrl - The URL for the Backstage instance associated with this cluster.
  */
-type ClusterLevelConf = {
-  backstageUrl: string;
+export type ClusterLevelConf = {
+  backstageUrl?: string;
 };
 
 /**
@@ -30,16 +31,82 @@ type ClusterLevelConf = {
  * @typedef {Object} Config
  * @property {ClusterLevelConf} [cluster] - The configuration for a specific cluster, where the key is the cluster name.
  */
-type Config = {
+export type Config = {
   [cluster: string]: ClusterLevelConf;
+};
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+const validateSettings = (value: Record<string, unknown>) => {
+  if (settingsAPI?.validateForPlugin) {
+    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+  }
+  const entries = Object.values(value);
+  if (entries.length !== 1 || typeof entries[0] !== 'object' || entries[0] === null) return false;
+  const config = entries[0] as ClusterLevelConf;
+  if (Object.keys(config).some(key => key !== 'backstageUrl')) return false;
+  try {
+    const url = new URL(config.backstageUrl ?? '');
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !!config.backstageUrl;
+  } catch {
+    return false;
+  }
 };
 
 /**
  * Returns a ConfigStore instance for the backstage plugin.
  * @returns {ConfigStore<Config>} A ConfigStore instance for managing the backstage plugin configuration.
  */
-export function getConfigStore(): ConfigStore<Config> {
-  return new ConfigStore<Config>('@headlamp-k8s/backstage');
+export function getConfigStore(): HeadlampPlugin.ConfigStore<Config> {
+  return new HeadlampPlugin.ConfigStore<Config>(PLUGIN_NAME);
+}
+
+/** Resolve one cluster's effective administrator or user Backstage URL. */
+export function resolveClusterConfig(
+  config: Config | undefined,
+  cluster: string
+): ClusterLevelConf | null {
+  const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
+  const managed = isClusterSettingHidden(cluster) || isClusterSettingDisabled(cluster);
+  const candidate =
+    effective && typeof effective === 'object'
+      ? (effective as Partial<ClusterLevelConf>)
+      : effective !== undefined || managed
+      ? undefined
+      : config?.[cluster];
+  if (!candidate || !validateSettings({ [cluster]: candidate })) {
+    return null;
+  }
+  return { backstageUrl: candidate.backstageUrl! };
+}
+
+export function isClusterSettingHidden(cluster: string): boolean {
+  return settingsAPI?.isHidden(PLUGIN_NAME, cluster) === true;
+}
+
+export function isClusterSettingDisabled(cluster: string): boolean {
+  return settingsAPI?.isDisabled(PLUGIN_NAME, cluster) === true;
 }
 
 /**
@@ -48,22 +115,19 @@ export function getConfigStore(): ConfigStore<Config> {
  * @returns {ClusterLevelConf | null} The configuration for the specified cluster, or null if not found.
  */
 export function getClusterConfig(cluster: string): ClusterLevelConf | null {
-  const configStore = getConfigStore();
-  const conf = configStore.get();
-  if (!conf) {
-    return null;
-  }
-  return conf[cluster] || null;
+  return resolveClusterConfig(getConfigStore().get(), cluster);
 }
 
 /**
  * Returns whether `url` is a valid http(s) base URL for a Backstage instance.
  */
 export function isValidBackstageBaseUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return (
+    typeof url === 'string' &&
+    validateSettings({
+      runtimeValidationCluster: {
+        backstageUrl: url,
+      },
+    })
+  );
 }

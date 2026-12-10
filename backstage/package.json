@@ -2,6 +2,31 @@
   "name": "@headlamp-k8s/backstage",
   "version": "0.1.0-beta-3",
   "description": "Backstage plugin for Headlamp",
+  "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/clusterConfig"
+      },
+      "definitions": {
+        "clusterConfig": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backstageUrl": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https?://",
+              "title": "Backstage URL",
+              "description": "HTTP or HTTPS base URL for the Backstage instance.",
+              "errorMessage": "Enter an HTTP or HTTPS Backstage URL."
+            }
+          }
+        }
+      }
+    }
+  },
   "scripts": {
     "start": "headlamp-plugin start",
     "build": "headlamp-plugin build",

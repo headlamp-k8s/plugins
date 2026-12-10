@@ -93,6 +93,7 @@ import { createPluginCommandRunner } from './pluginCommandRunner';
 import { getSettingsURL, type PluginConfig, useGlobalState } from './pluginState';
 import { useDynamicPrompts } from './prompts/promptGenerator';
 import { resolveRuntimeProviderConfig } from './resolveRuntimeProviderConfig';
+import { isManagedSettingDisabled, isManagedSettingHidden } from './settings';
 import {
   removeToolResultBlocksBeforeHeadings,
   removeTrailingToolResultBlock,
@@ -153,6 +154,8 @@ export default function AIPrompt(props: {
   // TODO: enabledTools, setEnabledTools are not in _pluginSetting anymore??
   // const { enabledTools, setEnabledTools } = _pluginSetting;
   const [enabledTools, setEnabledTools] = React.useState<string[]>([]);
+  const toolsHidden = isManagedSettingHidden('enabledTools');
+  const toolsReadOnly = isManagedSettingDisabled('enabledTools');
   const [promptHistory, setPromptHistory] = React.useState<ConversationMessage[]>([]);
   const [suggestions, setSuggestions] = React.useState<PromptSuggestion[]>([]);
   const selectedClusters = useSelectedClusters();
@@ -2238,10 +2241,13 @@ export default function AIPrompt(props: {
               onTestModeResponse={handleTestModeResponse}
               onToggleAgentMode={holmesEnabled ? handleToggleAgentModeRequest : undefined}
               onToolsChange={newEnabledTools => {
+                if (toolsReadOnly) return;
                 setEnabledTools(newEnabledTools);
                 // Recreate AI manager with new tools
                 handleChangeConfig(activeConfig, selectedModel);
               }}
+              toolsHidden={toolsHidden}
+              toolsReadOnly={toolsReadOnly}
               chatMode={chatMode}
               onChatModeChange={
                 holmesEnabled

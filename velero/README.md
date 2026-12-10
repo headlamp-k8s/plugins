@@ -81,6 +81,17 @@ On clusters without CSI/datamover CRDs (or backups that only save manifests), th
 | ---------------- | -------- | ----------------------------------------------------------- |
 | Velero namespace | `velero` | Namespace where Velero Schedule / Backup / Restore CRs live |
 
+New Headlamp releases generate this form from `headlamp.settingsSchema` in
+`package.json`. Administrators can provide global or cluster-specific defaults
+through Headlamp's administrator settings; the plugin reads the effective
+value from the Settings API for the active cluster. Hidden or disabled values
+therefore cannot be replaced by a stale user preference.
+
+Older Headlamp releases retain the custom settings component and `ConfigStore`
+behavior. The namespace is also validated when used, so invalid persisted or
+tampered path segments fall back to `velero` rather than changing the request
+path.
+
 ## RBAC
 
 Anyone browsing Velero needs read access to the custom resources. Create and pause

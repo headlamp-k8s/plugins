@@ -38,6 +38,7 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { useHistory } from 'react-router-dom';
 import SourceLink from '../common/Link';
 import {
@@ -60,7 +61,13 @@ import {
 } from '../common/Resources';
 import Table from '../common/Table';
 import { useFluxCheck } from '../helpers';
-import { store } from '../settings';
+import {
+  getFluxOverviewShowFilter,
+  getFluxOverviewSortFilter,
+  isFluxSettingDisabled,
+  isFluxSettingHidden,
+  store,
+} from '../settings';
 import { ControllerActions } from './ControllerActions';
 import { getPodsForController } from './controllerPods';
 
@@ -232,10 +239,21 @@ function FluxHealthBanner({
 export function FluxOverview() {
   const history = useHistory();
   const { t } = useTranslation();
-  const [sortFilter, setSortFilter] = useState(() => store.get()?.overviewSortFilter ?? 'failed');
-  const [showFilter, setShowFilter] = useState(
+  const [localSortFilter, setSortFilter] = useState(
+    () => store.get()?.overviewSortFilter ?? 'failed'
+  );
+  const [localShowFilter, setShowFilter] = useState(
     () => store.get()?.overviewShowFilter ?? 'configured'
   );
+  useSelector((state: any) => state.adminSettings);
+  const sortFilter = getFluxOverviewSortFilter({
+    ...store.get(),
+    overviewSortFilter: localSortFilter,
+  });
+  const showFilter = getFluxOverviewShowFilter({
+    ...store.get(),
+    overviewShowFilter: localShowFilter,
+  });
   const fluxCheck = useFluxCheck();
   const namespace = fluxCheck.namespace || 'flux-system';
 
@@ -420,38 +438,44 @@ export function FluxOverview() {
         title={t('Flux Overview')}
         headerProps={{
           actions: [
-            <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="sort">
-              <InputLabel id="flux-overview-sort-label">{t('Sort By')}</InputLabel>
-              <Select
-                labelId="flux-overview-sort-label"
-                id="flux-overview-sort"
-                value={sortFilter}
-                label={t('Sort By')}
-                onChange={handleSortFilterChange}
-              >
-                <MenuItem value="failed">{t('Most Failed First')}</MenuItem>
-                <MenuItem value="failed-asc">{t('Least Failed First')}</MenuItem>
-                <MenuItem value="total">{t('Most Total Resources')}</MenuItem>
-                <MenuItem value="total-asc">{t('Least Total Resources')}</MenuItem>
-                <MenuItem value="success">{t('Most Successful')}</MenuItem>
-                <MenuItem value="success-asc">{t('Least Successful')}</MenuItem>
-                <MenuItem value="alphabetical">{t('Alphabetical A-Z')}</MenuItem>
-                <MenuItem value="alphabetical-desc">{t('Alphabetical Z-A')}</MenuItem>
-              </Select>
-            </FormControl>,
-            <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="show">
-              <InputLabel id="flux-overview-show-label">{t('Show')}</InputLabel>
-              <Select
-                labelId="flux-overview-show-label"
-                id="flux-overview-show"
-                value={showFilter}
-                label={t('Show')}
-                onChange={handleShowFilterChange}
-              >
-                <MenuItem value="configured">{t('Configured Only')}</MenuItem>
-                <MenuItem value="all">{t('All Resources')}</MenuItem>
-              </Select>
-            </FormControl>,
+            !isFluxSettingHidden('overviewSortFilter') && (
+              <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="sort">
+                <InputLabel id="flux-overview-sort-label">{t('Sort By')}</InputLabel>
+                <Select
+                  labelId="flux-overview-sort-label"
+                  id="flux-overview-sort"
+                  value={sortFilter}
+                  label={t('Sort By')}
+                  onChange={handleSortFilterChange}
+                  disabled={isFluxSettingDisabled('overviewSortFilter')}
+                >
+                  <MenuItem value="failed">{t('Most Failed First')}</MenuItem>
+                  <MenuItem value="failed-asc">{t('Least Failed First')}</MenuItem>
+                  <MenuItem value="total">{t('Most Total Resources')}</MenuItem>
+                  <MenuItem value="total-asc">{t('Least Total Resources')}</MenuItem>
+                  <MenuItem value="success">{t('Most Successful')}</MenuItem>
+                  <MenuItem value="success-asc">{t('Least Successful')}</MenuItem>
+                  <MenuItem value="alphabetical">{t('Alphabetical A-Z')}</MenuItem>
+                  <MenuItem value="alphabetical-desc">{t('Alphabetical Z-A')}</MenuItem>
+                </Select>
+              </FormControl>
+            ),
+            !isFluxSettingHidden('overviewShowFilter') && (
+              <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="show">
+                <InputLabel id="flux-overview-show-label">{t('Show')}</InputLabel>
+                <Select
+                  labelId="flux-overview-show-label"
+                  id="flux-overview-show"
+                  value={showFilter}
+                  label={t('Show')}
+                  onChange={handleShowFilterChange}
+                  disabled={isFluxSettingDisabled('overviewShowFilter')}
+                >
+                  <MenuItem value="configured">{t('Configured Only')}</MenuItem>
+                  <MenuItem value="all">{t('All Resources')}</MenuItem>
+                </Select>
+              </FormControl>
+            ),
             <ActionButton
               key="settings"
               description={t('Flux Settings')}

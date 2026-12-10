@@ -36,9 +36,11 @@ import type {
   ResourceListViewLoadedEvent,
 } from '@kinvolk/headlamp-plugin/lib/plugin/registry';
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { useBetween } from 'use-between';
+import { getEffectivePluginConfig, PLUGIN_NAME } from './settings';
 
-export const PLUGIN_NAME = '@headlamp-k8s/ai-assistant';
+export { PLUGIN_NAME } from './settings';
 export const getSettingsURL = () => `/settings/plugins/${encodeURIComponent(PLUGIN_NAME)}`;
 
 const loadMCPToolsConfig: MCPToolCatalogLoader = async () => {
@@ -261,7 +263,14 @@ export interface PluginConfig extends SavedConfigurations {
 }
 
 export const pluginStore = new ConfigStore<PluginConfig>(PLUGIN_NAME);
-export const usePluginConfig = pluginStore.useConfig();
+export const useStoredPluginConfig = pluginStore.useConfig();
+
+/** Read persisted state with schema-validated administrator and cluster values overlaid. */
+export const usePluginConfig = () => {
+  const config = useStoredPluginConfig();
+  useSelector((state: any) => state.adminSettings);
+  return getEffectivePluginConfig(config);
+};
 
 function usePluginSettings() {
   const [event, setEvent] = React.useState<HeadlampEventPayload | null>(null);

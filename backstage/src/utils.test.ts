@@ -14,14 +14,39 @@
  * limitations under the License.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockGet = vi.fn();
+const { effective, mockGet, mockIsHidden, mockIsDisabled } = vi.hoisted(() => ({
+  effective: {} as Record<string, unknown>,
+  mockGet: vi.fn(),
+  mockIsHidden: vi.fn(() => false),
+  mockIsDisabled: vi.fn(() => false),
+}));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ConfigStore: vi.fn().mockImplementation(function (this: { get: typeof mockGet }) {
     this.get = mockGet;
   }),
+  Settings: {
+    get: (_plugin: string, key: string) => effective[key],
+    isHidden: mockIsHidden,
+    isDisabled: mockIsDisabled,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+      const entries = Object.values(value);
+      const clusterConfig = entries[0] as Record<string, unknown> | undefined;
+      const url = clusterConfig?.backstageUrl;
+      const validUrl = typeof url === 'string' && /^https?:\/\/[^/\s]+(?:[/?#][^\s]*)?$/.test(url);
+      return {
+        valid:
+          entries.length === 1 &&
+          !!clusterConfig &&
+          Object.keys(clusterConfig).every(key => key === 'backstageUrl') &&
+          validUrl,
+      };
+    },
+  },
 }));
 
 import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
@@ -37,6 +62,9 @@ describe('getConfigStore', () => {
 describe('getClusterConfig', () => {
   beforeEach(() => {
     mockGet.mockReset();
+    mockIsHidden.mockReturnValue(false);
+    mockIsDisabled.mockReturnValue(false);
+    for (const key of Object.keys(effective)) delete effective[key];
   });
 
   it('returns null when no config is stored', () => {
@@ -54,6 +82,41 @@ describe('getClusterConfig', () => {
     mockGet.mockReturnValue({ 'my-cluster': clusterConf });
     expect(getClusterConfig('my-cluster')).toEqual(clusterConf);
   });
+
+  it('prefers an effective administrator or cluster config', () => {
+    mockGet.mockReturnValue({
+      'my-cluster': { backstageUrl: 'https://user.example.com' },
+    });
+    effective['my-cluster'] = { backstageUrl: 'https://admin.example.com' };
+    expect(getClusterConfig('my-cluster')).toEqual({
+      backstageUrl: 'https://admin.example.com',
+    });
+  });
+
+  it('does not fall back to a stale user URL after an invalid effective value', () => {
+    mockGet.mockReturnValue({
+      'my-cluster': { backstageUrl: 'https://user.example.com' },
+    });
+    effective['my-cluster'] = { backstageUrl: 'javascript:alert(1)' };
+    expect(getClusterConfig('my-cluster')).toBeNull();
+  });
+
+  it('rejects an effective cluster object with undeclared fields', () => {
+    effective['my-cluster'] = {
+      backstageUrl: 'https://admin.example.com',
+      unexpected: true,
+    };
+    expect(getClusterConfig('my-cluster')).toBeNull();
+  });
+
+  it('does not fall back to a stale URL for a managed empty value', () => {
+    mockGet.mockReturnValue({
+      'my-cluster': { backstageUrl: 'https://user.example.com' },
+    });
+    effective['my-cluster'] = undefined;
+    mockIsHidden.mockReturnValue(true);
+    expect(getClusterConfig('my-cluster')).toBeNull();
+  });
 });
 
 describe('isValidBackstageBaseUrl', () => {
@@ -61,6 +124,20 @@ describe('isValidBackstageBaseUrl', () => {
     expect(isValidBackstageBaseUrl('https://backstage.example.com')).toBe(true);
     expect(isValidBackstageBaseUrl('http://localhost:7007')).toBe(true);
     expect(isValidBackstageBaseUrl('http://example.com/path?query=1')).toBe(true);
+  });
+
+  describe('Backstage settings schema', () => {
+    const schema = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).headlamp
+      ?.settingsSchema;
+
+    it('describes cluster-keyed Backstage URLs', () => {
+      expect(schema.additionalProperties).toEqual({ $ref: '#/definitions/clusterConfig' });
+    });
+
+    it('delegates URL and nested-object validation to Headlamp Settings', () => {
+      expect(isValidBackstageBaseUrl('https://backstage.example.com')).toBe(true);
+      expect(isValidBackstageBaseUrl('javascript:alert(1)')).toBe(false);
+    });
   });
 
   it('rejects unsafe or non-web protocols', () => {

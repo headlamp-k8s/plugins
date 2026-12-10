@@ -51,11 +51,14 @@ import { PolicyList } from './components/PolicyList';
 import { PolicyReportList } from './components/PolicyReportList';
 import { Settings } from './components/Settings';
 import { ViolationsView } from './components/ViolationsView';
+import { hasSchemaSettingsAPI, PLUGIN_NAME } from './config';
 import { registerKyvernoIcon } from './kyvernoIcon';
 import { ClusterEphemeralReport, EphemeralReport } from './resources/kyvernoReports';
 
 registerKyvernoIcon();
-registerPluginSettings('@headlamp-k8s/kyverno', Settings, true);
+if (!hasSchemaSettingsAPI()) {
+  registerPluginSettings(PLUGIN_NAME, Settings, true);
+}
 
 interface KyvernoPageOptions {
   /** Sidebar entry id; also reused as the route name. */
