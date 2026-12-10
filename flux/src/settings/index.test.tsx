@@ -121,6 +121,17 @@ describe('areFluxManagedActionsAllowed', () => {
     expect(getFluxOverviewShowFilter({ overviewShowFilter: 'all' })).toBe('configured');
     expect(getFluxOverviewSortFilter({ overviewSortFilter: 'alphabetical' })).toBe('failed');
   });
+
+  it('rejects invalid administrator and persisted values through the package schema', () => {
+    admin.values.overviewShowFilter = 'malformed';
+    expect(getFluxOverviewShowFilter({ overviewShowFilter: 'all' })).toBe('configured');
+
+    admin.values = {};
+    expect(getFluxOverviewSortFilter({ overviewSortFilter: 'not-a-sort-filter' })).toBe('failed');
+    expect(
+      areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: 'true' } as never }, 'qa')
+    ).toBe(false);
+  });
 });
 
 describe('FluxSettings', () => {
@@ -183,7 +194,10 @@ describe('FluxSettings', () => {
     fireEvent.click(clusterSwitch('prod'));
     act(() => vi.advanceTimersByTime(100));
 
-    expect(store.get()?.allowFluxManagedActions).toEqual({ qa: true, prod: true });
+    expect(store.get()?.allowFluxManagedActions).toEqual({
+      qa: true,
+      prod: true,
+    });
   });
 
   it('debounces repeated changes to the same switch', () => {

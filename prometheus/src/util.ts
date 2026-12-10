@@ -15,8 +15,10 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import packageMetadata from '../package.json';
 import { KarpenterDisruptionChart } from './components/Chart/KarpenterDisruptionChart/KarpenterDisruptionChart';
 import { NodeClaimCreationChart } from './components/Chart/KarpenterNodeClaimCreationChart/KarpenterNodeClaimCreationChart';
 import { KarpenterNodeClaimsProvisionChart } from './components/Chart/KarpenterNodeClaimProvisionChart/KarpenterNodeClaimProvisionChart';
@@ -70,9 +72,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
-const ADDRESS_PATTERN =
-  /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?\/[a-z0-9](?:[-a-z0-9.]*[a-z0-9])?:[0-9]+$/;
-const SUB_PATH_PATTERN = /^\/?(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*)?$/;
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();
 
@@ -83,20 +85,12 @@ function isManaged(cluster: string): boolean {
   );
 }
 
-function isValidClusterData(value: unknown): value is ClusterData {
-  if (!value || typeof value !== 'object') return false;
-  const data = value as ClusterData;
+function isValidClusterData(value: unknown, cluster: string): value is ClusterData {
   return (
-    (data.isMetricsEnabled === undefined || typeof data.isMetricsEnabled === 'boolean') &&
-    (data.autoDetect === undefined || typeof data.autoDetect === 'boolean') &&
-    (data.address === undefined || data.address === '' || ADDRESS_PATTERN.test(data.address)) &&
-    (data.subPath === undefined ||
-      (typeof data.subPath === 'string' &&
-        SUB_PATH_PATTERN.test(data.subPath) &&
-        !data.subPath.split('/').includes('..'))) &&
-    (data.defaultTimespan === undefined || typeof data.defaultTimespan === 'string') &&
-    (data.defaultResolution === undefined || typeof data.defaultResolution === 'string') &&
-    (data.tinkerbellJob === undefined || typeof data.tinkerbellJob === 'string')
+    value !== undefined &&
+    value !== null &&
+    typeof value === 'object' &&
+    validateSettings({ [cluster]: value })
   );
 }
 
@@ -107,9 +101,10 @@ export function getEffectiveClusterConfig(
 ): ClusterData | null {
   if (!cluster) return null;
   const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
-  if (isValidClusterData(effective)) return effective;
+  if (isValidClusterData(effective, cluster)) return effective;
   if (effective !== undefined || isManaged(cluster)) return null;
-  return config?.[cluster] ?? null;
+  const stored = config?.[cluster];
+  return isValidClusterData(stored, cluster) ? stored : null;
 }
 
 export function isPrometheusClusterHidden(cluster: string): boolean {
@@ -174,7 +169,9 @@ export function enableMetrics(cluster: string) {
   if (isPrometheusClusterHidden(cluster) || isPrometheusClusterDisabled(cluster)) return;
   const store = getConfigStore();
   const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || { autoDetect: true };
+  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
+    autoDetect: true,
+  };
   store.update({
     ...config,
     [cluster]: {
@@ -192,7 +189,9 @@ export function disableMetrics(cluster: string) {
   if (isPrometheusClusterHidden(cluster) || isPrometheusClusterDisabled(cluster)) return;
   const store = getConfigStore();
   const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || { autoDetect: true };
+  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
+    autoDetect: true,
+  };
   store.update({
     ...config,
     [cluster]: {

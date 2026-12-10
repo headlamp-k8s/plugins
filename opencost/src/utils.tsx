@@ -15,6 +15,8 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
+import packageMetadata from '../package.json';
 import { isOpenCostInstalled } from './request';
 
 /** Exact package name used to resolve layered Headlamp settings. */
@@ -43,6 +45,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 
 /** True when the host supports schema-generated settings. */
 export function hasSchemaSettingsAPI(): boolean {
@@ -60,8 +65,11 @@ function getEffectiveSetting<K extends keyof Conf>(
 ): Conf[K] | undefined {
   const activeCluster = clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined;
   const effective = settingsAPI?.get(PLUGIN_NAME, key, activeCluster);
-  if (effective !== undefined) {
+  if (effective !== undefined && isValidSetting(key, effective)) {
     return effective as Conf[K];
+  }
+  if (effective !== undefined) {
+    return undefined;
   }
   if (
     settingsAPI?.isHidden(PLUGIN_NAME, key) === true ||
@@ -69,20 +77,22 @@ function getEffectiveSetting<K extends keyof Conf>(
   ) {
     return undefined;
   }
-  return getConfigStore().get()?.[key];
+  const stored = getConfigStore().get()?.[key];
+  return isValidSetting(key, stored) ? stored : undefined;
 }
 
-const NAMESPACE_PATTERN = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
-const SERVICE_PATTERN = /^[a-z0-9](?:[-a-z0-9.]*[a-z0-9])?(?::[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)?$/;
+function isValidSetting<K extends keyof Conf>(key: K, value: unknown): value is Conf[K] {
+  return value !== undefined && validateSettings({ [key]: value });
+}
 
 /** Test whether a namespace is safe to interpolate into the Kubernetes API path. */
 export function isValidNamespace(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 63 && NAMESPACE_PATTERN.test(value);
+  return isValidSetting('namespace', value);
 }
 
 /** Test whether a service reference is safe to interpolate into the Kubernetes API path. */
 export function isValidServiceReference(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 79 && SERVICE_PATTERN.test(value);
+  return isValidSetting('serviceURL', value);
 }
 
 /** Resolve the service namespace and reference, using cluster discovery when unconfigured. */
@@ -104,18 +114,15 @@ export async function getServiceDetails(clusterName?: string): Promise<[string, 
 /** Return the effective currency, preserving the legacy user-setting fallback. */
 export function getDisplayCurrency(clusterName?: string): string {
   const value = getEffectiveSetting('displayCurrency', clusterName);
-  return typeof value === 'string' ? value : '$';
+  return value ?? '$';
 }
 
 /** Return an allowed effective timespan, falling back to the legacy default. */
 export function getDisplayTimespan(clusterName?: string): string {
-  const value = getEffectiveSetting('defaultTimespan', clusterName);
-  const allowed = ['today', 'yesterday', '24h', '48h', 'week', 'lastweek', '7d', '14d'];
-  return typeof value === 'string' && allowed.includes(value) ? value : '14d';
+  return getEffectiveSetting('defaultTimespan', clusterName) ?? '14d';
 }
 
 /** Return whether cost columns are enabled, including administrator overrides. */
 export function isEnabledInListView(clusterName?: string): boolean {
-  const value = getEffectiveSetting('isEnabledInListView', clusterName);
-  return typeof value === 'boolean' ? value : true;
+  return getEffectiveSetting('isEnabledInListView', clusterName) ?? true;
 }

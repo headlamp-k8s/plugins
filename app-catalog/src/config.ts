@@ -5,7 +5,9 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
 import { useSelector } from 'react-redux';
+import packageMetadata from '../package.json';
 
 export const PLUGIN_NAME = 'app-catalog';
 
@@ -28,6 +30,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 
 export const store = new HeadlampPlugin.ConfigStore<AppCatalogConfig>(PLUGIN_NAME);
 const useStoredConfig = store.useConfig();
@@ -39,11 +44,13 @@ export function getShowOnlyVerified(config = store.get(), clusterName?: string):
     'showOnlyVerified',
     clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined
   );
-  const value = effective === undefined ? config?.showOnlyVerified : effective;
+  const candidate = effective === undefined ? config?.showOnlyVerified : effective;
   if (effective === undefined && (isVerifiedSettingHidden() || isVerifiedSettingDisabled())) {
     return true;
   }
-  return typeof value === 'boolean' ? value : true;
+  return typeof candidate === 'boolean' && validateSettings({ showOnlyVerified: candidate })
+    ? candidate
+    : true;
 }
 
 export function isVerifiedSettingHidden(): boolean {

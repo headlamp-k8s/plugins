@@ -15,7 +15,9 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
 import { useSelector } from 'react-redux';
+import packageMetadata from '../package.json';
 
 export const PLUGIN_NAME = '@headlamp-k8s/plugin-catalog';
 
@@ -40,6 +42,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 
 export const configStore = new HeadlampPlugin.ConfigStore<PluginCatalogConfig>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();
@@ -57,9 +62,16 @@ export function getEffectivePluginCatalogConfig(
     displayOnlyAksOptimizedPlugins: true,
   }) as Array<keyof PluginCatalogConfig>) {
     const effective = settingsAPI?.get(PLUGIN_NAME, key, cluster);
-    if (typeof effective === 'boolean') {
-      result[key] = effective;
-    } else if (isPluginCatalogSettingHidden(key) || isPluginCatalogSettingDisabled(key)) {
+    const candidate = effective === undefined ? result[key] : effective;
+    if (typeof effective === 'boolean' && validateSettings({ [key]: effective })) {
+      result[key] = Boolean(effective);
+    } else if (
+      effective !== undefined ||
+      isPluginCatalogSettingHidden(key) ||
+      isPluginCatalogSettingDisabled(key)
+    ) {
+      delete result[key];
+    } else if (typeof candidate !== 'boolean' || !validateSettings({ [key]: candidate })) {
       delete result[key];
     }
   }

@@ -104,6 +104,13 @@ describe('OpenCost settings schema', () => {
     expect(validate({ ...state.stored, serviceURL: 'opencost/../../secrets' })).toBe(false);
     expect(validate({ ...state.stored, unexpected: true })).toBe(false);
   });
+
+  it('matches Kubernetes namespace and service length boundaries at runtime', () => {
+    expect(isValidNamespace('a'.repeat(63))).toBe(true);
+    expect(isValidNamespace('a'.repeat(64))).toBe(false);
+    expect(isValidServiceReference(`${'b'.repeat(63)}:${'c'.repeat(15)}`)).toBe(true);
+    expect(isValidServiceReference(`${'b'.repeat(63)}:${'c'.repeat(16)}`)).toBe(false);
+  });
 });
 
 describe('OpenCost effective settings', () => {

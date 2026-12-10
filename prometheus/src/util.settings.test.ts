@@ -120,9 +120,23 @@ describe('Prometheus effective settings', () => {
     };
     expect(
       getEffectiveClusterConfig(
-        { production: { address: 'user/prometheus:9090', subPath: '/metrics' } },
+        {
+          production: { address: 'user/prometheus:9090', subPath: '/metrics' },
+        },
         'production'
       )
+    ).toBeNull();
+  });
+
+  it('rejects invalid selectors and persisted cluster objects with the package schema', () => {
+    admin.values.production = { defaultResolution: 'infinite' };
+    expect(
+      getEffectiveClusterConfig({ production: { address: 'user/prometheus:9090' } }, 'production')
+    ).toBeNull();
+
+    admin.values = {};
+    expect(
+      getEffectiveClusterConfig({ production: { autoDetect: 'true' } as never }, 'production')
     ).toBeNull();
   });
 
