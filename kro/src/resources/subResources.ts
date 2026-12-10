@@ -51,6 +51,68 @@ function findCondition(resource: any, type: string): KubeCondition | undefined {
   return conditions.find((condition: KubeCondition) => condition?.type === type);
 }
 
+/** Waiting reasons of a container that is still being set up, not failing. */
+const POD_STARTING_REASONS = new Set(['ContainerCreating', 'PodInitializing']);
+
+/**
+ * The first container problem of a pod, in the order kubectl reports them:
+ * a container waiting with a reason (e.g. CrashLoopBackOff, ImagePullBackOff),
+ * or one that exited with an error and is about to be restarted.
+ *
+ * @param resource - Raw Pod jsonData; tolerates junk.
+ * @returns The reason, or undefined when no container has a problem.
+ */
+function podContainerProblem(resource: any): { reason: string; starting: boolean } | undefined {
+  const statuses = [
+    ...(Array.isArray(resource?.status?.initContainerStatuses)
+      ? resource.status.initContainerStatuses
+      : []),
+    ...(Array.isArray(resource?.status?.containerStatuses)
+      ? resource.status.containerStatuses
+      : []),
+  ];
+  for (const container of statuses) {
+    const waitingReason = container?.state?.waiting?.reason;
+    if (waitingReason) {
+      return { reason: waitingReason, starting: POD_STARTING_REASONS.has(waitingReason) };
+    }
+    const terminated = container?.state?.terminated;
+    if (terminated && terminated.exitCode !== 0) {
+      return { reason: terminated.reason || `ExitCode:${terminated.exitCode}`, starting: false };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Health of a Pod. Its phase alone is not enough: a pod whose container keeps
+ * crashing stays in the Running phase (kubectl shows CrashLoopBackOff), and a
+ * pod that cannot pull its image stays Pending.
+ *
+ * @param resource - Raw Pod jsonData; tolerates partial or null data.
+ * @returns Health bucket and label.
+ */
+function getPodHealth(resource: any): SubResourceHealth {
+  const phase = resource?.status?.phase ?? 'Unknown';
+  if (phase === 'Succeeded') {
+    return { status: 'success', label: phase };
+  }
+  if (phase === 'Failed') {
+    return { status: 'error', label: resource?.status?.reason || phase };
+  }
+
+  const problem = podContainerProblem(resource);
+  if (problem) {
+    return { status: problem.starting ? 'warning' : 'error', label: problem.reason };
+  }
+  if (phase === 'Running') {
+    return findCondition(resource, 'Ready')?.status === 'True'
+      ? { status: 'success', label: phase }
+      : { status: 'warning', label: 'Not Ready' };
+  }
+  return { status: 'warning', label: phase };
+}
+
 /**
  * Compute a health summary for a sub-resource, per kind.
  *
@@ -99,18 +161,8 @@ export function getSubResourceHealth(kind: string, resource: any): SubResourceHe
       }
       return { status: 'warning', label: 'Pending' };
     }
-    case 'Pod': {
-      const phase = resource?.status?.phase ?? 'Unknown';
-      return {
-        status:
-          phase === 'Running' || phase === 'Succeeded'
-            ? 'success'
-            : phase === 'Failed'
-            ? 'error'
-            : 'warning',
-        label: phase,
-      };
-    }
+    case 'Pod':
+      return getPodHealth(resource);
     default: {
       // Generic fallback: a Ready condition when the resource reports one;
       // otherwise resources like ConfigMap/Service/Role are healthy by existing.
