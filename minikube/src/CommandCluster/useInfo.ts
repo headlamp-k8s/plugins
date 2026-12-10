@@ -55,6 +55,7 @@ export function useInfo(): DriverInfo | null {
   const [info, setInfo] = React.useState<DriverInfo | null>(null);
 
   React.useEffect(() => {
+    let cancelled = false;
     let stdoutData = '';
     const scriptjs = pluginRunCommand(
       //@ts-ignore
@@ -62,17 +63,24 @@ export function useInfo(): DriverInfo | null {
       [`${packagePath}/manage-minikube.js`, '-headless', 'info'],
       {}
     );
-    scriptjs.stdout.on('data', data => {
+
+    const handleStdout = (data: { toString: () => string }) => {
       if (DEBUG) {
         console.log('useInfo on data:', data.toString());
       }
       stdoutData += data.toString();
-    });
-    scriptjs.stderr.on('data', data => {
+    };
+
+    const handleStderr = (data: { toString: () => string }) => {
       console.error('Error from minikube info script:', data.toString());
       console.error('Error fetching minikube info:', data.toString());
-    });
-    scriptjs.on('exit', code => {
+    };
+
+    const handleExit = (code: number | null) => {
+      if (cancelled) {
+        return;
+      }
+
       if (code === 0) {
         try {
           if (DEBUG) {
@@ -88,10 +96,24 @@ export function useInfo(): DriverInfo | null {
         console.error('Failed to fetch minikube info, exit code:', code, stdoutData);
         setInfo(null);
       }
-    });
+    };
+
+    scriptjs.stdout.on('data', handleStdout);
+    scriptjs.stderr.on('data', handleStderr);
+    scriptjs.on('exit', handleExit);
 
     return () => {
-      // Cleanup if needed
+      cancelled = true;
+      (
+        scriptjs.stdout as { off?: (event: string, listener: (...args: any[]) => void) => void }
+      )?.off?.('data', handleStdout);
+      (
+        scriptjs.stderr as { off?: (event: string, listener: (...args: any[]) => void) => void }
+      )?.off?.('data', handleStderr);
+      (scriptjs as { off?: (event: string, listener: (...args: any[]) => void) => void })?.off?.(
+        'exit',
+        handleExit
+      );
     };
   }, []);
 
