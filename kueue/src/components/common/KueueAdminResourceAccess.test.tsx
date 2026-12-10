@@ -27,7 +27,13 @@ vi.mock('@kinvolk/headlamp-plugin/lib/ApiProxy', () => ({
   clusterRequest: state.request,
   request: state.request,
 }));
-vi.mock('@kinvolk/headlamp-plugin/lib', () => ({ K8s: { useCluster: () => state.cluster } }));
+vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  K8s: { useCluster: () => state.cluster },
+  useTranslation: () => ({
+    t: (key: string, options: Record<string, string> = {}) =>
+      key.replace(/{{(\w+)}}/g, (_, name) => options[name]),
+  }),
+}));
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', async () => {
   const { createElement } = await vi.importActual<typeof import('react')>('react');
   return {
@@ -89,6 +95,17 @@ describe('Kueue installation gate', () => {
     render(page());
     await screen.findByText(/not authorized to list this page/);
     expect(screen.queryByText('Kueue is not installed')).toBeNull();
+  });
+
+  it('announces the loading and denied states to screen readers', async () => {
+    state.request.mockResolvedValue({});
+    state.allowed = false;
+    render(page());
+    expect(screen.getByRole('status').textContent).toBe('Checking for Kueue');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Kueue Workloads are cluster-scoped admin resources. Your current Kubernetes credentials are not authorized to list this page.'
+    );
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('does not crash when no cluster is selected', async () => {

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { DetailsGrid } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { useParams } from 'react-router-dom';
 import { ResourceFlavor } from '../../resources/resourceFlavor';
@@ -21,13 +22,14 @@ import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import { FlavorClusterQueuesSection } from '../common/RelatedResources';
 
 export default function ResourceFlavorDetail(props: { name?: string; cluster?: string }) {
+  const { t } = useTranslation();
   const params = useParams<{ name: string }>();
   const { name = params.name, cluster } = props;
 
   return (
     <KueueAdminResourceAccess
       resourceClass={ResourceFlavor}
-      resourceLabel="ResourceFlavors"
+      resourceLabel={t('ResourceFlavors')}
       verb="get"
       cluster={cluster}
     >
@@ -40,19 +42,19 @@ export default function ResourceFlavorDetail(props: { name?: string; cluster?: s
           resourceFlavor
             ? [
                 {
-                  name: 'Node Labels',
+                  name: t('Node Labels'),
                   value: resourceFlavor.nodeLabelsDisplay,
                 },
                 {
-                  name: 'Node Taints',
+                  name: t('Node Taints'),
                   value: resourceFlavor.nodeTaintsDisplay,
                 },
                 {
-                  name: 'Tolerations',
+                  name: t('Tolerations'),
                   value: resourceFlavor.tolerationsDisplay,
                 },
                 {
-                  name: 'Topology',
+                  name: t('Topology'),
                   value: resourceFlavor.topologyName,
                 },
               ]
