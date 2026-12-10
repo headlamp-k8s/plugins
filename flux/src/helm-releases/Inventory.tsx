@@ -38,6 +38,7 @@ import { PluralName } from '../helpers/pluralName';
 export function HelmInventory(props: Readonly<{ name: string; namespace: string }>) {
   const { name: chartName, namespace } = props;
   const [resources, setResources] = React.useState([]);
+  const [error, setError] = React.useState<string | null>(null);
   const { t } = useTranslation();
 
   // Fetch the secrets for the helm chart
@@ -52,46 +53,74 @@ export function HelmInventory(props: Readonly<{ name: string; namespace: string 
   // - for each template get the resource kind and put it in a list
   // Finally fetch the resources for each kind, using labelselector for the chart
   React.useEffect(() => {
-    if (secrets?.length > 0) {
-      const secret = getLatestSecret(secrets);
-      const releaseData = secret.data.release;
-      const b64dk8s = Base64.decode(releaseData);
-      const b64dhelm = Buffer.from(b64dk8s, 'base64');
-      const cs = new DecompressionStream('gzip');
-      const writer = cs.writable.getWriter();
-      writer.write(b64dhelm);
-      writer.close();
+    let cancelled = false;
 
-      new Response(cs.readable)
-        .arrayBuffer()
-        .then(function (arrayBuffer) {
-          return new TextDecoder().decode(arrayBuffer);
-        })
-        .then(data => {
-          const helmData = JSON.parse(data);
-          const resourceKinds = helmData.chart.templates.map(template =>
-            parseHelmTemplate(template)
-          );
-          const filteredResourceKinds = [];
-          for (const resourceKind of resourceKinds) {
-            if (
-              resourceKind.kind &&
-              resourceKind.apiVersion &&
-              !filteredResourceKinds.find(
-                item =>
-                  item.kind === resourceKind.kind && item.apiVersion === resourceKind.apiVersion
-              )
-            ) {
-              filteredResourceKinds.push(resourceKind);
-            }
+    async function loadInventory() {
+      if (!(secrets?.length > 0)) {
+        return;
+      }
+
+      try {
+        setError(null);
+        const secret = getLatestSecret(secrets);
+        const releaseData = secret?.data?.release;
+        if (!releaseData) {
+          throw new Error('Helm release secret is missing release data');
+        }
+
+        const b64dk8s = Base64.decode(releaseData);
+        const b64dhelm = Buffer.from(b64dk8s, 'base64');
+        const cs = new DecompressionStream('gzip');
+        const writer = cs.writable.getWriter();
+        await writer.write(b64dhelm);
+        await writer.close();
+
+        const arrayBuffer = await new Response(cs.readable).arrayBuffer();
+        const data = new TextDecoder().decode(arrayBuffer);
+        const helmData = JSON.parse(data);
+        const resourceKinds = (helmData?.chart?.templates ?? []).map(template =>
+          parseHelmTemplate(template)
+        );
+        const filteredResourceKinds = [];
+        for (const resourceKind of resourceKinds) {
+          if (
+            resourceKind.kind &&
+            resourceKind.apiVersion &&
+            !filteredResourceKinds.find(
+              item => item.kind === resourceKind.kind && item.apiVersion === resourceKind.apiVersion
+            )
+          ) {
+            filteredResourceKinds.push(resourceKind);
           }
+        }
 
-          fetchResources(filteredResourceKinds, chartName, namespace).then(data => {
-            setResources(data);
-          });
-        });
+        const fetchedResources = await fetchResources(filteredResourceKinds, chartName, namespace);
+        if (!cancelled) {
+          setResources(fetchedResources);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load Helm release inventory:', err);
+          setError(err instanceof Error ? err.message : String(err));
+          setResources([]);
+        }
+      }
     }
+
+    loadInventory();
+
+    return () => {
+      cancelled = true;
+    };
   }, [secrets]);
+
+  if (error) {
+    return (
+      <div role="alert">
+        {t('Failed to load Helm release inventory')}: {error}
+      </div>
+    );
+  }
 
   return (
     <Table

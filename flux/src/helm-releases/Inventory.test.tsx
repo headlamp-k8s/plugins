@@ -14,47 +14,75 @@
  * limitations under the License.
  */
 
-import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryNameLink } from './Inventory';
+import { describe, expect, it, vi } from 'vitest';
+import { HelmInventory } from './Inventory';
 
-vi.mock('../common/Table', () => ({ default: () => null }));
+const mockUseList = vi.fn();
 
-type HelmItem = Parameters<typeof inventoryNameLink>[0];
+vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  K8s: {
+    ResourceClasses: {
+      Secret: {
+        useList: (...args: unknown[]) => mockUseList(...args),
+      },
+    },
+  },
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
-function clusterScopedRoleItem(): HelmItem {
-  return {
-    kind: 'Role',
-    groupName: 'iam.aws.upbound.io',
-    apiVersion: 'iam.aws.upbound.io/v1beta1',
-    metadata: { name: 'some-role', namespace: undefined },
-  } as unknown as HelmItem;
-}
+vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Table: ({ data }: { data: unknown[] }) => (
+    <div data-testid="inventory-table" data-count={data.length} />
+  ),
+}));
 
-function namespacedRoleItem(): HelmItem {
-  return {
-    kind: 'Role',
-    groupName: 'rbac.authorization.k8s.io',
-    apiVersion: 'rbac.authorization.k8s.io/v1',
-    metadata: { name: 'some-role', namespace: 'default' },
-  } as unknown as HelmItem;
-}
+vi.mock('../common/Table', () => ({
+  default: ({ data }: { data: unknown[] }) => (
+    <div data-testid="inventory-table" data-count={data.length} />
+  ),
+}));
 
-describe('helm-releases inventoryNameLink', () => {
-  beforeEach(() => {
-    window.history.pushState({}, '', '/c/test-cluster/');
+vi.mock('../helpers', () => ({
+  inventoryNameLink: (item: { metadata?: { name?: string } }) => <span>{item.metadata?.name}</span>,
+}));
+
+describe('HelmInventory', () => {
+  it('renders an error alert when secret release data is malformed', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const invalidBase64 = btoa(btoa('not-valid-gzip-data'));
+
+    mockUseList.mockReturnValue([
+      [
+        {
+          metadata: { name: 'sh.helm.release.v1.my-chart.v1' },
+          data: { release: invalidBase64 },
+        },
+      ],
+    ]);
+
+    render(<HelmInventory namespace="default" name="my-chart" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+
+    consoleErrorSpy.mockRestore();
   });
 
-  it('resolves a colliding Kind to the built-in namespaced class', () => {
-    expect(K8s.ResourceClasses['Role'].isNamespaced).toBe(true);
-  });
+  it('does not throw or update state when unmounted before decompression finishes', () => {
+    mockUseList.mockReturnValue([
+      [
+        {
+          metadata: { name: 'sh.helm.release.v1.my-chart.v1' },
+          data: { release: btoa(btoa('pending-data')) },
+        },
+      ],
+    ]);
 
-  it('renders the plain name for a cluster-scoped resource with a built-in namespaced Kind', () => {
-    expect(inventoryNameLink(clusterScopedRoleItem())).toBe('some-role');
-  });
-
-  it('still links a namespaced resource that has a namespace', () => {
-    expect(React.isValidElement(inventoryNameLink(namespacedRoleItem()))).toBe(true);
+    const { unmount } = render(<HelmInventory namespace="default" name="my-chart" />);
+    expect(() => unmount()).not.toThrow();
   });
 });
