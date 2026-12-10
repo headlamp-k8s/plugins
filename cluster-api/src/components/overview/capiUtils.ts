@@ -156,7 +156,8 @@ export function isResourceReadyByKind(
     case 'MachinePool': {
       const desired = item.spec?.replicas ?? 0;
       const ready = item.status?.readyReplicas ?? 0;
-      return desired > 0 && ready === desired;
+      // Scaled to zero is a desired state, not an unready one.
+      return ready === desired;
     }
     case 'KubeadmControlPlane': {
       const desired = item.spec?.replicas ?? 0;
