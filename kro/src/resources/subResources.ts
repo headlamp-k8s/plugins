@@ -57,7 +57,9 @@ const POD_STARTING_REASONS = new Set(['ContainerCreating', 'PodInitializing']);
 /**
  * The first container problem of a pod, in the order kubectl reports them:
  * a container waiting with a reason (e.g. CrashLoopBackOff, ImagePullBackOff),
- * or one that exited with an error and is about to be restarted.
+ * or one that exited with an error and is about to be restarted. A startup
+ * reason (ContainerCreating, PodInitializing) is returned only when no
+ * container has an error.
  *
  * @param resource - Raw Pod jsonData; tolerates junk.
  * @returns The reason, or undefined when no container has a problem.
@@ -71,17 +73,24 @@ function podContainerProblem(resource: any): { reason: string; starting: boolean
       ? resource.status.containerStatuses
       : []),
   ];
+  // A container that is still starting must not hide an error of a later container,
+  // so a startup reason is only returned when no container has an error.
+  let startingReason: string | undefined;
   for (const container of statuses) {
     const waitingReason = container?.state?.waiting?.reason;
     if (waitingReason) {
-      return { reason: waitingReason, starting: POD_STARTING_REASONS.has(waitingReason) };
+      if (!POD_STARTING_REASONS.has(waitingReason)) {
+        return { reason: waitingReason, starting: false };
+      }
+      startingReason ??= waitingReason;
+      continue;
     }
     const terminated = container?.state?.terminated;
     if (terminated && terminated.exitCode !== 0) {
       return { reason: terminated.reason || `ExitCode:${terminated.exitCode}`, starting: false };
     }
   }
-  return undefined;
+  return startingReason === undefined ? undefined : { reason: startingReason, starting: true };
 }
 
 /**
