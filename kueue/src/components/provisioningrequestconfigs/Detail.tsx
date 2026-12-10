@@ -46,6 +46,10 @@ export default function ProvisioningRequestConfigDetail(props: {
                   value: config.provisioningClassName,
                 },
                 {
+                  name: 'Parameters',
+                  value: config.parametersDisplay,
+                },
+                {
                   name: 'Managed Resources',
                   value: config.managedResourcesDisplay,
                 },
@@ -56,6 +60,10 @@ export default function ProvisioningRequestConfigDetail(props: {
                 {
                   name: 'Pod Set Merge Policy',
                   value: config.podSetMergePolicyDisplay,
+                },
+                {
+                  name: 'Pod Set Node Selectors',
+                  value: config.podSetUpdatesDisplay,
                 },
               ]
             : []
