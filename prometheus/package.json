@@ -53,7 +53,7 @@
             },
             "subPath": {
               "type": "string",
-              "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))/?(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*)?$",
+              "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))/?(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*)?/?$",
               "title": "Prometheus Service Subpath"
             },
             "defaultTimespan": {
@@ -136,8 +136,7 @@
     ]
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "^0.14.0",
-    "ajv": "^8.18.0"
+    "@kinvolk/headlamp-plugin": "^0.14.0"
   },
   "overrides": {
     "typescript": "5.6.2",

@@ -15,8 +15,6 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
-import packageMetadata from '../package.json';
 import { isOpenCostInstalled } from './request';
 
 /** Exact package name used to resolve layered Headlamp settings. */
@@ -34,20 +32,53 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
+const validateSettings = (value: Record<string, unknown>) => {
+  if (settingsAPI?.validateForPlugin) {
+    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+  }
+  return Object.entries(value).every(([key, candidate]) => {
+    if (key === 'isEnabledInListView') return typeof candidate === 'boolean';
+    if (key === 'namespace') {
+      return (
+        typeof candidate === 'string' &&
+        candidate.length <= 63 &&
+        /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(candidate)
+      );
+    }
+    if (key === 'serviceURL') {
+      return (
+        typeof candidate === 'string' &&
+        candidate.length <= 79 &&
+        /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(?::[a-z0-9]([-a-z0-9]*[a-z0-9])?)?$/.test(candidate)
+      );
+    }
+    if (key === 'defaultTimespan') {
+      return ['today', 'yesterday', '24h', '48h', 'week', 'lastweek', '7d', '14d'].includes(
+        candidate as string
+      );
+    }
+    return key === 'displayCurrency' && typeof candidate === 'string' && candidate.length <= 16;
+  });
+};
 
 /** True when the host supports schema-generated settings. */
 export function hasSchemaSettingsAPI(): boolean {

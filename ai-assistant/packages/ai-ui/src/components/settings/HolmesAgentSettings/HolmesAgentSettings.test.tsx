@@ -104,19 +104,28 @@ it('falls back to the built-in port when a host default is invalid', () => {
   expect(screen.getByText('Service port (default: 80)')).toBeTruthy();
 });
 
-it('reports trimmed namespace and service changes with configured fallbacks', () => {
+it('keeps temporarily invalid text drafts editable and commits valid names on blur', () => {
   const onConfigChange = vi.fn();
   render(<HolmesAgentSettings {...customHolmesDefaultsArgs} onConfigChange={onConfigChange} />);
+  const namespace = screen.getByRole('textbox', { name: 'Namespace' });
+  const serviceName = screen.getByRole('textbox', { name: 'Service name' });
 
-  fireEvent.change(screen.getByRole('textbox', { name: 'Namespace' }), {
+  fireEvent.change(namespace, {
+    target: { value: 'production-' },
+  });
+  expect(namespace).toHaveProperty('value', 'production-');
+  expect(namespace.getAttribute('aria-invalid')).toBe('true');
+  expect(onConfigChange).not.toHaveBeenCalled();
+
+  fireEvent.change(namespace, {
     target: { value: '  production  ' },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Service name' }), {
-    target: { value: '   ' },
-  });
+  fireEvent.blur(namespace);
+  fireEvent.change(serviceName, { target: { value: 'holmes-agent' } });
+  fireEvent.blur(serviceName);
 
   expect(onConfigChange).toHaveBeenNthCalledWith(1, { holmesNamespace: 'production' });
-  expect(onConfigChange).toHaveBeenNthCalledWith(2, { holmesServiceName: 'holmes-proxy' });
+  expect(onConfigChange).toHaveBeenNthCalledWith(2, { holmesServiceName: 'holmes-agent' });
 });
 
 it('persists a valid port on blur', () => {

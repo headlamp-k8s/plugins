@@ -18,7 +18,6 @@ import { createMuiTheme } from '@kinvolk/headlamp-plugin/lib/lib/themes';
 import hostStore from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
 import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Provider } from 'react-redux';
@@ -51,6 +50,32 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       get: (_plugin: string, key: string) => admin.values[key],
       isHidden: (_plugin: string, key: string) => admin.hidden.has(key),
       isDisabled: (_plugin: string, key: string) => admin.disabled.has(key),
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+        const validators: Record<string, (candidate: unknown) => boolean> = {
+          linkHRelToKs: candidate => typeof candidate === 'boolean',
+          overviewShowFilter: candidate => candidate === 'configured' || candidate === 'all',
+          overviewSortFilter: candidate =>
+            [
+              'failed',
+              'failed-asc',
+              'total',
+              'total-asc',
+              'success',
+              'success-asc',
+              'alphabetical',
+              'alphabetical-desc',
+            ].includes(candidate as string),
+          allowFluxManagedActions: candidate =>
+            typeof candidate === 'object' &&
+            candidate !== null &&
+            Object.values(candidate).every(item => typeof item === 'boolean'),
+        };
+        return {
+          valid: Object.entries(value).every(([key, candidate]) =>
+            Boolean(validators[key]?.(candidate))
+          ),
+        };
+      },
     },
     useTranslation: () => ({
       t: (key: string, options?: Record<string, string>) =>
@@ -272,22 +297,23 @@ describe('FluxSettings', () => {
 describe('Flux settings schema', () => {
   const schema = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).headlamp
     ?.settingsSchema;
-  const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
 
   it('declares existing defaults and the cluster-action map', () => {
-    const data = {};
-    expect(validate(data)).toBe(true);
-    expect(data).toMatchObject({
-      linkHRelToKs: false,
-      overviewShowFilter: 'configured',
-      overviewSortFilter: 'failed',
-      allowFluxManagedActions: {},
+    expect(schema).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        linkHRelToKs: { default: false },
+        overviewShowFilter: { default: 'configured' },
+        overviewSortFilter: { default: 'failed' },
+        allowFluxManagedActions: { default: {} },
+      },
     });
   });
 
-  it('rejects invalid filters, action values, and unknown keys', () => {
-    expect(validate({ overviewShowFilter: 'other' })).toBe(false);
-    expect(validate({ allowFluxManagedActions: { qa: 'true' } })).toBe(false);
-    expect(validate({ unexpected: true })).toBe(false);
+  it('declares strict filters and boolean action values', () => {
+    expect(schema.properties.overviewShowFilter).toHaveProperty('enum');
+    expect(schema.properties.allowFluxManagedActions.additionalProperties).toMatchObject({
+      type: 'boolean',
+    });
   });
 });

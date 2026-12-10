@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +42,12 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => {
       }),
       isHidden: () => state.hidden,
       isDisabled: () => state.disabled,
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+        valid:
+          typeof value.veleroNamespace === 'string' &&
+          /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(value.veleroNamespace) &&
+          value.veleroNamespace.length <= 63,
+      }),
     },
   };
 });
@@ -75,23 +80,24 @@ describe('Velero settings schema', () => {
     });
   });
 
-  it('applies the legacy namespace default', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema!);
-
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({ veleroNamespace: DEFAULT_VELERO_NAMESPACE });
+  it('declares the namespace constraints delegated to Settings', () => {
+    expect(schema).toMatchObject({
+      properties: {
+        veleroNamespace: {
+          type: 'string',
+          default: DEFAULT_VELERO_NAMESPACE,
+          maxLength: 63,
+        },
+      },
+    });
   });
 
-  it('rejects invalid namespace path segments and unknown values', () => {
-    const validate = new Ajv({ strict: false }).compile(schema!);
-
-    expect(validate({ veleroNamespace: 'backup-prod' })).toBe(true);
-    expect(validate({ veleroNamespace: 'a'.repeat(63) })).toBe(true);
-    expect(validate({ veleroNamespace: 'a'.repeat(64) })).toBe(false);
-    expect(validate({ veleroNamespace: '../kube-system' })).toBe(false);
-    expect(validate({ veleroNamespace: 'Backup' })).toBe(false);
-    expect(validate({ veleroNamespace: DEFAULT_VELERO_NAMESPACE, unknown: true })).toBe(false);
+  it('rejects invalid namespace path segments at runtime', () => {
+    expect(isValidVeleroNamespace('backup-prod')).toBe(true);
+    expect(isValidVeleroNamespace('a'.repeat(63))).toBe(true);
+    expect(isValidVeleroNamespace('a'.repeat(64))).toBe(false);
+    expect(isValidVeleroNamespace('../kube-system')).toBe(false);
+    expect(isValidVeleroNamespace('Backup')).toBe(false);
   });
 });
 

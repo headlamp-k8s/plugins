@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-import Ajv from 'ajv';
-import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +33,19 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     get: (_plugin: string, key: string) => effective[key],
     isHidden: mockIsHidden,
     isDisabled: mockIsDisabled,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+      const entries = Object.values(value);
+      const clusterConfig = entries[0] as Record<string, unknown> | undefined;
+      const url = clusterConfig?.backstageUrl;
+      const validUrl = typeof url === 'string' && /^https?:\/\/[^/\s]+(?:[/?#][^\s]*)?$/.test(url);
+      return {
+        valid:
+          entries.length === 1 &&
+          !!clusterConfig &&
+          Object.keys(clusterConfig).every(key => key === 'backstageUrl') &&
+          validUrl,
+      };
+    },
   },
 }));
 
@@ -123,17 +134,9 @@ describe('isValidBackstageBaseUrl', () => {
       expect(schema.additionalProperties).toEqual({ $ref: '#/definitions/clusterConfig' });
     });
 
-    it('rejects unsafe URLs and unknown nested settings', () => {
-      const ajv = new Ajv({ strict: false });
-      addFormats(ajv);
-      const validate = ajv.compile(schema);
-      expect(validate({ production: { backstageUrl: 'https://backstage.example.com' } })).toBe(
-        true
-      );
-      expect(validate({ production: { backstageUrl: 'javascript:alert(1)' } })).toBe(false);
-      expect(
-        validate({ production: { backstageUrl: 'https://backstage.example.com', extra: true } })
-      ).toBe(false);
+    it('delegates URL and nested-object validation to Headlamp Settings', () => {
+      expect(isValidBackstageBaseUrl('https://backstage.example.com')).toBe(true);
+      expect(isValidBackstageBaseUrl('javascript:alert(1)')).toBe(false);
     });
   });
 

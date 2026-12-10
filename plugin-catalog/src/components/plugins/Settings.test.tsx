@@ -45,6 +45,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async () => {
       get: (_plugin: string, key: string) => adminState.effective[key],
       isHidden: (_plugin: string, key: string) => adminState.hidden.has(key),
       isDisabled: (_plugin: string, key: string) => adminState.disabled.has(key),
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+        valid: Object.values(value).every(candidate => typeof candidate === 'boolean'),
+      }),
     },
     useTranslation: () => ({ t: (key: string) => key }),
   };

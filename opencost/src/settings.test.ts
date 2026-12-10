@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +47,40 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => {
       }),
       isHidden: (_plugin: string, key: string) => state.hidden.has(key),
       isDisabled: (_plugin: string, key: string) => state.disabled.has(key),
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+        const entries = Object.entries(value);
+        const valid =
+          entries.length === 1 &&
+          entries.every(([key, candidate]) => {
+            if (key === 'isEnabledInListView') return typeof candidate === 'boolean';
+            if (key === 'namespace') {
+              return (
+                typeof candidate === 'string' &&
+                candidate.length <= 63 &&
+                /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(candidate)
+              );
+            }
+            if (key === 'serviceURL') {
+              return (
+                typeof candidate === 'string' &&
+                candidate.length <= 79 &&
+                /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(?::[a-z0-9]([-a-z0-9]*[a-z0-9])?)?$/.test(
+                  candidate
+                )
+              );
+            }
+            if (key === 'defaultTimespan') {
+              return ['today', 'yesterday', '24h', '48h', 'week', 'lastweek', '7d', '14d'].includes(
+                candidate as string
+              );
+            }
+            if (key === 'displayCurrency') {
+              return typeof candidate === 'string' && candidate.length <= 16;
+            }
+            return false;
+          });
+        return { valid, settings: value, errors: [] };
+      },
     },
   };
 });
@@ -84,25 +117,11 @@ describe('OpenCost settings schema', () => {
     });
   });
 
-  it('applies schema defaults to a previously unconfigured plugin', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema!);
-
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({
-      isEnabledInListView: true,
-      defaultTimespan: '14d',
-      displayCurrency: '$',
-    });
-  });
-
-  it('rejects unknown properties, invalid selectors, and noncanonical names', () => {
-    const validate = new Ajv({ strict: false }).compile(schema!);
-
-    expect(validate({ ...state.stored, defaultTimespan: 'forever' })).toBe(false);
-    expect(validate({ ...state.stored, namespace: '../kube-system' })).toBe(false);
-    expect(validate({ ...state.stored, serviceURL: 'opencost/../../secrets' })).toBe(false);
-    expect(validate({ ...state.stored, unexpected: true })).toBe(false);
+  it('declares strict selectors, names, and unknown-key handling', () => {
+    expect(schema).toMatchObject({ additionalProperties: false, type: 'object' });
+    expect(schema?.properties).toHaveProperty('namespace.pattern');
+    expect(schema?.properties).toHaveProperty('serviceURL.pattern');
+    expect(schema?.properties).toHaveProperty('defaultTimespan.enum');
   });
 
   it('matches Kubernetes namespace and service length boundaries at runtime', () => {

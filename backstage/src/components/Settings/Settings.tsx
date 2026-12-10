@@ -35,6 +35,11 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   const [selectedCluster, setSelectedCluster] = useState('');
   const [validUrl, setValidUrl] = useState(false);
   const adminSettings = useSelector((state: any) => state.adminSettings);
+  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
+  const hasDraft = Object.prototype.hasOwnProperty.call(data, selectedCluster);
+  const displayedClusterConfig = hasDraft
+    ? data?.[selectedCluster] || {}
+    : effectiveClusterConfig || {};
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -43,17 +48,12 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   }, [clusters, selectedCluster]);
 
   useEffect(() => {
-    const managed =
-      isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
-    const selectedClusterData = managed
-      ? resolveClusterConfig(data, selectedCluster) || {}
-      : data?.[selectedCluster] || {};
-    if (selectedClusterData.backstageUrl) {
-      setValidUrl(isValidBackstageBaseUrl(selectedClusterData.backstageUrl));
+    if (displayedClusterConfig.backstageUrl) {
+      setValidUrl(isValidBackstageBaseUrl(displayedClusterConfig.backstageUrl));
     } else {
       setValidUrl(false);
     }
-  }, [adminSettings, data, selectedCluster]);
+  }, [adminSettings, displayedClusterConfig.backstageUrl, selectedCluster]);
 
   const handleUrlChange = useCallback(
     (newURL: string) => {
@@ -77,14 +77,14 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
     },
     [data, onDataChange, selectedCluster]
   );
-  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
   const adminControlled =
     isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
-  const displayData = adminControlled
-    ? selectedCluster
-      ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
-      : data
-    : data;
+  const displayData =
+    adminControlled || !hasDraft
+      ? selectedCluster
+        ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
+        : data
+      : data;
 
   return (
     <SettingsPure

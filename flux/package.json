@@ -105,8 +105,7 @@
     ]
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "^0.14.0",
-    "ajv": "^8.18.0"
+    "@kinvolk/headlamp-plugin": "^0.14.0"
   },
   "dependencies": {
     "yaml": "^2.5.0"

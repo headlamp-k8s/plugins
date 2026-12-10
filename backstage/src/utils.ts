@@ -15,9 +15,6 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
-import addFormats from 'ajv-formats';
-import packageMetadata from '../package.json';
 
 export const PLUGIN_NAME = '@headlamp-k8s/backstage';
 /**
@@ -42,20 +39,40 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const settingsValidator = new Ajv({ allErrors: true, strict: false });
-addFormats(settingsValidator);
-const validateSettings = settingsValidator.compile(packageMetadata.headlamp.settingsSchema);
+const validateSettings = (value: Record<string, unknown>) => {
+  if (settingsAPI?.validateForPlugin) {
+    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+  }
+  const entries = Object.values(value);
+  if (entries.length !== 1 || typeof entries[0] !== 'object' || entries[0] === null) return false;
+  const config = entries[0] as ClusterLevelConf;
+  if (Object.keys(config).some(key => key !== 'backstageUrl')) return false;
+  try {
+    const url = new URL(config.backstageUrl ?? '');
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !!config.backstageUrl;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Returns a ConfigStore instance for the backstage plugin.

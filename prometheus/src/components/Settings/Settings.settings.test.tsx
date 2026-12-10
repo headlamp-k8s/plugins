@@ -25,6 +25,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       get: () => admin.value,
       isHidden: () => admin.hidden,
       isDisabled: () => admin.disabled,
+      validateForPlugin: (_plugin: string, value: unknown) => ({
+        valid: true,
+        settings: value,
+        errors: [],
+      }),
     },
     useTranslation: () => ({
       t: (key: string) => key,
@@ -132,6 +137,30 @@ describe('Prometheus managed settings UI', () => {
         production: admin.value,
       })
     );
+  });
+
+  it('preserves an editable administrator false metrics default', async () => {
+    admin.value = {
+      isMetricsEnabled: false,
+      autoDetect: false,
+      defaultTimespan: '24h',
+      defaultResolution: 'medium',
+    };
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings data={{}} onDataChange={onDataChange} />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    await waitFor(() =>
+      expect(onDataChange).toHaveBeenCalledWith({
+        production: expect.objectContaining({ isMetricsEnabled: false }),
+      })
+    );
+    expect(screen.getByLabelText('Enable Metrics')).toHaveProperty('checked', false);
   });
 
   it('keeps an unmanaged draft authoritative before save', async () => {

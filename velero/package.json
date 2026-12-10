@@ -51,8 +51,7 @@
   },
   "devDependencies": {
     "@kinvolk/headlamp-plugin": "^0.14.0",
-    "@mui/icons-material": "^5.16.7",
-    "ajv": "^8.20.0"
+    "@mui/icons-material": "^5.16.7"
   },
   "dependencies": {
     "cron-parser": "^5.3.0",

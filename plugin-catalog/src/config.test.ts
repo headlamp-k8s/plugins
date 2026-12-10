@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +26,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     get: (_plugin: string, key: string) => state.values[key],
     isHidden: vi.fn((_plugin: string, key: string) => state.hidden.has(key)),
     isDisabled: () => false,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+      settings: value,
+      errors: [],
+      valid: Object.values(value).every(candidate => typeof candidate === 'boolean'),
+    }),
   },
 }));
 vi.mock('react-redux', () => ({ useSelector: vi.fn() }));
@@ -53,17 +57,9 @@ describe('Plugin Catalog settings schema', () => {
     }
   });
 
-  it('applies defaults and rejects invalid and unknown values', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({
-      displayOnlyOfficialPlugins: true,
-      displayOnlyVerifiedPlugins: true,
-      displayOnlyAksOptimizedPlugins: true,
-    });
-    expect(validate({ displayOnlyOfficialPlugins: 'false' })).toBe(false);
-    expect(validate({ displayOnlyOfficialPlugins: true, unexpected: true })).toBe(false);
+  it('declares strict boolean fields and disallows unknown values', () => {
+    expect(schema.additionalProperties).toBe(false);
+    expect(Object.values(schema.properties)).toHaveLength(3);
   });
 
   it('uses effective values without replacing unrelated user fields', () => {

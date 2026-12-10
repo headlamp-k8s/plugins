@@ -25,13 +25,18 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       get: () => admin.value,
       isHidden: () => admin.hidden,
       isDisabled: () => admin.disabled,
+      validateForPlugin: () => ({ valid: true, settings: {}, errors: [] }),
     },
   };
 });
 
 import { Settings } from './Settings';
 
-function renderSettings(data = { production: { backstageUrl: 'https://user.example.com' } }) {
+function renderSettings(
+  data: Record<string, { backstageUrl?: string }> = {
+    production: { backstageUrl: 'https://user.example.com' },
+  }
+) {
   return render(
     <Provider store={hostStore}>
       <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
@@ -56,6 +61,16 @@ describe('Backstage managed settings UI', () => {
     const input = await screen.findByRole('textbox');
     expect(input).toHaveProperty('value', 'https://admin.example.com');
     expect(input).toHaveProperty('disabled', true);
+  });
+
+  it('shows and validates an editable administrator default without a user draft', async () => {
+    admin.value = { backstageUrl: 'https://default.example.com' };
+    renderSettings({});
+
+    const input = await screen.findByRole('textbox');
+    expect(input).toHaveProperty('value', 'https://default.example.com');
+    expect(input).toHaveProperty('disabled', false);
+    expect(input.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('omits hidden cluster settings without showing the stale user URL', () => {

@@ -15,9 +15,7 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../package.json';
 
 /** Exact package name used to resolve layered Headlamp settings. */
 export const PLUGIN_NAME = '@headlamp-k8s/velero';
@@ -33,20 +31,25 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
 
 /** True when the host supports schema-generated settings. */
 export function hasSchemaSettingsAPI(): boolean {
@@ -60,7 +63,12 @@ export function getConfigStore(): HeadlampPlugin.ConfigStore<VeleroPluginConfig>
 
 /** Test whether a value can safely be used as a Kubernetes namespace path segment. */
 export function isValidVeleroNamespace(value: unknown): value is string {
-  return typeof value === 'string' && validateSettings({ veleroNamespace: value });
+  return (
+    typeof value === 'string' &&
+    (settingsAPI?.validateForPlugin
+      ? settingsAPI.validateForPlugin(PLUGIN_NAME, { veleroNamespace: value }).valid === true
+      : value.length <= 63 && /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(value))
+  );
 }
 
 /** Resolve and validate a namespace from plugin config. */

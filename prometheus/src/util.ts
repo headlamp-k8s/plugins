@@ -15,10 +15,8 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../package.json';
 import { KarpenterDisruptionChart } from './components/Chart/KarpenterDisruptionChart/KarpenterDisruptionChart';
 import { NodeClaimCreationChart } from './components/Chart/KarpenterNodeClaimCreationChart/KarpenterNodeClaimCreationChart';
 import { KarpenterNodeClaimsProvisionChart } from './components/Chart/KarpenterNodeClaimProvisionChart/KarpenterNodeClaimProvisionChart';
@@ -61,20 +59,87 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
+const validateSettings = (
+  value: Record<string, unknown>,
+  cluster: string,
+  applyDefaults = true
+): ClusterData | null => {
+  if (settingsAPI?.validateForPlugin) {
+    const result = settingsAPI.validateForPlugin<Conf>(PLUGIN_NAME, value);
+    if (!result.valid) return null;
+    return applyDefaults
+      ? result.settings[cluster] ?? null
+      : (value[cluster] as ClusterData | undefined) ?? null;
+  }
+  const config = Object.values(value)[0] as ClusterData | undefined;
+  if (!config || typeof config !== 'object') return null;
+  if (config.autoDetect !== undefined && typeof config.autoDetect !== 'boolean') return null;
+  if (config.isMetricsEnabled !== undefined && typeof config.isMetricsEnabled !== 'boolean')
+    return null;
+  if (
+    config.address !== undefined &&
+    (typeof config.address !== 'string' ||
+      (config.address !== '' &&
+        !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/.test(
+          config.address
+        )))
+  )
+    return null;
+  if (
+    config.subPath !== undefined &&
+    (typeof config.subPath !== 'string' ||
+      config.subPath.split('/').some(segment => segment === '..'))
+  )
+    return null;
+  if (
+    config.defaultTimespan !== undefined &&
+    ![
+      '10m',
+      '30m',
+      '1h',
+      '3h',
+      '6h',
+      '12h',
+      '24h',
+      '48h',
+      'today',
+      'yesterday',
+      'week',
+      'lastweek',
+      '7d',
+      '14d',
+    ].includes(config.defaultTimespan)
+  )
+    return null;
+  if (
+    config.defaultResolution !== undefined &&
+    !['low', 'medium', 'high', '10s', '30s', '1m', '5m', '15m', '1h'].includes(
+      config.defaultResolution
+    )
+  )
+    return null;
+  return config;
+};
+
 const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();
 
@@ -89,8 +154,7 @@ function isValidClusterData(value: unknown, cluster: string): value is ClusterDa
   return (
     value !== undefined &&
     value !== null &&
-    typeof value === 'object' &&
-    validateSettings({ [cluster]: value })
+    validateSettings({ [cluster]: value }, cluster, false) !== null
   );
 }
 
@@ -101,10 +165,15 @@ export function getEffectiveClusterConfig(
 ): ClusterData | null {
   if (!cluster) return null;
   const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
-  if (isValidClusterData(effective, cluster)) return effective;
+  const normalizedEffective = isValidClusterData(effective, cluster)
+    ? validateSettings({ [cluster]: effective }, cluster)
+    : null;
+  if (normalizedEffective) return normalizedEffective;
   if (effective !== undefined || isManaged(cluster)) return null;
   const stored = config?.[cluster];
-  return isValidClusterData(stored, cluster) ? stored : null;
+  return isValidClusterData(stored, cluster)
+    ? validateSettings({ [cluster]: stored }, cluster, false)
+    : null;
 }
 
 export function isPrometheusClusterHidden(cluster: string): boolean {

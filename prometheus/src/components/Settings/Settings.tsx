@@ -112,7 +112,7 @@ export function Settings(props: SettingsProps) {
         ...data,
         [selectedCluster]: {
           ...initialConfig,
-          isMetricsEnabled: true,
+          isMetricsEnabled: initialConfig.isMetricsEnabled ?? true,
           autoDetect: initialConfig.autoDetect ?? true,
           defaultTimespan: initialConfig.defaultTimespan ?? '24h',
           defaultResolution: initialConfig.defaultResolution ?? 'medium',

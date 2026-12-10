@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +32,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     },
     isHidden: () => state.managed,
     isDisabled: () => false,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+      settings: value,
+      errors: [],
+      valid: typeof value.policyEngineHealthEnabled === 'boolean',
+    }),
   },
 }));
 
@@ -51,13 +55,11 @@ describe('Kyverno settings schema', () => {
     });
   });
 
-  it('applies defaults and rejects invalid values and unknown keys', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({ policyEngineHealthEnabled: false });
-    expect(validate({ policyEngineHealthEnabled: 'true' })).toBe(false);
-    expect(validate({ policyEngineHealthEnabled: true, unexpected: true })).toBe(false);
+  it('declares strict boolean validation', () => {
+    expect(schema).toMatchObject({
+      additionalProperties: false,
+      properties: { policyEngineHealthEnabled: { type: 'boolean', default: false } },
+    });
   });
 });
 

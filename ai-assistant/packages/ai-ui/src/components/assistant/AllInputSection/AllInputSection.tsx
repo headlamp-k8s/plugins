@@ -51,6 +51,8 @@ export interface ToolsDialogSlotProps {
   enabledTools: string[];
   /** Commits enabled built-in tools, optionally through an asynchronous host operation. */
   onToolsChange: (enabledTools: string[]) => void | Promise<void>;
+  /** Whether administrator policy makes tool enablement read-only. */
+  readOnly?: boolean;
 }
 
 /** Props for the AIInputSection component that contains the chat input and controls. */
@@ -98,6 +100,10 @@ export interface AIInputSectionProps {
   ) => void;
   /** Commits enabled built-in tools, optionally through an asynchronous host operation. */
   onToolsChange: (enabledTools: string[]) => void | Promise<void>;
+  /** Whether administrator policy hides the tools dialog. */
+  toolsHidden?: boolean;
+  /** Whether administrator policy makes tool enablement read-only. */
+  toolsReadOnly?: boolean;
   /** Chat mode ('chat' or 'agent'). */
   /** @deprecated Use `isAgentMode` and `onToggleAgentMode`; remove in the next major release. */
   chatMode?: ChatMode;
@@ -131,6 +137,8 @@ export const AIInputSection: React.FC<AIInputSectionProps> = ({
   onTestModeResponse,
   onToggleAgentMode,
   onToolsChange,
+  toolsHidden = false,
+  toolsReadOnly = false,
   chatMode = 'chat',
   onChatModeChange,
   ToolsDialogSlot,
@@ -438,7 +446,7 @@ export const AIInputSection: React.FC<AIInputSectionProps> = ({
           )}
 
           {/* Tools Button */}
-          {!isTestMode && !agentModeEnabled && (
+          {!toolsHidden && !isTestMode && !agentModeEnabled && (
             <Box ml={1}>
               <ActionButtonSlot
                 description={t('Manage Tools')}
@@ -482,6 +490,7 @@ export const AIInputSection: React.FC<AIInputSectionProps> = ({
           onClose={() => setShowToolsDialog(false)}
           enabledTools={enabledTools}
           onToolsChange={onToolsChange}
+          readOnly={toolsReadOnly}
         />
       )}
     </Box>

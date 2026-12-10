@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +21,83 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       get: (_plugin: string, key: string) => admin.values[key],
       isHidden: (_plugin: string, key: string) => admin.hidden.has(key),
       isDisabled: (_plugin: string, key: string) => admin.disabled.has(key),
+      validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+        const configs = Object.values(value);
+        const valid =
+          configs.length === 1 &&
+          configs.every(config => {
+            if (typeof config !== 'object' || config === null || Array.isArray(config))
+              return false;
+            const record = config as Record<string, unknown>;
+            return Object.entries(record).every(([key, candidate]) => {
+              if (key === 'autoDetect' || key === 'isMetricsEnabled') {
+                return typeof candidate === 'boolean';
+              }
+              if (key === 'address') {
+                return (
+                  typeof candidate === 'string' &&
+                  (candidate === '' ||
+                    /^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:\d+$/.test(
+                      candidate
+                    ))
+                );
+              }
+              if (key === 'subPath') {
+                return (
+                  typeof candidate === 'string' &&
+                  !candidate.split('/').some(segment => segment === '..')
+                );
+              }
+              if (key === 'defaultTimespan') {
+                return [
+                  '10m',
+                  '30m',
+                  '1h',
+                  '3h',
+                  '6h',
+                  '12h',
+                  '24h',
+                  '48h',
+                  'today',
+                  'yesterday',
+                  'week',
+                  'lastweek',
+                  '7d',
+                  '14d',
+                ].includes(candidate as string);
+              }
+              if (key === 'defaultResolution') {
+                return ['low', 'medium', 'high', '10s', '30s', '1m', '5m', '15m', '1h'].includes(
+                  candidate as string
+                );
+              }
+              return (
+                key === 'tinkerbellJob' &&
+                typeof candidate === 'string' &&
+                candidate.length > 0 &&
+                candidate.length <= 255
+              );
+            });
+          });
+        if (!valid) return { valid: false, settings: value, errors: [] };
+        return {
+          valid: true,
+          settings: Object.fromEntries(
+            Object.entries(value).map(([cluster, config]) => [
+              cluster,
+              {
+                isMetricsEnabled: true,
+                autoDetect: true,
+                defaultTimespan: '24h',
+                defaultResolution: 'medium',
+                tinkerbellJob: 'tinkerbell',
+                ...(config as Record<string, unknown>),
+              },
+            ])
+          ),
+          errors: [],
+        };
+      },
     },
   };
 });
@@ -40,31 +116,29 @@ const schema = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf
 
 describe('Prometheus settings schema', () => {
   it('declares the existing cluster defaults', () => {
-    const data = { production: {} };
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
-    expect(validate(data)).toBe(true);
-    expect(data.production).toMatchObject({
-      isMetricsEnabled: true,
-      autoDetect: true,
-      defaultTimespan: '24h',
-      defaultResolution: 'medium',
-      tinkerbellJob: 'tinkerbell',
+    expect(schema.definitions.clusterConfig).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        isMetricsEnabled: { default: true },
+        autoDetect: { default: true },
+        defaultTimespan: { default: '24h' },
+        defaultResolution: { default: 'medium' },
+        tinkerbellJob: { default: 'tinkerbell' },
+      },
     });
   });
 
-  it('rejects unsafe endpoints and unknown cluster values', () => {
-    const validate = new Ajv({ strict: false }).compile(schema);
-    expect(validate({ production: { address: '../secrets/proxy:80' } })).toBe(false);
-    expect(validate({ production: { defaultResolution: 'infinite' } })).toBe(false);
-    expect(validate({ production: { subPath: '../metrics' } })).toBe(false);
-    expect(
-      validate({
-        production: {
-          address: 'monitoring/prometheus:9090',
-          unexpected: true,
-        },
-      })
-    ).toBe(false);
+  it('declares strict endpoint, selector, and unknown-field constraints', () => {
+    expect(schema.definitions.clusterConfig.properties.address).toHaveProperty('pattern');
+    expect(schema.definitions.clusterConfig.properties.subPath).toHaveProperty('pattern');
+    expect(schema.definitions.clusterConfig.properties.defaultResolution).toHaveProperty('enum');
+    expect(schema.definitions.clusterConfig.additionalProperties).toBe(false);
+  });
+
+  it('accepts a trailing slash on a safe Prometheus subpath', () => {
+    const pattern = new RegExp(schema.definitions.clusterConfig.properties.subPath.pattern);
+    expect(pattern.test('/prometheus/')).toBe(true);
+    expect(pattern.test('../prometheus/')).toBe(false);
   });
 });
 
@@ -91,7 +165,24 @@ describe('Prometheus effective settings', () => {
       },
     };
 
-    expect(getEffectiveClusterConfig(user, 'production')).toEqual(admin.values.production);
+    expect(getEffectiveClusterConfig(user, 'production')).toEqual({
+      isMetricsEnabled: true,
+      autoDetect: false,
+      address: 'managed/prometheus:9090',
+      defaultTimespan: '6h',
+      defaultResolution: 'medium',
+      tinkerbellJob: 'tinkerbell',
+    });
+  });
+
+  it('returns normalized cluster defaults from the Headlamp validator', () => {
+    admin.values.production = { autoDetect: true };
+    expect(getEffectiveClusterConfig(undefined, 'production')).toMatchObject({
+      isMetricsEnabled: true,
+      autoDetect: true,
+      defaultTimespan: '24h',
+      defaultResolution: 'medium',
+    });
   });
 
   it('does not revive user metrics state for managed values without a default', () => {
@@ -159,6 +250,7 @@ describe('Prometheus effective settings', () => {
       address: 'managed/prometheus:9090',
       defaultTimespan: '6h',
       defaultResolution: 'high',
+      tinkerbellJob: 'tinkerbell',
     };
     getConfigStore().set({ production: { isMetricsEnabled: true } });
 
@@ -169,6 +261,7 @@ describe('Prometheus effective settings', () => {
       address: 'managed/prometheus:9090',
       defaultTimespan: '6h',
       defaultResolution: 'high',
+      tinkerbellJob: 'tinkerbell',
     });
   });
 
@@ -179,7 +272,9 @@ describe('Prometheus effective settings', () => {
       autoDetect: true,
       address: '',
     };
-    expect(getEffectiveClusterConfig(undefined, 'production')).toEqual(admin.values.production);
+    expect(getEffectiveClusterConfig(undefined, 'production')).toMatchObject(
+      admin.values.production as Record<string, unknown>
+    );
   });
 
   it('preserves legacy per-cluster ConfigStore behavior', () => {

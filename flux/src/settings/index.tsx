@@ -20,10 +20,8 @@ import { Typography } from '@mui/material';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
-import Ajv from 'ajv';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../../package.json';
 
 interface AutoSaveSwitchProps {
   label: string;
@@ -131,20 +129,45 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
+const validateSettings = (value: Record<string, unknown>) => {
+  if (settingsAPI?.validateForPlugin) {
+    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+  }
+  return Object.entries(value).every(([key, candidate]) => {
+    if (key === 'linkHRelToKs') return typeof candidate === 'boolean';
+    if (key === 'overviewShowFilter') {
+      return candidate === 'configured' || candidate === 'all';
+    }
+    if (key === 'overviewSortFilter') return typeof candidate === 'string';
+    if (key === 'allowFluxManagedActions') {
+      return (
+        typeof candidate === 'object' &&
+        candidate !== null &&
+        Object.values(candidate).every(item => typeof item === 'boolean')
+      );
+    }
+    return false;
+  });
+};
 
 function isValidFluxSetting<K extends keyof PluginConfig>(
   key: K,

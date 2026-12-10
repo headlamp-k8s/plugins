@@ -1,5 +1,18 @@
 # Headlamp AI Assistant
 
+## Plugin settings validation
+
+AI Assistant declares administrator-safe, runtime-relevant controls in
+`headlamp.settingsSchema`. On schema-capable Headlamp, the custom settings UI
+uses the Headlamp-owned `Settings` validator to normalize effective values and
+honors hidden and disabled controls. Provider credentials, MCP/skill commands,
+developer state, and transient panel state remain plugin-owned and are never
+declared as administrator-delivered settings.
+
+Older Headlamp hosts retain the existing custom UI and validated legacy
+`ConfigStore` behavior. Invalid persisted or managed values fail closed to the
+plugin's established defaults.
+
 The Headlamp AI Assistant is a plugin that integrates AI capabilities directly into Headlamp. It provides a conversational interface to interact with your Kubernetes clusters, helping you manage resources, troubleshoot issues, and understand complex configurations through natural language.
 
 The assistant is context-aware, meaning it uses information about your cluster to provide more relevant and accurate responses.

@@ -53,6 +53,14 @@ export interface HolmesAgentSettingsProps {
   defaultServiceName?: string;
   /** Default port value. */
   defaultPort?: number;
+  /** Individual fields omitted by administrator policy. */
+  hiddenFields?: Array<
+    keyof Pick<HolmesSettingsPatch, 'holmesNamespace' | 'holmesServiceName' | 'holmesPort'>
+  >;
+  /** Individual fields made read-only by administrator policy. */
+  disabledFields?: Array<
+    keyof Pick<HolmesSettingsPatch, 'holmesNamespace' | 'holmesServiceName' | 'holmesPort'>
+  >;
 }
 
 /**
@@ -108,6 +116,8 @@ export function HolmesAgentSettings({
   defaultNamespace = DEFAULT_HOLMES_NAMESPACE,
   defaultServiceName = DEFAULT_HOLMES_SERVICE_NAME,
   defaultPort = DEFAULT_HOLMES_PORT,
+  hiddenFields = [],
+  disabledFields = [],
 }: HolmesAgentSettingsProps) {
   const { t } = useTranslation();
   const configRecord = asConfigRecord(config);
@@ -118,27 +128,46 @@ export function HolmesAgentSettings({
   );
   const normalizedDefaultPort = normalizePortSetting(undefined, defaultPort);
   const holmesPort = normalizePortSetting(configRecord.holmesPort, normalizedDefaultPort);
+  const [namespaceDraft, setNamespaceDraft] = React.useState(holmesNamespace);
+  const [serviceNameDraft, setServiceNameDraft] = React.useState(holmesServiceName);
   const [portDraft, setPortDraft] = React.useState(String(holmesPort));
+  React.useEffect(() => setNamespaceDraft(holmesNamespace), [holmesNamespace]);
+  React.useEffect(() => setServiceNameDraft(holmesServiceName), [holmesServiceName]);
   React.useEffect(() => setPortDraft(String(holmesPort)), [holmesPort]);
   const parsedPort = Number(portDraft);
+  const validName = (value: string) =>
+    value.trim().length <= 63 && /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(value.trim());
+  if (
+    hiddenFields.includes('holmesNamespace') &&
+    hiddenFields.includes('holmesServiceName') &&
+    hiddenFields.includes('holmesPort')
+  ) {
+    return null;
+  }
   const portIsValid =
     portDraft.trim() !== '' &&
     Number.isInteger(parsedPort) &&
     parsedPort >= 1 &&
     parsedPort <= 65535;
+  const namespaceIsValid = validName(namespaceDraft);
+  const serviceNameIsValid = validName(serviceNameDraft);
 
   /** Updates the Holmes namespace. @param event - Namespace input event. @returns No value. */
   const handleNamespaceChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    onConfigChange({
-      holmesNamespace: event.target.value.trim() || defaultNamespace,
-    });
+    setNamespaceDraft(event.target.value);
   };
 
   /** Updates the Holmes service name. @param event - Service input event. @returns No value. */
   const handleServiceNameChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    onConfigChange({
-      holmesServiceName: event.target.value.trim() || defaultServiceName,
-    });
+    setServiceNameDraft(event.target.value);
+  };
+
+  const commitNamespace = (): void => {
+    if (namespaceIsValid) onConfigChange({ holmesNamespace: namespaceDraft.trim() });
+  };
+
+  const commitServiceName = (): void => {
+    if (serviceNameIsValid) onConfigChange({ holmesServiceName: serviceNameDraft.trim() });
   };
 
   /** Updates the editable Holmes service-port draft. @param event - Port input event. @returns No value. */
@@ -167,41 +196,62 @@ export function HolmesAgentSettings({
       </Typography>
 
       <Box display="flex" flexDirection="column" gap={2} sx={{ ml: 1, maxWidth: 480 }}>
-        <TextField
-          label={t('Namespace')}
-          value={holmesNamespace}
-          helperText={t('Namespace where HolmesGPT is deployed (default: "{{namespaceName}}")', {
-            namespaceName: defaultNamespace,
-          })}
-          onChange={handleNamespaceChange}
-          size="small"
-        />
+        {!hiddenFields.includes('holmesNamespace') && (
+          <TextField
+            label={t('Namespace')}
+            value={namespaceDraft}
+            error={!namespaceIsValid}
+            helperText={
+              namespaceIsValid
+                ? t('Namespace where HolmesGPT is deployed (default: "{{namespaceName}}")', {
+                    namespaceName: defaultNamespace,
+                  })
+                : t('Enter a valid Kubernetes namespace (lowercase letters, numbers, and hyphens).')
+            }
+            onChange={handleNamespaceChange}
+            onBlur={commitNamespace}
+            disabled={disabledFields.includes('holmesNamespace')}
+            size="small"
+          />
+        )}
 
-        <TextField
-          label={t('Service name')}
-          value={holmesServiceName}
-          helperText={t('Kubernetes Service name for HolmesGPT (default: "{{service}}")', {
-            service: defaultServiceName,
-          })}
-          onChange={handleServiceNameChange}
-          size="small"
-        />
+        {!hiddenFields.includes('holmesServiceName') && (
+          <TextField
+            label={t('Service name')}
+            value={serviceNameDraft}
+            error={!serviceNameIsValid}
+            helperText={
+              serviceNameIsValid
+                ? t('Kubernetes Service name for HolmesGPT (default: "{{service}}")', {
+                    service: defaultServiceName,
+                  })
+                : t('Enter a valid Kubernetes Service name.')
+            }
+            onChange={handleServiceNameChange}
+            onBlur={commitServiceName}
+            disabled={disabledFields.includes('holmesServiceName')}
+            size="small"
+          />
+        )}
 
-        <TextField
-          label={t('Port')}
-          type="number"
-          value={portDraft}
-          error={!portIsValid}
-          helperText={
-            portIsValid
-              ? t('Service port (default: {{port}})', { port: normalizedDefaultPort })
-              : t('Enter a whole-number port between 1 and 65535.')
-          }
-          onChange={handlePortChange}
-          onBlur={handlePortBlur}
-          size="small"
-          inputProps={{ min: 1, max: 65535 }}
-        />
+        {!hiddenFields.includes('holmesPort') && (
+          <TextField
+            label={t('Port')}
+            type="number"
+            value={portDraft}
+            error={!portIsValid}
+            helperText={
+              portIsValid
+                ? t('Service port (default: {{port}})', { port: normalizedDefaultPort })
+                : t('Enter a whole-number port between 1 and 65535.')
+            }
+            onChange={handlePortChange}
+            onBlur={handlePortBlur}
+            disabled={disabledFields.includes('holmesPort')}
+            size="small"
+            inputProps={{ min: 1, max: 65535 }}
+          />
+        )}
       </Box>
     </SectionWrapper>
   );
