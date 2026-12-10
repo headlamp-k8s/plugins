@@ -43,6 +43,8 @@ export function metal3ClusterClass() {
   };
 }
 
+const Metal3ClusterResourceClass = metal3ClusterClass();
+
 /** List view for Metal3Cluster resources, guarded by CRD presence. */
 export function Metal3Clusters() {
   return (
@@ -52,7 +54,7 @@ export function Metal3Clusters() {
     >
       <ResourceListView
         title="Metal3 Clusters"
-        resourceClass={metal3ClusterClass()}
+        resourceClass={Metal3ClusterResourceClass}
         columns={[
           'name',
           'namespace',
