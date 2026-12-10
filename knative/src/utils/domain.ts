@@ -149,7 +149,10 @@ export async function createClusterDomainClaim(dm: KnativeDomainMapping, namespa
     throw new Error(withDetail('Failed to create ClusterDomainClaim', errorDetail(e)));
   }
 
-  // Add dummy annotation to trigger DomainMapping reconciliation
+  // Add dummy annotation to trigger DomainMapping reconciliation.
+  // Kept outside the block above so that a patch failure is not reported as a
+  // claim-creation failure: the ClusterDomainClaim already exists by this point, and
+  // mislabelling the error sends users to debug the wrong resource.
   try {
     await dm.patch({
       metadata: {
