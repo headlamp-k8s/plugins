@@ -23,6 +23,7 @@
     "./tools/langchain/ToolPlanner": "./src/tools/langchain/ToolPlanner.ts",
     "./tools/kubernetes/langchain/KubernetesTool": "./src/tools/kubernetes/langchain/KubernetesTool.ts",
     "./mcp/client/ToolClient": "./src/mcp/client/ToolClient.ts",
+    "./mcp/client/createMultiServerMCPClient": "./src/mcp/client/createMultiServerMCPClient.ts",
     "./mcp/langchain/MCPClient": "./src/mcp/langchain/MCPClient.ts",
     "./mcp/langchain/formatToolOutput": "./src/mcp/langchain/formatToolOutput.ts",
     "./mcp/routing/EmbeddingToolRouter": "./src/mcp/routing/EmbeddingToolRouter.ts",
