@@ -32,8 +32,17 @@ import { useState } from 'react';
 const PAUSED_ANNOTATION = 'autoscaling.keda.sh/paused';
 const PAUSED_REPLICAS_ANNOTATION = 'autoscaling.keda.sh/paused-replicas';
 
+// The values Go's strconv.ParseBool reads as false.
+const FALSE_VALUES = new Set(['0', 'f', 'F', 'false', 'FALSE', 'False']);
+
+/**
+ * Whether KEDA pauses the resource through the paused annotation. KEDA reads
+ * the value with strconv.ParseBool and treats a value that is not a boolean as
+ * true, so any value except a false one pauses, e.g. "true", "True" or "1".
+ */
 export function isPaused(resource: KubeObject): boolean {
-  return resource?.jsonData?.metadata?.annotations?.[PAUSED_ANNOTATION] === 'true';
+  const value = resource?.jsonData?.metadata?.annotations?.[PAUSED_ANNOTATION];
+  return typeof value === 'string' && !FALSE_VALUES.has(value);
 }
 
 export function hasPausedReplicas(resource: KubeObject): boolean {
