@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getAllAvailableTools } from '@headlamp-k8s/ai-common/tools/catalog/toolDefinitions';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ const state = vi.hoisted(() => ({
   disabled: new Set<string>(),
   validatorAvailable: true,
   validatedAvailable: false,
+  validatedCandidates: [] as unknown[],
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
@@ -23,34 +25,57 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     isDisabled: (_plugin: string, key: string) => state.disabled.has(key),
     validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
       if (!state.validatorAvailable) return undefined;
-      const [key, candidate] = Object.entries(value)[0] ?? [];
-      let valid = false;
-      if (key === 'previewEnabled' || key === 'proactiveDiagnosisEnabled') {
-        valid = typeof candidate === 'boolean';
-      } else if (key === 'enabledTools') {
-        valid = Array.isArray(candidate) && candidate.every(item => typeof item === 'string');
-      } else if (key === 'holmesPort') {
-        valid =
-          typeof candidate === 'number' &&
-          Number.isInteger(candidate) &&
-          candidate >= 1 &&
-          candidate <= 65535;
-      } else {
-        valid =
+      const valid = Object.entries(value).every(([key, candidate]) => {
+        if (key === 'previewEnabled' || key === 'proactiveDiagnosisEnabled') {
+          return typeof candidate === 'boolean';
+        }
+        if (key === 'enabledTools') {
+          return Array.isArray(candidate) && candidate.every(item => typeof item === 'string');
+        }
+        if (key === 'holmesPort') {
+          return (
+            typeof candidate === 'number' &&
+            Number.isInteger(candidate) &&
+            candidate >= 1 &&
+            candidate <= 65535
+          );
+        }
+        return (
           typeof candidate === 'string' &&
           /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(candidate) &&
-          candidate.length <= 63;
-      }
+          candidate.length <= 63
+        );
+      });
       return valid
-        ? { valid: true as const, settings: value, errors: [] as [] }
+        ? {
+            valid: true as const,
+            settings: {
+              previewEnabled: true,
+              proactiveDiagnosisEnabled: false,
+              holmesNamespace: 'default',
+              holmesServiceName: 'holmesgpt-holmes',
+              holmesPort: 80,
+              ...value,
+            },
+            errors: [] as [],
+          }
         : { valid: false as const, settings: value, errors: [] };
     },
     getValidated: (_plugin: string, options: { candidate?: Record<string, unknown> }) => {
       if (!state.validatedAvailable) return undefined;
-      const candidate = options.candidate ?? {};
-      expect(candidate).not.toHaveProperty('providers');
-      expect(candidate).not.toHaveProperty('skills');
-      return { valid: true as const, value: { ...candidate, ...state.values }, errors: [] as [] };
+      state.validatedCandidates.push(options.candidate);
+      return {
+        valid: true as const,
+        value: {
+          previewEnabled: true,
+          proactiveDiagnosisEnabled: false,
+          holmesNamespace: 'default',
+          holmesServiceName: 'holmesgpt-holmes',
+          holmesPort: 80,
+          ...options.candidate,
+        },
+        errors: [] as [],
+      };
     },
   },
 }));
@@ -103,6 +128,7 @@ describe('AI Assistant effective settings', () => {
     state.disabled.clear();
     state.validatorAvailable = true;
     state.validatedAvailable = false;
+    state.validatedCandidates = [];
   });
 
   it('preserves established defaults and an unconfigured tools setting', () => {
@@ -139,39 +165,46 @@ describe('AI Assistant effective settings', () => {
       proactiveDiagnosisEnabled: true,
       holmesPort: 8443,
     };
-    expect(
-      getEffectivePluginConfig({
-        previewEnabled: true,
-        providers: [{ providerId: 'openai', config: { apiKey: 'secret' } }],
-        skills: {
-          sources: [],
-          disabledSkills: [],
-          maxSkillSizeBytes: 1024,
-          maxTotalSkillSizeBytes: 2048,
-        },
-      })
-    ).toMatchObject(state.values);
+    expect(getEffectivePluginConfig({ previewEnabled: true })).toMatchObject(state.values);
+    expect(state.validatedCandidates[0]).not.toHaveProperty('providers');
+    expect(state.validatedCandidates[0]).not.toHaveProperty('skills');
+  });
+
+  it('validates only managed values when plugin-owned state contains providers and skills', () => {
+    state.validatedAvailable = true;
+    state.values.previewEnabled = false;
+    const config = {
+      providers: [{ providerId: 'example' }],
+      skills: { sources: [] },
+      previewEnabled: true,
+    } as never;
+
+    expect(getEffectivePluginConfig(config).previewEnabled).toBe(false);
+    expect(state.validatedCandidates[0]).toEqual(
+      expect.objectContaining({ previewEnabled: false })
+    );
+    expect(state.validatedCandidates[0]).not.toHaveProperty('providers');
+    expect(state.validatedCandidates[0]).not.toHaveProperty('skills');
   });
 
   it('migrates the legacy enabled-tool map to the schema array', () => {
-    expect(
-      getEffectivePluginConfig({
-        enabledTools: { kubernetes: true, disabled: false },
-      }).enabledTools
-    ).toEqual(['kubernetes_api_request', 'kubernetes']);
+    const catalogIds = getAllAvailableTools().map(tool => tool.id);
+    const disabledId = catalogIds[0];
+    const enabledTools = getEffectivePluginConfig({
+      enabledTools: { [disabledId]: false, 'legacy-mcp-tool': true },
+    }).enabledTools;
+    expect(enabledTools).toEqual([...catalogIds.slice(1), 'legacy-mcp-tool']);
   });
 
-  it('preserves absent-entry enablement from legacy partial tool maps', () => {
+  it('preserves partial legacy map semantics on old hosts without schema validation', () => {
+    state.validatorAvailable = false;
+    const catalogIds = getAllAvailableTools().map(tool => tool.id);
+    const disabledId = catalogIds[0];
     expect(
-      getEffectivePluginConfig({
-        enabledTools: { custom_mcp_tool: false },
-      }).enabledTools
-    ).toEqual(['kubernetes_api_request']);
-    expect(
-      getEffectivePluginConfig({
-        enabledTools: { kubernetes_api_request: false },
-      }).enabledTools
-    ).toEqual([]);
+      getManagedSetting('enabledTools', {
+        enabledTools: { [disabledId]: false },
+      })
+    ).toEqual(catalogIds.slice(1));
   });
 
   it.each([0, 65536, 80.5, '80'])('rejects invalid administrator port %j', port => {
