@@ -140,4 +140,29 @@ describe('RulesAttentionSection', () => {
     expect(screen.getByText('1 node with taint present')).toBeInTheDocument();
     expect(screen.getByText('Spec modified (pending sync)')).toBeInTheDocument();
   });
+
+  it('caps rendered attention cards at MAX_VISIBLE_ATTENTION_CARDS (24)', () => {
+    const mockAttentionRules = Array.from({ length: 30 }, (_, index) => ({
+      metadata: { name: `attention-rule-${String(index).padStart(2, '0')}` },
+      spec: { dryRun: false },
+      status: { failedNodes: [{ nodeName: 'node-1', reason: 'Timeout' }] },
+    }));
+
+    render(
+      <RulesAttentionSection
+        totalRules={30}
+        rulesNeedingAttention={mockAttentionRules}
+        onRuleClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('attention-rule-00')).toBeInTheDocument();
+    expect(screen.getByText('attention-rule-23')).toBeInTheDocument();
+    expect(screen.queryByText('attention-rule-24')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Showing top 24 of 30 rules requiring attention. Open All Rules to inspect the complete list.'
+      )
+    ).toBeInTheDocument();
+  });
 });
