@@ -42,6 +42,7 @@ The plugin only reads from the cluster. Before it loads a page, it asks the API 
 
 | Resource                                                         | API group                   | Scope     | Verbs                  | Used by                                                        |
 | ---------------------------------------------------------------- | --------------------------- | --------- | ---------------------- | -------------------------------------------------------------- |
+| `workloadpriorityclasses`                                        | `kueue.x-k8s.io`            | Cluster   | `get`, `list`, `watch` | Their pages                                                    |
 | `clusterqueues`, `cohorts`, `resourceflavors`, `admissionchecks` | `kueue.x-k8s.io`            | Cluster   | `get`, `list`, `watch` | Their pages, the Map and related resource links                |
 | `multikueueconfigs`, `provisioningrequestconfigs`                | `kueue.x-k8s.io`            | Cluster   | `get`, `list`, `watch` | Their pages                                                    |
 | `localqueues`, `workloads`                                       | `kueue.x-k8s.io`            | Namespace | `get`, `list`, `watch` | Their pages, the Map and the Kueue columns and section on Jobs |
@@ -65,6 +66,7 @@ rules:
       - cohorts
       - resourceflavors
       - admissionchecks
+      - workloadpriorityclasses
       - multikueueconfigs
       - provisioningrequestconfigs
       - localqueues
