@@ -14,8 +14,11 @@
  * limitations under the License.
  */
 
-import { ApiProxy, getHeadlampAPIHeaders } from '@kinvolk/headlamp-plugin/lib';
+import { ApiProxy, getHeadlampAPIHeaders, Headlamp } from '@kinvolk/headlamp-plugin/lib';
+import semver from 'semver';
+import { APP_CATALOG_HELM_REPOSITORY } from '../constants/catalog';
 import { helmRequest } from './helmRequest';
+import { addRepository, listRepositories } from './repository';
 
 const request = ApiProxy.request;
 
@@ -126,6 +129,61 @@ export function upgradeRelease(
  * @param name - The chart name filter.
  * @returns A promise that rejects with the server's message on failure (see helmRequest).
  */
-export function fetchChart(name: string) {
-  return helmRequest(`/helm/charts?filter=${name}`, { method: 'GET' });
+export function fetchChart(name: string): Promise<{ charts: ChartVersion[] }> {
+  return helmRequest(`/helm/charts?filter=${encodeURIComponent(name)}`, { method: 'GET' });
+}
+
+interface ChartVersion {
+  name: string;
+  version: string;
+  repository: string;
+}
+
+async function fetchMatchingCharts(name: string): Promise<ChartVersion[]> {
+  const filter = name === APP_CATALOG_HELM_REPOSITORY ? `/${name}` : name;
+  const { charts } = await fetchChart(filter);
+  return (charts ?? []).filter(
+    (chart: ChartVersion) => chart.name === `${chart.repository}/${name}`
+  );
+}
+
+export async function fetchUpgradeCharts(name: string) {
+  const cached = await fetchMatchingCharts(name);
+  if (!cached.length) return { charts: cached, refreshFailed: false };
+
+  // Headlamp 0.45 was the first release to preserve credentials and TLS
+  // settings when re-registering a Helm repository.
+  const version = Headlamp.prototype.getVersion?.()?.VERSION;
+  if (typeof version !== 'string' || !semver.satisfies(version, '>=0.45.0')) {
+    return { charts: cached, refreshFailed: true };
+  }
+
+  try {
+    const chartRepositories = new Set(cached.map(chart => chart.repository));
+    const { repositories } = await listRepositories();
+    const matches = (repositories ?? []).filter(repository =>
+      chartRepositories.has(repository.name)
+    );
+    if (!matches.length) return { charts: cached, refreshFailed: false };
+
+    // Registering an existing repository with the same URL refreshes its Helm index.
+    const results = await Promise.allSettled(
+      matches.map(repository => addRepository(repository.name, repository.url))
+    );
+    const refreshedRepositories = new Set(
+      matches.filter((_, index) => results[index].status === 'fulfilled').map(repo => repo.name)
+    );
+    if (!refreshedRepositories.size) return { charts: cached, refreshFailed: true };
+
+    const fresh = await fetchMatchingCharts(name);
+    return {
+      charts: [
+        ...fresh.filter(chart => refreshedRepositories.has(chart.repository)),
+        ...cached.filter(chart => !refreshedRepositories.has(chart.repository)),
+      ],
+      refreshFailed: refreshedRepositories.size < matches.length,
+    };
+  } catch {
+    return { charts: cached, refreshFailed: true };
+  }
 }
