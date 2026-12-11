@@ -151,6 +151,40 @@ describe('PluginDetail', () => {
     vi.clearAllMocks();
   });
 
+  it('offers installation when only another repository has an installed package with that name', async () => {
+    mockList.mockResolvedValue([
+      {
+        folderName: pluginDetail.name,
+        repoName: 'another-repo',
+        pluginName: 'Another Plugin',
+        artifacthubVersion: '0.9.0',
+      },
+    ]);
+
+    render(<PluginDetail />);
+
+    expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull();
+  });
+
+  it('recognizes the installed package when its local directory was renamed', async () => {
+    mockList.mockResolvedValue([
+      {
+        folderName: 'renamed-plugin',
+        repoName: 'test-repo',
+        pluginName: 'Test Plugin',
+        artifacthubURL: 'https://artifacthub.io/packages/headlamp/test-repo/test-plugin',
+        artifacthubVersion: '0.9.0',
+      },
+    ]);
+
+    render(<PluginDetail />);
+
+    expect(await screen.findByRole('button', { name: 'Update' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+  });
+
   it('starts only one status poll when an install action begins', async () => {
     render(<PluginDetail />);
 
