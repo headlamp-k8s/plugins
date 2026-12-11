@@ -69,7 +69,7 @@ export function HelmInventory(props: Readonly<{ name: string; namespace: string 
         })
         .then(data => {
           const helmData = JSON.parse(data);
-          const resourceKinds = helmData.chart.templates.map(template =>
+          const resourceKinds = helmData.chart.templates.flatMap(template =>
             parseHelmTemplate(template)
           );
           const filteredResourceKinds = [];
@@ -175,46 +175,69 @@ function getLatestSecret(secrets) {
   return latestSecret;
 }
 
-/**
- * Parses a Helm template string and returns an object with the following properties:
- * - `kind`: The kind of resource the template will create.
- * - `apiVersion`: The API version of the resource.
- * - `hasNamespace`: A boolean indicating whether the resource has a namespace.
- *
- * The Helm template string is expected to contain a GoLang template for a YAML document with the
- * standard Kubernetes metadata  fields. The function returns the first
- * occurrence of each of the above properties. If the properties are not found,
- * the function returns an object with empty strings for `kind` and `apiVersion`,
- * and `false` for `hasNamespace`.
- *
- * @param template A Helm template string encoded in base64.
- * @returns An object with the kind, apiVersion, and hasNamespace of the resource.
- */
-function parseHelmTemplate(template): {
+interface HelmTemplateResource {
   kind: string;
   apiVersion: string;
   hasNamespace: boolean;
-} {
+}
+
+/**
+ * Parses a Helm template string and returns one entry per YAML document in it,
+ * each with the following properties:
+ * - `kind`: The kind of resource the document will create.
+ * - `apiVersion`: The API version of the resource.
+ * - `hasNamespace`: A boolean indicating whether the resource has a namespace.
+ *
+ * The Helm template string is expected to contain a GoLang template for one or
+ * more YAML documents, separated by `---` lines, with the standard Kubernetes
+ * metadata fields. The root keys of a document may be indented, as long as
+ * they share the same indentation. For each document the function returns the
+ * first occurrence of each of the above properties. If the properties are not
+ * found, the entry has empty strings for `kind` and `apiVersion`, and `false`
+ * for `hasNamespace`.
+ *
+ * @param template A Helm template string encoded in base64.
+ * @returns The kind, apiVersion, and hasNamespace of each resource in the template.
+ */
+export function parseHelmTemplate(template): HelmTemplateResource[] {
   const decodedTemplate = Base64.decode(template.data);
   const lines = decodedTemplate.split(/\r?\n/);
 
+  const documents: string[][] = [[]];
+  for (const line of lines) {
+    if (/^---(\s.*)?$/.test(line)) {
+      documents.push([]);
+    } else {
+      documents[documents.length - 1].push(line);
+    }
+  }
+
+  return documents.map(parseHelmTemplateDocument);
+}
+
+function parseHelmTemplateDocument(lines: string[]): HelmTemplateResource {
   let apiVersion = '';
   let kind = '';
   let hasNamespace = false;
   let isParsingMetadata = false;
 
+  // The root keys of the document are at the indentation of its first
+  // apiVersion, kind or metadata key.
+  const rootKeyLine = lines.find(line => /^\s*(apiVersion|kind|metadata):/.test(line));
+  const indent = rootKeyLine?.match(/^\s*/)?.[0] ?? '';
+
   for (const line of lines) {
-    if (line.startsWith('apiVersion: ')) {
-      apiVersion = apiVersion || line.replace('apiVersion: ', '');
-    } else if (line.startsWith('kind: ')) {
-      kind = kind || line.replace('kind: ', '');
-    } else if (line.startsWith('metadata:')) {
+    if (line.startsWith(indent + 'apiVersion: ')) {
+      apiVersion = apiVersion || line.replace(indent + 'apiVersion: ', '');
+    } else if (line.startsWith(indent + 'kind: ')) {
+      kind = kind || line.replace(indent + 'kind: ', '');
+    } else if (line.startsWith(indent + 'metadata:')) {
       isParsingMetadata = true;
     } else if (isParsingMetadata) {
       if (line.includes('namespace: ')) {
         hasNamespace = true;
         break;
-      } else if (!line.startsWith(' ')) {
+      } else if (!line.startsWith(indent + ' ')) {
         break;
       }
     }

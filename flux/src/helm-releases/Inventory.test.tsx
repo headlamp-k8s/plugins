@@ -17,7 +17,7 @@
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryNameLink } from './Inventory';
+import { inventoryNameLink, parseHelmTemplate } from './Inventory';
 
 vi.mock('../common/Table', () => ({ default: () => null }));
 
@@ -56,5 +56,66 @@ describe('helm-releases inventoryNameLink', () => {
 
   it('still links a namespaced resource that has a namespace', () => {
     expect(React.isValidElement(inventoryNameLink(namespacedRoleItem()))).toBe(true);
+  });
+});
+
+describe('parseHelmTemplate', () => {
+  function template(yaml: string) {
+    return { data: Buffer.from(yaml).toString('base64') };
+  }
+
+  it('reads the kind, apiVersion and namespace of a single document', () => {
+    const yaml = [
+      'apiVersion: apps/v1',
+      'kind: Deployment',
+      'metadata:',
+      '  name: {{ .Release.Name }}',
+      '  namespace: {{ .Release.Namespace }}',
+      'spec:',
+      '  replicas: 1',
+    ].join('\n');
+
+    expect(parseHelmTemplate(template(yaml))).toEqual([
+      { kind: 'Deployment', apiVersion: 'apps/v1', hasNamespace: true },
+    ]);
+  });
+
+  it('returns every document of a template that holds several', () => {
+    const yaml = [
+      '---',
+      'apiVersion: v1',
+      'kind: ServiceAccount',
+      'metadata:',
+      '  name: demo',
+      '  namespace: default',
+      '---',
+      'apiVersion: rbac.authorization.k8s.io/v1',
+      'kind: ClusterRole',
+      'metadata:',
+      '  name: demo',
+      'rules: []',
+    ].join('\n');
+
+    const resources = parseHelmTemplate(template(yaml)).filter(resource => resource.kind);
+    expect(resources).toEqual([
+      { kind: 'ServiceAccount', apiVersion: 'v1', hasNamespace: true },
+      { kind: 'ClusterRole', apiVersion: 'rbac.authorization.k8s.io/v1', hasNamespace: false },
+    ]);
+  });
+
+  it('reads a document whose root keys are indented', () => {
+    const yaml = [
+      '{{- if .Values.enabled }}',
+      '  apiVersion: v1',
+      '  kind: ConfigMap',
+      '  metadata:',
+      '    name: demo',
+      '    namespace: default',
+      '{{- end }}',
+    ].join('\n');
+
+    expect(parseHelmTemplate(template(yaml))).toEqual([
+      { kind: 'ConfigMap', apiVersion: 'v1', hasNamespace: true },
+    ]);
   });
 });
