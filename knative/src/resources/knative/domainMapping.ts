@@ -24,9 +24,15 @@ interface DomainMappingResource extends KubeObjectInterface {
   spec: {
     ref: {
       apiVersion?: string;
+      /** Alternative to apiVersion in a KReference, which carries the group without the version. */
+      group?: string;
       kind?: string;
       name: string;
       namespace?: string;
+    };
+    /** Names the Secret holding the certificate Knative serves this domain with. */
+    tls?: {
+      secretName?: string;
     };
   };
   status?: ConditionedStatus & {
@@ -42,6 +48,20 @@ export class KnativeDomainMapping extends ConditionedKnativeCustomResource<Domai
   static apiName = 'domainmappings';
   static apiVersion = 'serving.knative.dev/v1beta1';
   static isNamespaced = true;
+
+  /**
+   * The plugin route that shows one DomainMapping.
+   *
+   * @returns The route name.
+   */
+  static get detailsRoute(): string {
+    return 'knativeDomainMappingDetails';
+  }
+
+  /** The Secret that holds the certificate for this domain, when the mapping names one. */
+  get tlsSecretName(): string | undefined {
+    return this.spec?.tls?.secretName;
+  }
 
   get host(): string | undefined {
     return this.metadata?.name;
