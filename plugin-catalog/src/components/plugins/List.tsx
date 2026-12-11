@@ -15,7 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { PluginManager, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConfirmDialog, SectionHeader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
 import {
@@ -40,6 +40,7 @@ import semver from 'semver';
 import { isAksOptimizedPlugin, useCatalogMode } from '../../aks';
 import { configStore, PluginCatalogConfig, usePluginCatalogConfig } from '../../config';
 import { getExternalProxyEndpoint } from './externalProxy';
+import { findInstalledPlugin, listInstalledPlugins } from './installedPlugin';
 import { fetchAllPages } from './pagination';
 import { PluginCard } from './PluginCard';
 
@@ -151,19 +152,12 @@ async function processPlugins(config: PluginCatalogConfig, aksMode: boolean) {
     fetchOrgPlugins(ORGANIZATION_NAME, config, aksMode),
   ]);
 
-  let pluginData: Record<string, any>[] = [];
+  let installedPlugins: Awaited<ReturnType<typeof listInstalledPlugins>> = [];
   try {
-    // @todo: Note: PluginManager.list is badly typed at time of writing
-    pluginData = (await PluginManager.list()) as Record<string, any>[];
+    installedPlugins = await listInstalledPlugins();
   } catch (err) {
     console.log('plugin-catalog: Failed to list plugins', err);
   }
-  const installedVersions: Record<string, string> = pluginData.reduce((acc, plugin) => {
-    if (plugin.folderName && plugin.artifacthubVersion) {
-      acc[plugin.folderName] = plugin.artifacthubVersion;
-    }
-    return acc;
-  }, {});
 
   // Merge all plugins and org-specific plugins, removing duplicates
   const mergedPlugins = [...allPlugins, ...orgPlugins];
@@ -173,21 +167,16 @@ async function processPlugins(config: PluginCatalogConfig, aksMode: boolean) {
 
   const pluginsWithInstallStatus = uniquePlugins
     .map((pkg: PluginPackage) => {
-      const installedVersion = installedVersions[pkg.name];
-      let isInstalled = false;
-      let isUpdateAvailable = false;
-
-      if (installedVersion) {
-        isInstalled = true;
-        if (semver.valid(pkg.version) && semver.valid(installedVersion)) {
-          isUpdateAvailable = semver.gt(pkg.version, installedVersion);
-        }
-      }
-
+      const installed = findInstalledPlugin(installedPlugins, pkg.repository?.name, pkg.name);
+      const installedVersion = installed?.artifacthubVersion;
       return {
         ...pkg,
-        isInstalled,
-        isUpdateAvailable,
+        isInstalled: !!installed,
+        isUpdateAvailable:
+          !!installedVersion &&
+          !!semver.valid(installedVersion) &&
+          !!semver.valid(pkg.version) &&
+          semver.gt(pkg.version, installedVersion),
       };
     })
     // Reorder so plugins with logos show first.
