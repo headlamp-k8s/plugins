@@ -41,6 +41,7 @@ import {
 export default function RestoreCreateForm({
   backups,
   backupsLoaded,
+  backupLookupFailed,
   namespaces,
   defaultBackupName = '',
   onSubmit,
@@ -167,7 +168,7 @@ export default function RestoreCreateForm({
                 label="Backup Source"
                 value=""
                 disabled
-                helperText="No completed backups are available."
+                helperText="No restorable backups are available."
               />
             ) : (
               <TextField
@@ -178,6 +179,11 @@ export default function RestoreCreateForm({
                 value={backupName}
                 onChange={e => setBackupName(e.target.value)}
                 placeholder="Enter backup name"
+                helperText={
+                  backupLookupFailed
+                    ? 'Could not load backups. Enter the backup name manually.'
+                    : 'Loading backups…'
+                }
                 disabled={loading}
               />
             )}

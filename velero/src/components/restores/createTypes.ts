@@ -77,6 +77,8 @@ export interface RestoreCreateFormProps {
   backups: string[];
   /** True only after the backup list has loaded without an error. */
   backupsLoaded: boolean;
+  /** The backup list request failed. Manual entry remains available. */
+  backupLookupFailed: boolean;
   /** Namespace names the user may pick. Typed names are also accepted. */
   namespaces: string[];
   /** Initial backup selection when the form opens. */
