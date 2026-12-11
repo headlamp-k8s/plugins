@@ -71,8 +71,11 @@ export interface VeleroDataState {
   latestBackupBySchedule: Map<string, BackupCoverageInput>;
   /** Schedules whose template covers the workload, with last-backup metadata. */
   getCoverageForWorkload: (target: WorkloadTarget) => ScheduleCoverageResult[];
-  /** Schedules whose template targets the namespace (namespace filters only). */
-  getSchedulesForNamespace: (namespace: string) => ScheduleCoverageResult[];
+  /**
+   * Schedules whose template targets the namespace (namespace filters only), from
+   * `cluster` when it is given.
+   */
+  getSchedulesForNamespace: (namespace: string, cluster?: string) => ScheduleCoverageResult[];
 }
 
 /**
@@ -81,9 +84,12 @@ export interface VeleroDataState {
  * namespaces.
  *
  * Pass `namespaceOverride` (e.g. Schedule detail route namespace) so related
- * Backup lookups use the same scope as the resource being viewed. Detail
- * queries are also pinned to the current Headlamp cluster so multi-cluster
- * selection cannot mix another cluster's Backup history into this page.
+ * Backup lookups use the same scope as the resource being viewed.
+ *
+ * Pass `clusterOverride` to list only from that cluster, so multi-cluster
+ * selection cannot mix another cluster's Schedules or Backup history into a
+ * details page or coverage panel. With a `namespaceOverride` but no
+ * `clusterOverride`, lists are pinned to the current Headlamp cluster.
  *
  * Backups are fetched with a `velero.io/schedule-name` labelSelector (excludes
  * manual Backups). Results are reduced client-side to the latest Backup per
@@ -97,10 +103,10 @@ export function useVeleroData(
 ): VeleroDataState {
   const configuredNamespace = useVeleroNamespace();
   const veleroNamespace = namespaceOverride || configuredNamespace;
-  // Detail pages pass namespaceOverride — pin to that page's cluster as well.
-  const detailCluster = namespaceOverride
-    ? clusterOverride || getCluster() || undefined
-    : undefined;
+  // A given cluster always pins the lists. Detail pages that only pass namespaceOverride
+  // are pinned to the page's cluster as well.
+  const detailCluster =
+    clusterOverride || (namespaceOverride ? getCluster() || undefined : undefined);
   const listOpts = detailCluster
     ? { namespace: veleroNamespace, cluster: detailCluster }
     : { namespace: veleroNamespace };
@@ -143,7 +149,8 @@ export function useVeleroData(
   );
 
   const getSchedulesForNamespaceFn = useMemo(
-    () => (namespace: string) => getSchedulesForNamespace(scheduleInputs, backupInputs, namespace),
+    () => (namespace: string, cluster?: string) =>
+      getSchedulesForNamespace(scheduleInputs, backupInputs, namespace, cluster),
     [scheduleInputs, backupInputs]
   );
 
