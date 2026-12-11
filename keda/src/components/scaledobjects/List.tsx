@@ -52,22 +52,22 @@ export function ScaledObjectsList() {
           {
             id: 'ready-status',
             label: t('Ready'),
-            getValue: item => `${item.readyStatus}`,
+            getValue: item => `${item.readyStatus ?? '-'}`,
           },
           {
             id: 'active-status',
             label: t('Active'),
-            getValue: item => `${item.activeStatus}`,
+            getValue: item => `${item.activeStatus ?? '-'}`,
           },
           {
             id: 'fallback-status',
             label: t('Fallback'),
-            getValue: item => `${item.fallbackStatus}`,
+            getValue: item => `${item.fallbackStatus ?? '-'}`,
           },
           {
             id: 'paused-status',
             label: t('Paused'),
-            getValue: item => `${item.pausedStatus}`,
+            getValue: item => `${item.pausedStatus ?? '-'}`,
           },
           {
             id: 'triggers',
