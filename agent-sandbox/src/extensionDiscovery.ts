@@ -15,10 +15,20 @@
  */
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
+import { useEffect, useState } from 'react';
 
 export const extensionApiVersion = 'extensions.agents.x-k8s.io/v1beta1';
 
-export async function discoverExtensions(cluster: string): Promise<ReadonlySet<string>> {
+interface ClusterDiscovery {
+  selection: string;
+  resources: ReadonlySet<string> | null;
+}
+
+export function clusterSelection(clusters: string[]) {
+  return [...clusters].sort().join('+');
+}
+
+async function discoverExtensions(cluster: string): Promise<ReadonlySet<string>> {
   try {
     // API discovery works without permission to list CustomResourceDefinitions.
     const list: { resources: { name: string }[] } = await ApiProxy.request(
@@ -33,4 +43,35 @@ export async function discoverExtensions(cluster: string): Promise<ReadonlySet<s
     }
     throw error;
   }
+}
+
+export function useExtensionDiscovery(selection: string) {
+  const [discovery, setDiscovery] = useState<ClusterDiscovery>();
+
+  useEffect(() => {
+    setDiscovery(undefined);
+    if (!selection) return;
+    let current = true;
+
+    const publish = (resources: ReadonlySet<string> | null) => {
+      if (current) setDiscovery({ selection, resources });
+    };
+
+    Promise.all(selection.split('+').map(discoverExtensions)).then(
+      discovered => {
+        // Lists query all selected clusters, so only enable resources common to them.
+        const available = [...discovered[0]].filter(name =>
+          discovered.every(names => names.has(name))
+        );
+        publish(new Set(available));
+      },
+      () => publish(null)
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [selection]);
+
+  return discovery?.selection === selection ? discovery : undefined;
 }

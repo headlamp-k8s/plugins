@@ -16,6 +16,7 @@
 
 import {
   K8s,
+  registerMapSource,
   registerRoute,
   registerSidebarEntry,
   registerSidebarEntryFilter,
@@ -24,9 +25,10 @@ import {
   Utils,
 } from '@kinvolk/headlamp-plugin/lib';
 import { EmptyContent, Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { type ComponentType, useEffect, useState } from 'react';
+import { type ComponentType, useEffect } from 'react';
 import { matchPath } from 'react-router-dom';
-import { discoverExtensions } from './extensionDiscovery';
+import { clusterSelection, useExtensionDiscovery } from './extensionDiscovery';
+import { agentSandboxMapSource } from './map/agentSandboxMap';
 import {
   SandboxClaimDetail,
   SandboxClaimList,
@@ -86,17 +88,8 @@ const resources = [
   },
 ];
 
-interface ClusterDiscovery {
-  selection: string;
-  resources: ReadonlySet<string> | null;
-}
-
-function clusterSelection(clusters: string[]) {
-  return [...clusters].sort().join('+');
-}
-
 // The sidebar filter runs outside the page's React tree.
-let sidebarDiscovery: ClusterDiscovery | undefined;
+let sidebarDiscovery: ReturnType<typeof useExtensionDiscovery>;
 
 registerSidebarEntryFilter(entry => {
   if (entry.parent !== rootEntry.name) return entry;
@@ -118,40 +111,17 @@ function withDiscovery(Component: ComponentType, extension?: string) {
   return function AgentSandboxPage() {
     const selection = clusterSelection(K8s.useSelectedClusters());
     const { t, ready } = useTranslation();
-    const [discovery, setDiscovery] = useState<ClusterDiscovery>();
+    const discovery = useExtensionDiscovery(selection);
 
     useEffect(() => {
-      setDiscovery(undefined);
-      if (!selection) return;
-
-      let current = true;
-      const publish = (resourceNames: ReadonlySet<string> | null) => {
-        if (!current) return;
-        const result = { selection, resources: resourceNames };
-        sidebarDiscovery = result;
-        setDiscovery(result);
-        // Refresh the filtered sidebar after asynchronous discovery completes.
-        registerSidebarEntry(rootEntry);
-      };
-
-      Promise.all(selection.split('+').map(discoverExtensions)).then(
-        discovered => {
-          // Lists query all selected clusters, so only show resources common to them.
-          const available = [...discovered[0]].filter(name =>
-            discovered.every(names => names.has(name))
-          );
-          publish(new Set(available));
-        },
-        () => publish(null)
-      );
-
-      return () => {
-        current = false;
-      };
-    }, [selection]);
+      if (!discovery) return;
+      sidebarDiscovery = discovery;
+      // Refresh the filtered sidebar after asynchronous discovery completes.
+      registerSidebarEntry(rootEntry);
+    }, [discovery]);
 
     if (extension) {
-      if (!ready || (selection && discovery?.selection !== selection)) {
+      if (!ready || (selection && !discovery)) {
         return <Loader title="" />;
       }
       if (discovery?.resources === null) {
@@ -171,6 +141,7 @@ function withDiscovery(Component: ComponentType, extension?: string) {
 }
 
 registerSidebarEntry(rootEntry);
+registerMapSource(agentSandboxMapSource);
 
 for (const resource of resources) {
   registerSidebarEntry({

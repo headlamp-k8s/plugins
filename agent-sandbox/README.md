@@ -6,6 +6,11 @@ Inspect [Agent Sandbox](https://github.com/kubernetes-sigs/agent-sandbox) resour
 - View Claims, WarmPools, and Templates when their APIs are available on the selected cluster.
 - Follow links between Claims, Sandboxes, WarmPools, and Templates.
 
+In Headlamp's **Map**, enable the **Agent Sandbox** source to see which WarmPool a
+Claim requested, which Template the pool uses, and which Sandbox the Claim owns.
+Select a node to open its resource details. Keep the **Pods** source enabled to
+see the Pod that backs a Sandbox.
+
 The plugin uses the connected user's Kubernetes permissions. Its views are read-only.
 A cluster with only the core `Sandbox` CRD can use the Sandbox pages. When multiple clusters are
 selected, an extension view is available when all selected clusters serve that API resource.
