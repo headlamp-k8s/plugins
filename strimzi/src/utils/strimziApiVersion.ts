@@ -18,8 +18,9 @@
  * Strimzi API version detection.
  *
  * Probes the standard Kubernetes API-groups discovery endpoint (/apis) once
- * per page load to determine whether Strimzi is installed and which API
- * version it serves.
+ * per cluster and page load to determine whether Strimzi is installed and
+ * which API version it serves. Results are kept per cluster, because each
+ * cluster can run a different Strimzi release.
  *
  * Strimzi 1.0.0 promoted all CRDs to v1 and retired v1beta2.
  * Earlier releases only serve v1beta2.
@@ -27,7 +28,7 @@
  * installed and the plugin should render a friendly empty state rather than
  * making API calls that will all return 404.
  */
-import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
+import { ApiProxy, Utils } from '@kinvolk/headlamp-plugin/lib';
 
 export interface StrimziApiVersions {
   /** False while the probe is still in flight. */
@@ -48,9 +49,15 @@ const PENDING_VERSIONS: StrimziApiVersions = {
   core: 'v1beta2',
 };
 
-let _cache: StrimziApiVersions | null = null;
-/** Single shared promise so we never fire more than one /apis request. */
-let _probePromise: Promise<StrimziApiVersions> | null = null;
+/** Probe results, keyed by cluster name. */
+const _cache = new Map<string, StrimziApiVersions>();
+/** One shared promise per cluster so we never fire more than one /apis request. */
+const _probePromises = new Map<string, Promise<StrimziApiVersions>>();
+
+/** Uses the given cluster, or the cluster in the current URL. */
+function clusterKey(cluster?: string | null): string {
+  return cluster ?? Utils.getCluster() ?? '';
+}
 
 interface ApiGroup {
   name: string;
@@ -70,8 +77,8 @@ function pickVersion(group: ApiGroup): string {
  * Runs the probe. Throws on transient failures (network, auth) so that the
  * caller can choose not to cache the result and retry on the next call.
  */
-async function runProbe(): Promise<StrimziApiVersions> {
-  const data = await ApiProxy.request('/apis');
+async function runProbe(cluster: string): Promise<StrimziApiVersions> {
+  const data = await ApiProxy.request('/apis', cluster ? { cluster } : {});
   const groups: ApiGroup[] = data?.groups ?? [];
 
   const kafkaGroup = groups.find(g => g.name === 'kafka.strimzi.io');
@@ -91,40 +98,47 @@ async function runProbe(): Promise<StrimziApiVersions> {
 }
 
 /**
- * Resolves the Strimzi API versions available on the current cluster.
+ * Resolves the Strimzi API versions available on the given cluster, or on
+ * the current cluster when none is given.
  *
- * The result is cached after a successful probe. On transient failures
+ * The result is cached per cluster after a successful probe. On transient failures
  * (network errors, proxy not ready) the promise is cleared so the next
  * caller will retry rather than permanently pinning to the v1beta2 default.
  */
-export function resolveStrimziApiVersions(): Promise<StrimziApiVersions> {
-  if (_cache) return Promise.resolve(_cache);
-  if (!_probePromise) {
-    _probePromise = runProbe()
+export function resolveStrimziApiVersions(cluster?: string | null): Promise<StrimziApiVersions> {
+  const key = clusterKey(cluster);
+  const cached = _cache.get(key);
+  if (cached) return Promise.resolve(cached);
+
+  let probePromise = _probePromises.get(key);
+  if (!probePromise) {
+    probePromise = runProbe(key)
       .then(result => {
-        _cache = result;
+        _cache.set(key, result);
         return result;
       })
       .catch((): StrimziApiVersions => {
         // Clear the promise so the next call will retry the probe.
-        _probePromise = null;
+        _probePromises.delete(key);
         // Return a safe default without caching so future retries are possible.
         return { ready: true, installed: true, kafka: 'v1beta2', core: 'v1beta2' };
       });
+    _probePromises.set(key, probePromise);
   }
-  return _probePromise;
+  return probePromise;
 }
 
 /**
- * Returns the cached versions synchronously.
- * Returns PENDING_VERSIONS (ready: false) before the probe completes.
+ * Returns the cached versions for the given cluster (or the current cluster)
+ * synchronously. Returns PENDING_VERSIONS (ready: false) before the probe
+ * for that cluster completes.
  */
-export function getStrimziApiVersions(): StrimziApiVersions {
-  return _cache ?? PENDING_VERSIONS;
+export function getStrimziApiVersions(cluster?: string | null): StrimziApiVersions {
+  return _cache.get(clusterKey(cluster)) ?? PENDING_VERSIONS;
 }
 
 /** Clears the cache. Useful in tests. */
 export function _resetStrimziApiVersionCache(): void {
-  _cache = null;
-  _probePromise = null;
+  _cache.clear();
+  _probePromises.clear();
 }
