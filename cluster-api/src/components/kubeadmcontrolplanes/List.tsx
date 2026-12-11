@@ -60,6 +60,7 @@ function KubeadmControlPlanesListWithData({
               <Link
                 routeName="capicluster"
                 params={{ name: cluster, namespace: kcp.metadata?.namespace ?? '' }}
+                activeCluster={kcp.cluster}
               >
                 {cluster}
               </Link>
