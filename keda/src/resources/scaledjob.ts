@@ -21,7 +21,12 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 import { KubePodSpec } from '@kinvolk/headlamp-plugin/lib/k8s/pod';
 import { Conditions, KedaTrigger } from './common';
-import { jobBackoffLimitOrDefault, jobsHistoryLimitOrDefault } from './defaults';
+import {
+  jobBackoffLimitOrDefault,
+  jobCompletionsOrDefault,
+  jobParallelismOrDefault,
+  jobsHistoryLimitOrDefault,
+} from './defaults';
 
 export interface JobTargetRef {
   parallelism?: number;
@@ -121,11 +126,11 @@ export class ScaledJob extends KubeObject<KedaScaledJob> {
   }
 
   get jobTargetParallelism(): number {
-    return this.spec.jobTargetRef?.parallelism || 1;
+    return jobParallelismOrDefault(this.spec.jobTargetRef?.parallelism);
   }
 
   get jobTargetCompletions(): number {
-    return this.spec.jobTargetRef?.completions || 1;
+    return jobCompletionsOrDefault(this.spec.jobTargetRef?.completions);
   }
 
   get jobTargetActiveDeadlineSeconds(): number {
