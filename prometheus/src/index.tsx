@@ -28,9 +28,13 @@ import { DiskMetricsChart } from './components/Chart/DiskMetricsChart/DiskMetric
 import { GenericMetricsChart } from './components/Chart/GenericMetricsChart/GenericMetricsChart';
 import { KedaChart } from './components/Chart/KedaChart/KedaChart';
 import { KnativeChart } from './components/Chart/KnativeChart/KnativeChart';
-import { getKnativeEventingTarget } from './components/Chart/KnativeEventingChart/eventingTarget';
+import {
+  getKnativeEventingTarget,
+  type KnativeEventingTarget,
+} from './components/Chart/KnativeEventingChart/eventingTarget';
 import { KnativeEventingChart } from './components/Chart/KnativeEventingChart/KnativeEventingChart';
 import { getKueueClusterQueueChartConfigs } from './components/Chart/KueueClusterQueueChart/KueueClusterQueueChart';
+import { MetricsNamespace } from './components/Chart/MetricsNamespace';
 import { getKafkaChartConfigs, StrimziChart } from './components/Chart/StrimziChart/StrimziChart';
 import { TinkerbellChart } from './components/Chart/TinkerbellChart/TinkerbellChart';
 import {
@@ -63,7 +67,10 @@ const hasSectionId = (section: unknown): section is SectionWithId =>
   'id' in section &&
   typeof (section as SectionWithId).id === 'string';
 
-function PrometheusMetrics(resource: KubeObject) {
+function PrometheusMetrics(
+  resource: KubeObject,
+  knativeEventingTarget: KnativeEventingTarget | undefined
+) {
   const resourceKind = resource.jsonData?.kind ?? resource.kind;
 
   if (!supportsPrometheusMetrics(resource)) {
@@ -200,7 +207,6 @@ function PrometheusMetrics(resource: KubeObject) {
     );
   }
 
-  const knativeEventingTarget = getKnativeEventingTarget(resource);
   if (knativeEventingTarget) {
     return <KnativeEventingChart target={knativeEventingTarget} cluster={resource.cluster} />;
   }
@@ -298,7 +304,8 @@ registerDetailsViewSectionsProcessor(function addSubheaderSection(resource, sect
     return sections;
   }
 
-  const prometheusMetricsSection = PrometheusMetrics(resource);
+  const knativeEventingTarget = getKnativeEventingTarget(resource);
+  const prometheusMetricsSection = PrometheusMetrics(resource, knativeEventingTarget);
   if (!prometheusMetricsSection) {
     return sections;
   }
@@ -306,7 +313,14 @@ registerDetailsViewSectionsProcessor(function addSubheaderSection(resource, sect
   // We place our custom section after the header.
   sections.splice(detailsHeaderIdx + 1, 0, {
     id: prometheusSection,
-    section: prometheusMetricsSection,
+    section: (
+      <MetricsNamespace
+        cluster={knativeEventingTarget ? resource.cluster : undefined}
+        namespace={resource.jsonData.metadata.namespace}
+      >
+        {prometheusMetricsSection}
+      </MetricsNamespace>
+    ),
   });
 
   return sections;
