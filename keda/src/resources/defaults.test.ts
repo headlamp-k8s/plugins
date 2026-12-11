@@ -18,6 +18,8 @@ import { describe, expect, it } from 'vitest';
 import {
   cooldownPeriodOrDefault,
   jobBackoffLimitOrDefault,
+  jobCompletionsOrDefault,
+  jobParallelismOrDefault,
   jobsHistoryLimitOrDefault,
 } from './defaults';
 
@@ -25,16 +27,22 @@ describe('ScaledJob defaults', () => {
   it('uses the KEDA and Job defaults when the fields are not set', () => {
     expect(jobBackoffLimitOrDefault(undefined)).toBe(6);
     expect(jobsHistoryLimitOrDefault(undefined)).toBe(100);
+    expect(jobParallelismOrDefault(undefined)).toBe(1);
+    expect(jobCompletionsOrDefault(undefined)).toBe(1);
   });
 
   it('keeps an explicit 0 instead of replacing it with the default', () => {
     expect(jobBackoffLimitOrDefault(0)).toBe(0);
     expect(jobsHistoryLimitOrDefault(0)).toBe(0);
+    expect(jobParallelismOrDefault(0)).toBe(0);
+    expect(jobCompletionsOrDefault(0)).toBe(0);
   });
 
   it('keeps any other set value', () => {
     expect(jobBackoffLimitOrDefault(3)).toBe(3);
     expect(jobsHistoryLimitOrDefault(5)).toBe(5);
+    expect(jobParallelismOrDefault(4)).toBe(4);
+    expect(jobCompletionsOrDefault(2)).toBe(2);
   });
 });
 
