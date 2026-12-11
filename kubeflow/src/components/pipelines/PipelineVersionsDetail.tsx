@@ -24,6 +24,7 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import { PipelineVersionClass } from '../../resources/pipelineVersion';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { PipelineStatusBadge } from '../common/PipelineStatusBadge';
 import {
@@ -41,7 +42,8 @@ export function PipelineVersionsDetail(props: { namespace?: string; name?: strin
   const { t } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
   const { namespace = params.namespace, name = params.name } = props;
-  const [pipelineVersions] = PipelineVersionClass.useList();
+  // "Other versions" are versions in this version's own cluster.
+  const [pipelineVersions] = PipelineVersionClass.useList({ cluster: getDetailsCluster() });
   const versions = pipelineVersions ?? [];
 
   return (

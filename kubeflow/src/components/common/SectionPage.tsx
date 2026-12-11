@@ -24,13 +24,14 @@ import { normalizeApiPathForDiscovery, useApiGroupInstalled } from '../../hooks/
 interface Props {
   title: string;
   apiPath: string;
+  cluster?: string;
   children: React.ReactNode;
 }
 
-export function SectionPage({ title, apiPath, children }: Props) {
+export function SectionPage({ title, apiPath, cluster, children }: Props) {
   const normalizedPath = React.useMemo(() => normalizeApiPathForDiscovery(apiPath), [apiPath]);
 
-  const { isInstalled, isCheckLoading } = useApiGroupInstalled(normalizedPath);
+  const { isInstalled, isCheckLoading } = useApiGroupInstalled(normalizedPath, cluster);
 
   if (isCheckLoading) {
     return (
