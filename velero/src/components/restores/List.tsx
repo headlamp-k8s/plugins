@@ -110,6 +110,7 @@ function RestoreListContent() {
         <RestoreCreateForm
           backups={backups}
           backupsLoaded={backupsLoaded}
+          backupLookupFailed={!!backupsError}
           namespaces={namespaces}
           onSubmit={handleCreateRestore}
           onCancel={() => setShowCreateForm(false)}
