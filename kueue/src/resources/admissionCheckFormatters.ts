@@ -68,8 +68,8 @@ export function renderAdmissionCheckFlavors(onFlavors?: string[]) {
 
 /** Find a Workload's state for an AdmissionCheck when that check is not Ready yet. */
 export function findUnreadyAdmissionCheckState(
-  admissionChecks: AdmissionCheckState[] = [],
+  admissionChecks: AdmissionCheckState[] | null | undefined,
   checkName: string
 ) {
-  return admissionChecks.find(check => check.name === checkName && check.state !== 'Ready');
+  return (admissionChecks ?? []).find(check => check.name === checkName && check.state !== 'Ready');
 }
