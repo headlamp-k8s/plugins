@@ -40,6 +40,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import semver from 'semver';
 import { getExternalProxyEndpoint } from './externalProxy';
+import { findInstalledPlugin, listInstalledPlugins } from './installedPlugin';
 import LoadingButton from './LoadingButton';
 
 const { createRouteURL } = Router;
@@ -377,8 +378,12 @@ function fetchHeadlampPluginDetail(repoName: string, pluginName: string, version
 
 async function checkIfPluginIsInstalled(pluginDetail: PluginDetailResp) {
   try {
-    const data = await PluginManager.list();
-    const currentPlugin = data.find(plugin => plugin.folderName === pluginDetail.name) || null;
+    const data = await listInstalledPlugins();
+    const currentPlugin = findInstalledPlugin(
+      data,
+      pluginDetail.repository?.name,
+      pluginDetail.name
+    );
     pluginDetail.isInstalled = false;
     pluginDetail.currentVersion = '';
     pluginDetail.packageName = '';
@@ -386,10 +391,11 @@ async function checkIfPluginIsInstalled(pluginDetail: PluginDetailResp) {
     if (currentPlugin) {
       pluginDetail.isInstalled = true;
       pluginDetail.packageName = currentPlugin.pluginName;
-      pluginDetail.currentVersion = currentPlugin.artifacthubVersion;
-      if (semver.gt(pluginDetail.version, currentPlugin.artifacthubVersion)) {
-        pluginDetail.updateAvailable = true;
-      }
+      pluginDetail.currentVersion = currentPlugin.artifacthubVersion ?? '';
+      pluginDetail.updateAvailable =
+        !!semver.valid(pluginDetail.version) &&
+        !!semver.valid(pluginDetail.currentVersion) &&
+        semver.gt(pluginDetail.version, pluginDetail.currentVersion);
     }
     return pluginDetail;
   } catch (error) {
