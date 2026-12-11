@@ -24,6 +24,12 @@ Upstream issue: [kubernetes-sigs/headlamp#4359](https://github.com/kubernetes-si
   - Queue lifecycle actions for opening, closing, and updating weight
   - Parent and child queue navigation links
 
+- **Volcano HyperNodes** (`topology.volcano.sh/v1alpha1`)
+
+  - List view with tier, tier name, node count, and age
+  - Detail view with members, conditions, and events
+  - Member links to Node pages and to nested HyperNodes
+
 - **Volcano PodGroups** (`scheduling.volcano.sh/v1beta1`)
 
   - List view with phase, min member, running count, queue, and age
@@ -57,6 +63,7 @@ Upstream issue: [kubernetes-sigs/headlamp#4359](https://github.com/kubernetes-si
 | Job         | `batch.volcano.sh/v1alpha1`     |
 | Queue       | `scheduling.volcano.sh/v1beta1` |
 | PodGroup    | `scheduling.volcano.sh/v1beta1` |
+| HyperNode   | `topology.volcano.sh/v1alpha1`  |
 | JobTemplate | `flow.volcano.sh/v1alpha1`      |
 | JobFlow     | `flow.volcano.sh/v1alpha1`      |
 
@@ -114,6 +121,7 @@ kubectl apply -f test-files/deploy/job-failed.yaml
 kubectl apply -f test-files/deploy/jobtemplate-step-a.yaml
 kubectl apply -f test-files/deploy/jobtemplate-step-b.yaml
 kubectl apply -f test-files/deploy/jobflow.yaml
+kubectl apply -f test-files/deploy/hypernodes.yaml
 ```
 
 These manifests create scenarios for:
@@ -123,6 +131,7 @@ These manifests create scenarios for:
 - unschedulable job (resource pressure)
 - failed job
 - JobTemplates and a dependent JobFlow that generates two Volcano Jobs
+- a two-tier network topology: a rack HyperNode with two nodes, under a spine HyperNode
 
 ### Verify from CLI
 
@@ -132,11 +141,12 @@ kubectl get queue volcano-lab-queue
 kubectl get podgroups.scheduling.volcano.sh -n volcano-lab
 kubectl get jobtemplates.flow.volcano.sh -n volcano-lab
 kubectl get jobflows.flow.volcano.sh -n volcano-lab
+kubectl get hypernodes.topology.volcano.sh
 ```
 
 ### Verify in Headlamp
 
-- Open `Volcano > Jobs`, `Volcano > JobTemplates`, `Volcano > JobFlows`, `Volcano > Queues`, and `Volcano > PodGroups`.
+- Open `Volcano > Jobs`, `Volcano > JobTemplates`, `Volcano > JobFlows`, `Volcano > Queues`, `Volcano > HyperNodes`, and `Volcano > PodGroups`.
 - Confirm list pages render expected status/columns.
 - Open detail pages and verify section content and events rendering.
 - Verify cross-links:
@@ -147,10 +157,13 @@ kubectl get jobflows.flow.volcano.sh -n volcano-lab
   - JobTemplate -> JobFlow
   - JobTemplate -> generated Job
   - PodGroup -> Queue
+  - HyperNode -> Node
+  - HyperNode -> member HyperNode
 
 ## Clean Up Test Resources
 
 ```bash
+kubectl delete -f test-files/deploy/hypernodes.yaml
 kubectl delete -f test-files/deploy/jobflow.yaml
 kubectl delete -f test-files/deploy/jobtemplate-step-b.yaml
 kubectl delete -f test-files/deploy/jobtemplate-step-a.yaml

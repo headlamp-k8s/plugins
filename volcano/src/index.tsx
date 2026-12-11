@@ -16,6 +16,8 @@
 
 import { registerRoute, registerSidebarEntry } from '@kinvolk/headlamp-plugin/lib';
 import { ComponentType } from 'react';
+import HyperNodeDetail from './components/hypernodes/Detail';
+import HyperNodeList from './components/hypernodes/List';
 import JobFlowDetail from './components/jobflows/Detail';
 import JobFlowList from './components/jobflows/List';
 import JobDetail from './components/jobs/Detail';
@@ -160,6 +162,16 @@ const volcanoResources: VolcanoResourceRegistration[] = [
     detailRouteName: volcanoRouteNames.queueDetail,
     ListComponent: QueueList,
     DetailComponent: QueueDetail,
+  },
+  {
+    sidebarName: 'volcano-hypernodes',
+    label: 'HyperNodes',
+    listPath: volcanoRoutePaths.hyperNodesList,
+    detailPath: volcanoRoutePaths.hyperNodeDetail,
+    listRouteName: volcanoRouteNames.hyperNodesList,
+    detailRouteName: volcanoRouteNames.hyperNodeDetail,
+    ListComponent: HyperNodeList,
+    DetailComponent: HyperNodeDetail,
   },
   {
     sidebarName: 'volcano-podgroups',

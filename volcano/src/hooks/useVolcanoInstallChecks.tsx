@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import {
   isVolcanoCoreInstalled as checkVolcanoCoreInstallation,
   isVolcanoFlowInstalled as checkVolcanoFlowInstallation,
+  isVolcanoTopologyInstalled as checkVolcanoTopologyInstallation,
 } from '../volcanoInstallChecks';
 
 export function useVolcanoCoreInstalled() {
@@ -51,5 +52,24 @@ export function useVolcanoFlowInstalled() {
   return {
     isVolcanoFlowInstalled,
     isVolcanoFlowCheckLoading: isVolcanoFlowInstalled === null,
+  };
+}
+
+export function useVolcanoTopologyInstalled() {
+  const [isVolcanoTopologyInstalled, setIsVolcanoTopologyInstalled] = useState<boolean | null>(
+    null
+  );
+
+  useEffect(() => {
+    async function checkVolcanoTopologyInstalled() {
+      const isInstalled = await checkVolcanoTopologyInstallation();
+      setIsVolcanoTopologyInstalled(!!isInstalled);
+    }
+    checkVolcanoTopologyInstalled();
+  }, []);
+
+  return {
+    isVolcanoTopologyInstalled,
+    isVolcanoTopologyCheckLoading: isVolcanoTopologyInstalled === null,
   };
 }
