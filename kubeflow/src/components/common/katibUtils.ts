@@ -37,7 +37,9 @@ function isKatibErrorConditionType(type?: string): boolean {
   return (
     normalizedType.includes('failed') ||
     normalizedType.includes('error') ||
-    normalizedType.includes('invalid')
+    normalizedType.includes('invalid') ||
+    normalizedType.includes('killed') ||
+    normalizedType.includes('metricsunavailable')
   );
 }
 
@@ -149,16 +151,35 @@ export function getKatibBestTrial(
   })[0];
 }
 
+const TERMINAL_TRIAL_CONDITIONS = new Set([
+  'Succeeded',
+  'Failed',
+  'Killed',
+  'MetricsUnavailable',
+  'EarlyStopped',
+]);
+
 /**
  * Counts trials that are no longer running because they reached a terminal Katib condition.
  */
 export function getKatibTerminalTrialCount(trials: KatibTrialClass[]): number {
   return trials.filter(trial => {
-    const conditionType = trial.latestCondition?.type;
+    const condition = trial.latestCondition;
     return (
-      conditionType === 'Succeeded' ||
-      conditionType === 'Failed' ||
-      conditionType === 'EarlyStopped'
+      condition?.status === 'True' &&
+      condition.type !== undefined &&
+      TERMINAL_TRIAL_CONDITIONS.has(condition.type)
     );
   }).length;
+}
+
+/**
+ * Counts trials whose active latest condition is an error state (Failed, Killed, MetricsUnavailable, etc.).
+ */
+export function getKatibErrorTrialCount(trials: KatibTrialClass[]): number {
+  return trials.filter(
+    trial =>
+      trial.latestCondition?.status === 'True' &&
+      isKatibErrorConditionType(trial.latestCondition?.type)
+  ).length;
 }
