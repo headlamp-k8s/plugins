@@ -24,6 +24,7 @@ import { argoIcon } from '../../argoIcon';
 import { ArgoApplication, ManagedResource } from '../../resources/application';
 import { ArgoAppProject } from '../../resources/appproject';
 import ApplicationDetail from './Detail';
+import { getArgoConfigNamespace } from './openInArgoCD';
 import { getGraphStatus } from './statusHelpers';
 
 type ArgoGraphStatus = ReturnType<typeof getGraphStatus>;
@@ -234,7 +235,7 @@ export function buildArgoCDProjectGraph(
   for (const project of projects) {
     const projectApplications = applications.filter(
       application =>
-        application.metadata.namespace === project.metadata.namespace &&
+        getArgoConfigNamespace(application) === project.metadata.namespace &&
         (application.spec.project || 'default') === project.metadata.name
     );
     if (projectApplications.length === 0) continue;
