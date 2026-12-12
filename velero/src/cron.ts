@@ -16,8 +16,11 @@
 
 import { CronExpressionParser } from 'cron-parser';
 
-/** Optional Velero prefix: `CRON_TZ=<IANA timezone> <cron fields>`. */
-const CRON_TZ_PREFIX = /^CRON_TZ=(\S+)\s+(.+)$/;
+/**
+ * Optional Velero prefix: `CRON_TZ=<IANA timezone> <cron fields>`, or its alias `TZ=`.
+ * Velero parses schedules with robfig/cron, which accepts both.
+ */
+const CRON_TZ_PREFIX = /^(?:CRON_)?TZ=(\S+)\s+(.+)$/;
 
 /** Velero `@every <duration>` (Go time.ParseDuration units). */
 const EVERY_PREFIX = /^@every\s+(\S+)$/i;
@@ -37,7 +40,7 @@ const GO_DURATION_MS: Record<string, number> = {
 };
 
 /**
- * Splits an optional CRON_TZ= prefix from a Velero schedule expression.
+ * Splits an optional CRON_TZ= or TZ= prefix from a Velero schedule expression.
  * Returns the cron fields and timezone (UTC when no prefix is present).
  */
 export function parseVeleroCron(cronSchedule: string): { cron: string; tz: string } {
