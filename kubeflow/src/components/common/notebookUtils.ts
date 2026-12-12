@@ -72,6 +72,23 @@ export function getNotebookStatus(jsonData: any): NotebookStatus {
   const readyReplicas = jsonData?.status?.readyReplicas;
   const containerState = jsonData?.status?.containerState || {};
 
+  // A notebook being deleted has a deletionTimestamp set by the API server.
+  // Check this before the stopped annotation so a stopped notebook that is
+  // also being deleted shows "Terminating" rather than "Stopped".
+  if (jsonData?.metadata?.deletionTimestamp) {
+    return { label: 'Terminating', status: '', icon: 'mdi:timer-sand' };
+  }
+
+  // The controller scales a notebook to 0 replicas while it has the
+  // kubeflow-resource-stopped annotation, whatever its value. Ready replicas
+  // together with the annotation mean the notebook is still stopping.
+  if (jsonData?.metadata?.annotations?.['kubeflow-resource-stopped'] !== undefined) {
+    if (readyReplicas && readyReplicas > 0) {
+      return { label: 'Stopping', status: '', icon: 'mdi:stop-circle-outline' };
+    }
+    return { label: 'Stopped', status: '', icon: 'mdi:stop-circle-outline' };
+  }
+
   if (readyReplicas && readyReplicas > 0) {
     return { label: 'Running', status: 'success', icon: 'mdi:check-circle' };
   }
@@ -135,6 +152,22 @@ export function getNotebookStatus(jsonData: any): NotebookStatus {
   }
 
   return { label: 'Pending', status: '', icon: 'mdi:clock-outline' };
+}
+
+/**
+ * Returns whether a derived NotebookStatus represents a pending/starting state.
+ * Excludes Running, Stopped, Stopping, Terminating, and error states.
+ */
+export function isNotebookPending({ label, status }: NotebookStatus): boolean {
+  return (
+    label === 'Pending' ||
+    label === 'Waiting' ||
+    (!status &&
+      label !== 'Running' &&
+      label !== 'Stopped' &&
+      label !== 'Stopping' &&
+      label !== 'Terminating')
+  );
 }
 
 /**
