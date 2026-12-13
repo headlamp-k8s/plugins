@@ -124,14 +124,21 @@ export function Dashboard() {
   }, [clusterPolicies, policies, policyReports, clusterPolicyReports]);
 
   const statusData = useMemo(() => {
+    const statusLabels: Record<PolicyResultStatus, string> = {
+      pass: t('Pass'),
+      fail: t('Fail'),
+      warn: t('Warn'),
+      error: t('Error'),
+      skip: t('Skip'),
+    };
     return (['pass', 'fail', 'warn', 'error', 'skip'] as PolicyResultStatus[])
       .filter(s => stats.counts[s] > 0)
       .map(status => ({
-        name: status.charAt(0).toUpperCase() + status.slice(1),
+        name: statusLabels[status],
         value: stats.counts[status],
         color: STATUS_COLORS[status],
       }));
-  }, [stats.counts]);
+  }, [stats.counts, t]);
 
   const categoryData = useMemo(() => {
     return Array.from(stats.byCategory.entries())
