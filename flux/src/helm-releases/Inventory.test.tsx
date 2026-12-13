@@ -118,4 +118,47 @@ describe('parseHelmTemplate', () => {
       { kind: 'ConfigMap', apiVersion: 'v1', hasNamespace: true },
     ]);
   });
+
+  it.each([
+    ['at the root', ''],
+    ['with indented root keys', '  '],
+  ])('does not read the pod template metadata as the root metadata %s', (_, indent) => {
+    const yaml = [
+      'apiVersion: apps/v1',
+      'kind: Deployment',
+      'metadata:',
+      '  name: demo',
+      'spec:',
+      '  template:',
+      '    metadata:',
+      '      namespace: other',
+      '      labels:',
+      '        app: demo',
+    ]
+      .map(line => indent + line)
+      .join('\n');
+
+    expect(parseHelmTemplate(template(yaml))).toEqual([
+      { kind: 'Deployment', apiVersion: 'apps/v1', hasNamespace: false },
+    ]);
+  });
+
+  it('finds the root keys when spec comes before them', () => {
+    const yaml = [
+      'spec:',
+      '  template:',
+      '    metadata:',
+      '      labels:',
+      '        app: demo',
+      'metadata:',
+      '  name: demo',
+      '  namespace: default',
+      'kind: Deployment',
+      'apiVersion: apps/v1',
+    ].join('\n');
+
+    expect(parseHelmTemplate(template(yaml))).toEqual([
+      { kind: 'Deployment', apiVersion: 'apps/v1', hasNamespace: true },
+    ]);
+  });
 });

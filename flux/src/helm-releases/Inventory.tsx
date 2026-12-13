@@ -221,25 +221,38 @@ function parseHelmTemplateDocument(lines: string[]): HelmTemplateResource {
   let hasNamespace = false;
   let isParsingMetadata = false;
 
-  // The root keys of the document are at the indentation of its first
-  // apiVersion, kind or metadata key.
-  const rootKeyLine = lines.find(line => /^\s*(apiVersion|kind|metadata):/.test(line));
-  const indent = rootKeyLine?.match(/^\s*/)?.[0] ?? '';
+  // The root keys of the document are at the shallowest indentation of its
+  // apiVersion, kind and metadata keys. Nested keys, such as the metadata of
+  // a pod template, are always indented further.
+  const indent = lines
+    .map(line => line.match(/^(\s*)(apiVersion|kind|metadata):/)?.[1])
+    .filter((lineIndent): lineIndent is string => lineIndent !== undefined)
+    .reduce<string | undefined>(
+      (shallowest, lineIndent) =>
+        shallowest === undefined || lineIndent.length < shallowest.length ? lineIndent : shallowest,
+      undefined
+    );
+  if (indent === undefined) {
+    return { kind, apiVersion, hasNamespace };
+  }
 
   for (const line of lines) {
+    if (isParsingMetadata) {
+      if (line.startsWith(indent + ' ') || line.trim() === '') {
+        if (line.includes('namespace: ')) {
+          hasNamespace = true;
+        }
+        continue;
+      }
+      isParsingMetadata = false;
+    }
+
     if (line.startsWith(indent + 'apiVersion: ')) {
       apiVersion = apiVersion || line.replace(indent + 'apiVersion: ', '');
     } else if (line.startsWith(indent + 'kind: ')) {
       kind = kind || line.replace(indent + 'kind: ', '');
     } else if (line.startsWith(indent + 'metadata:')) {
       isParsingMetadata = true;
-    } else if (isParsingMetadata) {
-      if (line.includes('namespace: ')) {
-        hasNamespace = true;
-        break;
-      } else if (!line.startsWith(indent + ' ')) {
-        break;
-      }
     }
   }
 
