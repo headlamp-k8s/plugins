@@ -15,9 +15,10 @@
  */
 
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { Base64 } from 'js-base64';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryNameLink } from './Inventory';
+import { inventoryNameLink, parseHelmTemplate } from './Inventory';
 
 vi.mock('../common/Table', () => ({ default: () => null }));
 
@@ -56,5 +57,60 @@ describe('helm-releases inventoryNameLink', () => {
 
   it('still links a namespaced resource that has a namespace', () => {
     expect(React.isValidElement(inventoryNameLink(namespacedRoleItem()))).toBe(true);
+  });
+});
+
+const tpl = (yaml: string) => ({ data: Base64.encode(yaml) });
+
+describe('helm-releases parseHelmTemplate', () => {
+  it('parses a single resource', () => {
+    const result = parseHelmTemplate(
+      tpl('apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: demo\n')
+    );
+    expect(result).toEqual([{ kind: 'ServiceAccount', apiVersion: 'v1', hasNamespace: false }]);
+  });
+
+  it('returns every resource in a multi-document template', () => {
+    const yaml = [
+      'apiVersion: v1',
+      'kind: ServiceAccount',
+      'metadata:',
+      '  name: demo',
+      '---',
+      'apiVersion: rbac.authorization.k8s.io/v1',
+      'kind: ClusterRole',
+      'metadata:',
+      '  name: demo',
+    ].join('\n');
+    expect(parseHelmTemplate(tpl(yaml))).toEqual([
+      { kind: 'ServiceAccount', apiVersion: 'v1', hasNamespace: false },
+      { kind: 'ClusterRole', apiVersion: 'rbac.authorization.k8s.io/v1', hasNamespace: false },
+    ]);
+  });
+
+  it('parses indented templates inside a Helm conditional', () => {
+    const yaml = [
+      '{{- if .Values.enabled }}',
+      '  apiVersion: v1',
+      '  kind: ConfigMap',
+      '  metadata:',
+      '    name: demo',
+      '    namespace: default',
+      '{{- end }}',
+    ].join('\n');
+    expect(parseHelmTemplate(tpl(yaml))).toEqual([
+      { kind: 'ConfigMap', apiVersion: 'v1', hasNamespace: true },
+    ]);
+  });
+
+  it('finds kind when it comes after metadata', () => {
+    const yaml = 'apiVersion: v1\nmetadata:\n  name: demo\nkind: Secret\n';
+    expect(parseHelmTemplate(tpl(yaml))).toEqual([
+      { kind: 'Secret', apiVersion: 'v1', hasNamespace: false },
+    ]);
+  });
+
+  it('skips documents without a kind and ignores empty documents', () => {
+    expect(parseHelmTemplate(tpl('---\n# only a comment\n---\n'))).toEqual([]);
   });
 });

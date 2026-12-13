@@ -69,7 +69,7 @@ export function HelmInventory(props: Readonly<{ name: string; namespace: string 
         })
         .then(data => {
           const helmData = JSON.parse(data);
-          const resourceKinds = helmData.chart.templates.map(template =>
+          const resourceKinds = helmData.chart.templates.flatMap(template =>
             parseHelmTemplate(template)
           );
           const filteredResourceKinds = [];
@@ -175,52 +175,88 @@ function getLatestSecret(secrets) {
   return latestSecret;
 }
 
+interface ParsedHelmResource {
+  kind: string;
+  apiVersion: string;
+  hasNamespace: boolean;
+}
+
+function isIgnorableLine(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed === '' || trimmed.startsWith('#') || trimmed.startsWith('{{');
+}
+
+function getIndent(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
 /**
- * Parses a Helm template string and returns an object with the following properties:
+ * Parses a Helm template string and returns an array with one object for each resource
+ * found in it. Each object has the following properties:
  * - `kind`: The kind of resource the template will create.
  * - `apiVersion`: The API version of the resource.
  * - `hasNamespace`: A boolean indicating whether the resource has a namespace.
  *
- * The Helm template string is expected to contain a GoLang template for a YAML document with the
- * standard Kubernetes metadata  fields. The function returns the first
- * occurrence of each of the above properties. If the properties are not found,
- * the function returns an object with empty strings for `kind` and `apiVersion`,
- * and `false` for `hasNamespace`.
+ * The Helm template string is expected to contain a GoLang template for one or more YAML
+ * documents with the standard Kubernetes metadata  fields. For each document the function
+ * returns the first occurrence of each of the above properties. Documents without a
+ * `kind` and an `apiVersion` are skipped.
  *
  * @param template A Helm template string encoded in base64.
- * @returns An object with the kind, apiVersion, and hasNamespace of the resource.
+ * @returns An array with the kind, apiVersion, and hasNamespace of each resource.
  */
-function parseHelmTemplate(template): {
-  kind: string;
-  apiVersion: string;
-  hasNamespace: boolean;
-} {
+export function parseHelmTemplate(template): ParsedHelmResource[] {
   const decodedTemplate = Base64.decode(template.data);
   const lines = decodedTemplate.split(/\r?\n/);
 
-  let apiVersion = '';
-  let kind = '';
-  let hasNamespace = false;
-  let isParsingMetadata = false;
-
+  const documents: string[][] = [[]];
   for (const line of lines) {
-    if (line.startsWith('apiVersion: ')) {
-      apiVersion = apiVersion || line.replace('apiVersion: ', '');
-    } else if (line.startsWith('kind: ')) {
-      kind = kind || line.replace('kind: ', '');
-    } else if (line.startsWith('metadata:')) {
-      isParsingMetadata = true;
-    } else if (isParsingMetadata) {
-      if (line.includes('namespace: ')) {
-        hasNamespace = true;
-        break;
-      } else if (!line.startsWith(' ')) {
-        break;
-      }
+    if (/^---(\s.*)?$/.test(line)) {
+      documents.push([]);
+    } else {
+      documents[documents.length - 1].push(line);
     }
   }
 
-  return { kind, apiVersion, hasNamespace };
+  const resources: ParsedHelmResource[] = [];
+
+  for (const documentLines of documents) {
+    const contentLines = documentLines.filter(line => !isIgnorableLine(line));
+    if (contentLines.length === 0) {
+      continue;
+    }
+
+    const rootIndent = getIndent(contentLines[0]);
+
+    let apiVersion = '';
+    let kind = '';
+    let hasNamespace = false;
+    let isParsingMetadata = false;
+
+    for (const line of contentLines) {
+      const indent = getIndent(line);
+      const trimmed = line.trim();
+
+      if (indent === rootIndent) {
+        isParsingMetadata = false;
+        if (trimmed.startsWith('apiVersion:')) {
+          apiVersion = apiVersion || trimmed.slice('apiVersion:'.length).trim();
+        } else if (trimmed.startsWith('kind:')) {
+          kind = kind || trimmed.slice('kind:'.length).trim();
+        } else if (trimmed.startsWith('metadata:')) {
+          isParsingMetadata = true;
+        }
+      } else if (isParsingMetadata && indent > rootIndent && trimmed.startsWith('namespace:')) {
+        hasNamespace = true;
+      }
+    }
+
+    if (kind && apiVersion) {
+      resources.push({ kind, apiVersion, hasNamespace });
+    }
+  }
+
+  return resources;
 }
 
 /**
