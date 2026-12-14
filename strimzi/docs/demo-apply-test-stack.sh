@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Apply the Strimzi test stack from test-files/ (ZooKeeper ephemeral sample).
+# Apply the Strimzi test stack from test-files/ (KRaft sample for Strimzi 1.0+).
 # Run from anywhere; resolves paths relative to this script.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_FILES="${SCRIPT_DIR}/../test-files"
 NS="strimzi-headlamp-test"
-KAFKA_NAME="strimzi-demo-zk"
+KAFKA_NAME="strimzi-demo-kraft"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-15m}"
 
 if ! command -v kubectl >/dev/null 2>&1; then
@@ -22,8 +22,8 @@ fi
 echo "==> Applying namespace"
 kubectl apply -f "${TEST_FILES}/namespace.yaml"
 
-echo "==> Applying Kafka (ZooKeeper ephemeral): ${KAFKA_NAME}"
-kubectl apply -f "${TEST_FILES}/kafka/zookeeper-ephemeral.yaml"
+echo "==> Applying Kafka, topics and users (KRaft, Strimzi 1.0+): ${KAFKA_NAME}"
+kubectl apply -n "${NS}" -f "${TEST_FILES}/strimzi-1/kraft/"
 
 echo "==> Waiting for Kafka Ready (timeout ${WAIT_TIMEOUT}) ..."
 if kubectl wait "kafka/${KAFKA_NAME}" -n "${NS}" --for=condition=Ready --timeout="${WAIT_TIMEOUT}"; then
@@ -34,10 +34,6 @@ else
   echo "    kubectl describe kafka ${KAFKA_NAME} -n ${NS}" >&2
   exit 1
 fi
-
-echo "==> Applying KafkaTopic + KafkaUser (ZK cluster label)"
-kubectl apply -f "${TEST_FILES}/topics/topic-basic-zk.yaml"
-kubectl apply -f "${TEST_FILES}/users/user-scram-zk.yaml"
 
 echo ""
 echo "Done. Next steps:"
