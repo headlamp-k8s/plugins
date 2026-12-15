@@ -18,12 +18,13 @@ import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 
 const request = ApiProxy.request;
 
-export async function isOpenCostInstalled() {
+export async function isOpenCostInstalled(cluster?: string) {
   const queryParams = new URLSearchParams();
   queryParams.append('labelSelector', 'app.kubernetes.io/name=opencost');
 
   const response = await request(`/api/v1/services?${queryParams.toString()}`, {
     method: 'GET',
+    ...(cluster ? { cluster } : {}),
   });
 
   if (response.items && response.items.length > 0) {
@@ -43,11 +44,12 @@ export function fetchOpencostData(
   serviceName: string,
   window: string,
   resource: string,
-  accumulate: boolean
+  accumulate: boolean,
+  cluster?: string
 ) {
   const url = `/api/v1/namespaces/${namespace}/services/${serviceName}/proxy/allocation?window=${window}&aggregate=${resource}&step=1d&accumulate=${accumulate.toString()}`;
 
-  return request(url).then(data => {
+  return request(url, cluster ? { cluster } : undefined).then(data => {
     return data;
   });
 }
