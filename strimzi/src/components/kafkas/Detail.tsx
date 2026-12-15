@@ -23,6 +23,7 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import { Kafka } from '../../resources/kafka';
+import { KafkaNodePoolsSection } from '../nodepools/KafkaNodePoolsSection';
 
 export function KafkaDetail(props: { namespace?: string; name?: string }) {
   const params = useParams<{ namespace: string; name: string }>();
@@ -60,6 +61,9 @@ export function KafkaDetail(props: { namespace?: string; name?: string }) {
                   </SectionBox>
                 ),
               },
+              ...(item.nodePoolNames.length > 0
+                ? [{ id: 'nodepools', section: <KafkaNodePoolsSection kafka={item} /> }]
+                : []),
               {
                 id: 'conditions',
                 section: <ConditionsSection resource={item?.jsonData} />,

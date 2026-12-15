@@ -4,7 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Kafka Node Pools list and detail pages, with a Scale action
+- Node pools section on the Kafka cluster detail page
+
 ### Fixed
+- Kafka Clusters list showed N/A replicas for clusters that use node pools
 - Crash on the Kafka Topics and Users pages when the Kafka cluster list was still loading
 
 ## [0.3.9] - 2026-03-07

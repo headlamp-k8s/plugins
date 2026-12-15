@@ -15,6 +15,7 @@
  */
 
 import { KubeObject, KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import { kafkaReplicasText } from '../utils/nodePool';
 import { StrimziStatus } from './common';
 
 /**
@@ -26,7 +27,7 @@ import { StrimziStatus } from './common';
 export interface KafkaSpec {
   kafka: {
     version?: string;
-    replicas: number;
+    replicas?: number;
     listeners: Array<{
       name: string;
       port: number;
@@ -58,9 +59,13 @@ export interface KafkaSpec {
 /**
  * @see https://strimzi.io/docs/operators/latest/full/configuring.html#type-Kafka-reference
  */
+export interface KafkaStatus extends StrimziStatus {
+  kafkaNodePools?: Array<{ name: string }>;
+}
+
 export interface KafkaInterface extends KubeObjectInterface {
   spec: KafkaSpec;
-  status?: StrimziStatus;
+  status?: KafkaStatus;
 }
 
 /**
@@ -104,11 +109,11 @@ export class Kafka extends KubeObject<KafkaInterface> {
     return this.spec?.zookeeper?.replicas;
   }
 
+  get nodePoolNames(): string[] {
+    return (this.status?.kafkaNodePools ?? []).map(pool => pool.name);
+  }
+
   get replicasDisplay(): string {
-    const zk = this.zookeeperReplicas;
-    const k = this.kafkaReplicas;
-    if (zk !== undefined) return `${zk} Zookeeper / ${k} Kafka`;
-    if (k !== undefined) return String(k);
-    return 'N/A';
+    return kafkaReplicasText(this.zookeeperReplicas, this.kafkaReplicas, this.nodePoolNames.length);
   }
 }

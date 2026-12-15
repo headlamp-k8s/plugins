@@ -24,6 +24,8 @@ import { Icon } from '@iconify/react';
 import React from 'react';
 import { KafkaDetail } from './components/kafkas/Detail';
 import { KafkaList } from './components/KafkaList';
+import { KafkaNodePoolList } from './components/KafkaNodePoolList';
+import { KafkaNodePoolDetail } from './components/nodepools/Detail';
 import { KafkaTopicDetail } from './components/topics/Detail';
 import { KafkaTopicList } from './components/KafkaTopicList';
 import { KafkaUserDetail } from './components/users/Detail';
@@ -55,6 +57,14 @@ registerRoute({
   name: 'Kafka Clusters',
   exact: true,
   component: safe(KafkaList),
+});
+
+registerRoute({
+  path: '/strimzi/nodepools',
+  sidebar: 'nodepools',
+  name: 'Kafka Node Pools',
+  exact: true,
+  component: safe(KafkaNodePoolList),
 });
 
 registerRoute({
@@ -96,6 +106,14 @@ registerRoute({
   name: 'Kafka Cluster',
   exact: true,
   component: safe(KafkaDetail),
+});
+
+registerRoute({
+  path: '/strimzi/nodepools/:namespace/:name',
+  sidebar: 'nodepools',
+  name: 'Kafka Node Pool',
+  exact: true,
+  component: safe(KafkaNodePoolDetail),
 });
 
 registerRoute({
@@ -148,6 +166,13 @@ registerSidebarEntry({
 
 registerSidebarEntry({
   parent: 'strimzi',
+  name: 'nodepools',
+  label: 'Kafka Node Pools',
+  url: '/strimzi/nodepools',
+});
+
+registerSidebarEntry({
+  parent: 'strimzi',
   name: 'topics',
   label: 'Kafka Topics',
   url: '/strimzi/topics',
@@ -182,6 +207,11 @@ const STRIMZI_BLUE = 'rgb(0, 132, 255)';
 
 registerKindIcon('Kafka', {
   icon: <Icon icon="mdi:server-network" width="70%" height="70%" />,
+  color: STRIMZI_BLUE,
+});
+
+registerKindIcon('KafkaNodePool', {
+  icon: <Icon icon="mdi:server" width="70%" height="70%" />,
   color: STRIMZI_BLUE,
 });
 

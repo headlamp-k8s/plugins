@@ -11,6 +11,11 @@ A Headlamp plugin for managing Strimzi (Apache Kafka on Kubernetes) resources di
 ## ✨ Features
 
 - **Kafka Clusters**: View Kafka cluster resources with KRaft/ZooKeeper mode detection
+- **Kafka Node Pools**: View the `KafkaNodePool` resources of each cluster
+  - List pools with their Kafka cluster, desired replicas, roles, node IDs and storage
+  - Detail page shows storage volumes, resources, conditions and events
+  - The Kafka cluster page lists its node pools
+  - Scale a pool through its scale subresource
 - **Kafka Topics**: Full CRUD operations (Create, Read, Update, Delete)
   - Create topics with custom partitions, replicas, retention, and compression
   - Edit topic configurations (partitions, replicas, retention, min ISR)
