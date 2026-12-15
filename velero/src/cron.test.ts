@@ -28,6 +28,13 @@ describe('parseVeleroCron', () => {
       tz: 'America/New_York',
     });
   });
+
+  test('extracts the TZ= prefix that Velero also accepts', () => {
+    expect(parseVeleroCron('TZ=Asia/Tokyo 0 1 * * *')).toEqual({
+      cron: '0 1 * * *',
+      tz: 'Asia/Tokyo',
+    });
+  });
 });
 
 describe('getNextScheduledRun', () => {
@@ -43,6 +50,13 @@ describe('getNextScheduledRun', () => {
     const next = getNextScheduledRun('CRON_TZ=UTC 0 8 * * *', from);
 
     expect(next?.toISOString()).toBe('2026-07-05T08:00:00.000Z');
+  });
+
+  test('parses TZ= schedules in their timezone', () => {
+    const from = new Date('2026-07-05T06:00:00Z');
+    const next = getNextScheduledRun('TZ=Asia/Tokyo 0 1 * * *', from);
+
+    expect(next?.toISOString()).toBe('2026-07-05T16:00:00.000Z');
   });
 
   test('parses Velero @every interval schedules', () => {
