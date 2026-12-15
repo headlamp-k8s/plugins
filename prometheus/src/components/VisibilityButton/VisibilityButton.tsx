@@ -24,6 +24,8 @@ import {
   disableMetrics,
   enableMetrics,
   getConfigStore,
+  isPrometheusSettingDisabled,
+  isPrometheusSettingHidden,
   supportsPrometheusMetrics,
 } from '../../util';
 
@@ -50,6 +52,8 @@ export function VisibilityButton(props: VisibilityButtonProps) {
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();
   const isEnabled = clusterConfig?.[cluster]?.isMetricsEnabled || false;
+  const hidden = isPrometheusSettingHidden(cluster, 'isMetricsEnabled');
+  const disabled = isPrometheusSettingDisabled(cluster, 'isMetricsEnabled');
 
   const [description, icon] = React.useMemo(() => {
     if (isEnabled) {
@@ -58,7 +62,7 @@ export function VisibilityButton(props: VisibilityButtonProps) {
     return [t('Show Prometheus metrics'), 'mdi:chart-box'];
   }, [isEnabled, t]);
 
-  if (!supportsPrometheusMetrics(resource)) {
+  if (!supportsPrometheusMetrics(resource) || hidden) {
     return null;
   }
 
@@ -76,6 +80,7 @@ export function VisibilityButton(props: VisibilityButtonProps) {
         value="toggle-metrics"
         aria-label={description}
         onClick={handleToggle}
+        disabled={disabled}
         selected={isEnabled}
         size="small"
       >

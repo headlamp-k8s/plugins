@@ -15,7 +15,7 @@
  */
 
 import { Link, ResourceListView, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useVeleroNamespace } from '../../config';
+import { getVeleroNamespaceListOptions, useVeleroNamespaceRequests } from '../../config';
 import { VeleroBackupStorageLocation } from '../../resources/storage';
 import { getStorageStatusColor } from '../../utils/status';
 import { veleroListFilterFunction } from '../../utils/veleroListFilter';
@@ -23,8 +23,10 @@ import { veleroRouteNames } from '../../utils/veleroRoutes';
 import { VeleroInstallCheck } from '../common/VeleroInstallCheck';
 
 function BslListContent() {
-  const veleroNamespace = useVeleroNamespace();
-  const [locations, error] = VeleroBackupStorageLocation.useList({ namespace: veleroNamespace });
+  const namespaceRequests = useVeleroNamespaceRequests();
+  const [locations, error] = VeleroBackupStorageLocation.useList(
+    getVeleroNamespaceListOptions(namespaceRequests)
+  );
 
   return (
     <ResourceListView

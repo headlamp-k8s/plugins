@@ -24,7 +24,7 @@ import BackupDetail from './components/backups/Detail';
 import BslDetail from './components/bsl/Detail';
 import RestoreDetail from './components/restores/Detail';
 import ScheduleDetail from './components/schedules/Detail';
-import { useVeleroNamespace } from './config';
+import { getVeleroNamespaceListOptions, useVeleroNamespaceRequests } from './config';
 import {
   backupMapStatus,
   type MapObjectRef,
@@ -121,8 +121,8 @@ export const veleroMapSource: GraphSource = {
   icon: <Icon icon={veleroIconName} width="100%" height="100%" />,
   isEnabledByDefault: true,
   useData() {
-    const veleroNamespace = useVeleroNamespace();
-    const listOpts = { namespace: veleroNamespace };
+    const namespaceRequests = useVeleroNamespaceRequests();
+    const listOpts = getVeleroNamespaceListOptions(namespaceRequests);
 
     const [schedules, schedulesError] = VeleroSchedule.useList(listOpts);
     const [backups, backupsError] = VeleroBackup.useList(listOpts);

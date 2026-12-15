@@ -32,6 +32,19 @@
     ]
   },
   "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policyEngineHealthEnabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Policy Engine Health",
+          "description": "Show live admission metrics on the Overview page. Requires Prometheus on this cluster."
+        }
+      }
+    },
     "i18n": [
       "en",
       "de",

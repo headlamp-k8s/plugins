@@ -25,6 +25,7 @@ import { SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, TextField, Typography } from '@mui/material';
 import Applications from './applications';
 import ApplicationDetailView from './applications/ApplicationDetailView';
+import { hasSchemaSettingsAPI } from './config';
 import { DEFAULT_UCP_API_VERSION, PLUGIN_NAME } from './constants';
 import Environments from './environments';
 import EnvironmentDetailView from './environments/EnvironmentDetailView';
@@ -207,7 +208,9 @@ function RadiusPluginSettingsComponent(
 }
 
 // Register plugin settings
-registerPluginSettings(PLUGIN_NAME, RadiusPluginSettingsComponent, true);
+if (!hasSchemaSettingsAPI()) {
+  registerPluginSettings(PLUGIN_NAME, RadiusPluginSettingsComponent, true);
+}
 
 // Register environment detail route
 registerRoute({

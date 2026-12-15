@@ -24,6 +24,30 @@
     "plugins"
   ],
   "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "displayOnlyOfficialPlugins": {
+          "type": "boolean",
+          "default": true,
+          "title": "Display only official plugins",
+          "description": "Show only official packages from Artifact Hub."
+        },
+        "displayOnlyVerifiedPlugins": {
+          "type": "boolean",
+          "default": true,
+          "title": "Display only verified plugins",
+          "description": "Show only packages from verified publishers on Artifact Hub."
+        },
+        "displayOnlyAksOptimizedPlugins": {
+          "type": "boolean",
+          "default": true,
+          "title": "Display only AKS optimized Plugins"
+        }
+      }
+    },
     "i18n": [
       "en",
       "de",

@@ -106,6 +106,8 @@ export interface SettingsPageProps {
 
   /** Available AI tools to display as toggles. */
   tools?: ToolInfo[];
+  /** Whether the AI tools controls are read-only by an administrator. */
+  toolsDisabled?: boolean;
   /** Returns whether the given tool is enabled. */
   isToolEnabled?: (toolId: string) => boolean;
   /** Callback when a tool toggle is flipped. */
@@ -143,15 +145,27 @@ export interface SettingsPageProps {
   defaultHolmesServiceName?: string;
   /** Default Holmes port. */
   defaultHolmesPort?: number;
+  /** Holmes settings hidden by an administrator. */
+  hiddenHolmesFields?: Array<'holmesNamespace' | 'holmesServiceName' | 'holmesPort'>;
+  /** Holmes settings made read-only by an administrator. */
+  disabledHolmesFields?: Array<'holmesNamespace' | 'holmesServiceName' | 'holmesPort'>;
 
   // --- Preview / Test mode ---
 
   /** Whether the preview features are enabled. */
   previewEnabled?: boolean;
+  /** Whether the preview control is visible. */
+  previewVisible?: boolean;
+  /** Whether the preview control is read-only. */
+  previewDisabled?: boolean;
   /** Callback when preview toggle changes. */
   onPreviewChange?: (enabled: boolean) => void;
   /** Whether scheduled proactive diagnosis is enabled. */
   proactiveDiagnosisEnabled?: boolean;
+  /** Whether the diagnosis control is visible. */
+  proactiveDiagnosisVisible?: boolean;
+  /** Whether the diagnosis control is read-only. */
+  proactiveDiagnosisDisabled?: boolean;
   /** Callback when the proactive diagnosis toggle changes. */
   onProactiveDiagnosisChange?: (enabled: boolean) => void;
   /** Whether test mode is active. */
@@ -223,6 +237,7 @@ export function SettingsPage({
   dismissedProviders,
   onDismissProviders,
   tools,
+  toolsDisabled = false,
   isToolEnabled: isToolEnabledFn,
   onToolToggle,
   isRunningAsApp = false,
@@ -235,9 +250,15 @@ export function SettingsPage({
   defaultHolmesNamespace,
   defaultHolmesServiceName,
   defaultHolmesPort,
+  hiddenHolmesFields,
+  disabledHolmesFields,
   previewEnabled,
+  previewVisible = true,
+  previewDisabled = false,
   onPreviewChange,
   proactiveDiagnosisEnabled = false,
+  proactiveDiagnosisVisible = true,
+  proactiveDiagnosisDisabled = false,
   onProactiveDiagnosisChange,
   isTestMode,
   onTestModeChange,
@@ -375,11 +396,12 @@ export function SettingsPage({
         />
       )}
 
-      {(onPreviewChange || onProactiveDiagnosisChange) && (
+      {((onPreviewChange && previewVisible) ||
+        (onProactiveDiagnosisChange && proactiveDiagnosisVisible)) && (
         <SectionWrapper title={t('Features')}>
           <SettingsTable
             rows={[
-              ...(onPreviewChange
+              ...(onPreviewChange && previewVisible
                 ? [
                     {
                       name: (
@@ -401,6 +423,7 @@ export function SettingsPage({
                       value: (
                         <Switch
                           checked={previewEnabled ?? true}
+                          disabled={previewDisabled}
                           onChange={event => onPreviewChange(event.target.checked)}
                           inputProps={{
                             'aria-labelledby': `${settingsId}-preview-label`,
@@ -411,7 +434,7 @@ export function SettingsPage({
                     },
                   ]
                 : []),
-              ...(onProactiveDiagnosisChange
+              ...(onProactiveDiagnosisChange && proactiveDiagnosisVisible
                 ? [
                     {
                       name: (
@@ -431,6 +454,7 @@ export function SettingsPage({
                       value: (
                         <Switch
                           checked={proactiveDiagnosisEnabled}
+                          disabled={proactiveDiagnosisDisabled}
                           onChange={event => onProactiveDiagnosisChange(event.target.checked)}
                           inputProps={{
                             'aria-labelledby': `${settingsId}-diagnosis-label`,
@@ -450,6 +474,7 @@ export function SettingsPage({
           tools={tools}
           isToolEnabled={isToolEnabledFn}
           onToolToggle={onToolToggle}
+          disabled={toolsDisabled}
           SectionWrapper={SectionWrapper}
           SettingsTable={SettingsTable}
         />
@@ -477,6 +502,8 @@ export function SettingsPage({
           defaultNamespace={defaultHolmesNamespace}
           defaultServiceName={defaultHolmesServiceName}
           defaultPort={defaultHolmesPort}
+          hiddenFields={hiddenHolmesFields}
+          disabledFields={disabledHolmesFields}
           SectionWrapper={SectionWrapper}
         />
       )}

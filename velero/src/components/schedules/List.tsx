@@ -20,7 +20,11 @@ import { Link, ResourceListView, StatusLabel } from '@kinvolk/headlamp-plugin/li
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { Box, Button } from '@mui/material';
 import { useState } from 'react';
-import { useVeleroNamespace } from '../../config';
+import {
+  getVeleroNamespaceListOptions,
+  useVeleroNamespace,
+  useVeleroNamespaceRequests,
+} from '../../config';
 import { resolveEveryRunAnchor, scheduleBackupLookupKey } from '../../coverage';
 import { formatNextScheduledRun } from '../../cron';
 import { useVeleroAccess } from '../../hooks/useVeleroAccess';
@@ -35,14 +39,15 @@ import type { ScheduleCreateInput } from './createTypes';
 
 function ScheduleListContent() {
   const veleroNamespace = useVeleroNamespace();
+  const namespaceRequests = useVeleroNamespaceRequests();
   // Pin form lookups + create POST to the same write-target cluster.
   const cluster = getCluster() || undefined;
   const { loading: accessLoading, canCreateSchedule } = useVeleroAccess();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const { latestBackupBySchedule, loading: backupsLoading, error: backupsError } = useVeleroData();
-  const [schedules, schedulesError] = VeleroSchedule.useList({
-    namespace: veleroNamespace,
-  });
+  const [schedules, schedulesError] = VeleroSchedule.useList(
+    getVeleroNamespaceListOptions(namespaceRequests)
+  );
   const [namespacesList] = K8s.ResourceClasses.Namespace.useList({ cluster });
   const namespaces = namespacesList ? namespacesList.map(ns => ns.getName()) : [];
 
@@ -177,7 +182,7 @@ function ScheduleListContent() {
             return (
               <Link
                 routeName={veleroRouteNames.backupDetail}
-                params={{ namespace: veleroNamespace, name: last.name }}
+                params={{ namespace: last.namespace ?? schedule.getNamespace(), name: last.name }}
                 activeCluster={schedule.cluster}
               >
                 {last.name}

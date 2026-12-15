@@ -30,10 +30,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { configStore } from '../config';
+import { useKyvernoConfig } from '../config';
 import { KyvernoClusterPolicy, KyvernoPolicy } from '../resources/kyvernoPolicy';
-
-const useKyvernoConfig = configStore.useConfig();
 import { ClusterPolicyReport, PolicyReport, PolicyResultStatus } from '../resources/policyReport';
 import { MetricCard } from './common';
 import { PolicyEngineHealth } from './PolicyEngineHealth';
