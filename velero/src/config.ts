@@ -15,8 +15,10 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import packageMetadata from '../package.json';
 
 /** Exact package name used to resolve layered Headlamp settings. */
 export const PLUGIN_NAME = '@headlamp-k8s/velero';
@@ -43,6 +45,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 
 /** True when the host supports schema-generated settings. */
 export function hasSchemaSettingsAPI(): boolean {
@@ -54,11 +59,9 @@ export function getConfigStore(): HeadlampPlugin.ConfigStore<VeleroPluginConfig>
   return new HeadlampPlugin.ConfigStore<VeleroPluginConfig>(PLUGIN_NAME);
 }
 
-const NAMESPACE_PATTERN = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
-
 /** Test whether a value can safely be used as a Kubernetes namespace path segment. */
 export function isValidVeleroNamespace(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 63 && NAMESPACE_PATTERN.test(value);
+  return typeof value === 'string' && validateSettings({ veleroNamespace: value });
 }
 
 /** Resolve and validate a namespace from plugin config. */

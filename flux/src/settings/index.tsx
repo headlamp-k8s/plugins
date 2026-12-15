@@ -20,8 +20,10 @@ import { Typography } from '@mui/material';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
+import Ajv from 'ajv';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { useSelector } from 'react-redux';
+import packageMetadata from '../../package.json';
 
 interface AutoSaveSwitchProps {
   label: string;
@@ -140,6 +142,16 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
+
+function isValidFluxSetting<K extends keyof PluginConfig>(
+  key: K,
+  value: unknown
+): value is PluginConfig[K] {
+  return value !== undefined && validateSettings({ [key]: value });
+}
 
 function isManaged(key: keyof PluginConfig, clusterName?: string): boolean {
   return (
@@ -164,9 +176,16 @@ export function getFluxSetting<K extends keyof PluginConfig>(
     clusterName ?? HeadlampPlugin.Utils.getCluster() ?? undefined
   );
   if (effective !== undefined) {
-    return effective as PluginConfig[K];
+    return isValidFluxSetting(key, effective) ? effective : DEFAULT_CONFIG[key];
   }
-  return isManaged(key, clusterName) ? undefined : config?.[key];
+  if (isManaged(key, clusterName)) {
+    return undefined;
+  }
+  const stored = config?.[key];
+  if (stored === undefined) {
+    return undefined;
+  }
+  return isValidFluxSetting(key, stored) ? stored : DEFAULT_CONFIG[key];
 }
 
 export function isFluxSettingHidden(key: keyof PluginConfig): boolean {
@@ -252,8 +271,12 @@ export function FluxSettings() {
     ) {
       return;
     }
+    const latestStored = store.get()?.allowFluxManagedActions ?? {};
     handleSave({
-      allowFluxManagedActions: { ...store.get()?.allowFluxManagedActions, [cluster]: allowed },
+      allowFluxManagedActions: {
+        ...latestStored,
+        [cluster]: allowed,
+      },
     });
   }
 

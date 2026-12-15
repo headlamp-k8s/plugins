@@ -90,6 +90,14 @@ describe('getClusterConfig', () => {
     expect(getClusterConfig('my-cluster')).toBeNull();
   });
 
+  it('rejects an effective cluster object with undeclared fields', () => {
+    effective['my-cluster'] = {
+      backstageUrl: 'https://admin.example.com',
+      unexpected: true,
+    };
+    expect(getClusterConfig('my-cluster')).toBeNull();
+  });
+
   it('does not fall back to a stale URL for a managed empty value', () => {
     mockGet.mockReturnValue({
       'my-cluster': { backstageUrl: 'https://user.example.com' },

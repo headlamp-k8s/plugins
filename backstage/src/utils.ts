@@ -15,6 +15,9 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
+import packageMetadata from '../package.json';
 
 export const PLUGIN_NAME = '@headlamp-k8s/backstage';
 /**
@@ -50,6 +53,9 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const settingsValidator = new Ajv({ allErrors: true, strict: false });
+addFormats(settingsValidator);
+const validateSettings = settingsValidator.compile(packageMetadata.headlamp.settingsSchema);
 
 /**
  * Returns a ConfigStore instance for the backstage plugin.
@@ -76,7 +82,7 @@ export function resolveClusterConfig(
       : effective !== undefined || managed
       ? undefined
       : config?.[cluster];
-  if (!candidate || !isValidBackstageBaseUrl(candidate.backstageUrl ?? '')) {
+  if (!candidate || !validateSettings({ [cluster]: candidate })) {
     return null;
   }
   return { backstageUrl: candidate.backstageUrl! };
@@ -111,10 +117,12 @@ export function getClusterConfig(cluster: string): ClusterLevelConf | null {
  * Returns whether `url` is a valid http(s) base URL for a Backstage instance.
  */
 export function isValidBackstageBaseUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return (
+    typeof url === 'string' &&
+    validateSettings({
+      runtimeValidationCluster: {
+        backstageUrl: url,
+      },
+    })
+  );
 }

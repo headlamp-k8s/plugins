@@ -103,6 +103,8 @@ describe('Velero settings schema', () => {
     const validate = new Ajv({ strict: false }).compile(schema!);
 
     expect(validate({ veleroNamespace: 'backup-prod' })).toBe(true);
+    expect(validate({ veleroNamespace: 'a'.repeat(63) })).toBe(true);
+    expect(validate({ veleroNamespace: 'a'.repeat(64) })).toBe(false);
     expect(validate({ veleroNamespace: '../kube-system' })).toBe(false);
     expect(validate({ veleroNamespace: 'Backup' })).toBe(false);
     expect(validate({ veleroNamespace: DEFAULT_VELERO_NAMESPACE, unknown: true })).toBe(false);
@@ -135,7 +137,6 @@ describe('Velero effective settings', () => {
   });
 
   it('falls back to the legacy user value and default', () => {
-    state.effective = 42;
     expect(getEffectiveVeleroNamespace({ veleroNamespace: 'backup' })).toBe('backup');
     expect(getEffectiveVeleroNamespace()).toBe(DEFAULT_VELERO_NAMESPACE);
   });
@@ -176,6 +177,13 @@ describe('Velero effective settings', () => {
       DEFAULT_VELERO_NAMESPACE
     );
     expect(getVeleroNamespace({ veleroNamespace: 'kube-system/secrets' })).toBe(
+      DEFAULT_VELERO_NAMESPACE
+    );
+  });
+
+  it('rejects a persisted non-string setting without reviving another value', () => {
+    state.effective = 42;
+    expect(getEffectiveVeleroNamespace({ veleroNamespace: 'user-value' })).toBe(
       DEFAULT_VELERO_NAMESPACE
     );
   });

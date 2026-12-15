@@ -3,11 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  values: { displayOnlyVerifiedPlugins: false } as Record<string, unknown>,
+  hidden: new Set<string>(),
+}));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ConfigStore: class {
@@ -20,9 +24,8 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   },
   Utils: { getCluster: () => 'production' },
   Settings: {
-    get: (_plugin: string, key: string) =>
-      key === 'displayOnlyVerifiedPlugins' ? false : undefined,
-    isHidden: vi.fn(() => false),
+    get: (_plugin: string, key: string) => state.values[key],
+    isHidden: vi.fn((_plugin: string, key: string) => state.hidden.has(key)),
     isDisabled: () => false,
   },
 }));
@@ -32,6 +35,11 @@ import { getEffectivePluginCatalogConfig } from './config';
 
 const schema = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).headlamp
   ?.settingsSchema;
+
+beforeEach(() => {
+  state.values = { displayOnlyVerifiedPlugins: false };
+  state.hidden.clear();
+});
 
 describe('Plugin Catalog settings schema', () => {
   it('declares every mode with the existing enabled default', () => {
@@ -68,17 +76,19 @@ describe('Plugin Catalog settings schema', () => {
   });
 
   it('does not revive user values for managed empty filters', () => {
-    const settings = (
-      HeadlampPlugin as typeof HeadlampPlugin & {
-        Settings: { isHidden: ReturnType<typeof vi.fn> };
-      }
-    ).Settings;
-    vi.mocked(settings.isHidden).mockImplementation(
-      (_plugin: string, key: string) => key === 'displayOnlyOfficialPlugins'
-    );
+    state.hidden.add('displayOnlyOfficialPlugins');
     expect(
       getEffectivePluginCatalogConfig({
         displayOnlyOfficialPlugins: false,
+      })
+    ).not.toHaveProperty('displayOnlyOfficialPlugins');
+  });
+
+  it('does not use stale user state after an invalid effective value', () => {
+    state.values.displayOnlyOfficialPlugins = 'false';
+    expect(
+      getEffectivePluginCatalogConfig({
+        displayOnlyOfficialPlugins: true,
       })
     ).not.toHaveProperty('displayOnlyOfficialPlugins');
   });

@@ -86,4 +86,13 @@ describe('App Catalog effective settings', () => {
     state.hidden = true;
     expect(getShowOnlyVerified()).toBe(true);
   });
+
+  it('rejects invalid administrator and persisted values without coercion', () => {
+    state.effective = 'false';
+    state.stored = { showOnlyVerified: false };
+    expect(getShowOnlyVerified()).toBe(true);
+
+    state.effective = undefined;
+    expect(getShowOnlyVerified({ showOnlyVerified: 'false' } as never)).toBe(true);
+  });
 });

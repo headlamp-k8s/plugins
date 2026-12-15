@@ -123,6 +123,17 @@ describe('areFluxManagedActionsAllowed', () => {
     expect(getFluxOverviewShowFilter({ overviewShowFilter: 'all' })).toBe('configured');
     expect(getFluxOverviewSortFilter({ overviewSortFilter: 'alphabetical' })).toBe('failed');
   });
+
+  it('rejects invalid administrator and persisted values through the package schema', () => {
+    admin.values.overviewShowFilter = 'malformed';
+    expect(getFluxOverviewShowFilter({ overviewShowFilter: 'all' })).toBe('configured');
+
+    admin.values = {};
+    expect(getFluxOverviewSortFilter({ overviewSortFilter: 'not-a-sort-filter' })).toBe('failed');
+    expect(
+      areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: 'true' } as never }, 'qa')
+    ).toBe(false);
+  });
 });
 
 describe('FluxSettings', () => {
@@ -185,7 +196,25 @@ describe('FluxSettings', () => {
     fireEvent.click(clusterSwitch('prod'));
     act(() => vi.advanceTimersByTime(100));
 
-    expect(store.get()?.allowFluxManagedActions).toEqual({ qa: true, prod: true });
+    expect(store.get()?.allowFluxManagedActions).toEqual({
+      qa: true,
+      prod: true,
+    });
+  });
+
+  it('does not copy other clusters effective or admin action settings into user ConfigStore when saving one cluster', () => {
+    admin.values.allowFluxManagedActions = { qa: true };
+    renderSettings();
+
+    fireEvent.click(clusterSwitch('prod'));
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(store.get()?.allowFluxManagedActions).toEqual({
+      prod: true,
+    });
+    expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(true);
+    admin.values.allowFluxManagedActions = { qa: false };
+    expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(false);
   });
 
   it('debounces repeated changes to the same switch', () => {

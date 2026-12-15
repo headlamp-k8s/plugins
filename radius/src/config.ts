@@ -15,6 +15,8 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import Ajv from 'ajv';
+import packageMetadata from '../package.json';
 import { DEFAULT_UCP_API_VERSION, PLUGIN_NAME } from './constants';
 
 /**
@@ -39,8 +41,10 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
+  packageMetadata.headlamp.settingsSchema
+);
 const legacySettingsKey = `plugin.settings.${PLUGIN_NAME}`;
-const UCP_API_VERSION_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[A-Za-z0-9.-]+)?$/;
 
 /** True when the host can generate the package-declared settings form. */
 export function hasSchemaSettingsAPI(): boolean {
@@ -49,7 +53,7 @@ export function hasSchemaSettingsAPI(): boolean {
 
 /** Return only syntactically safe Radius API-version values. */
 export function isValidUCPApiVersion(value: unknown): value is string {
-  return typeof value === 'string' && UCP_API_VERSION_PATTERN.test(value);
+  return typeof value === 'string' && validateSettings({ ucpApiVersion: value });
 }
 
 function getStoredConfig(): RadiusPluginSettings | undefined {
