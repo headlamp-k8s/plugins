@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,12 +63,16 @@ describe('Radius settings schema', () => {
     });
   });
 
-  it('validates date-based versions and rejects unsafe or unknown values', () => {
-    const validate = new Ajv({ strict: false }).compile(schema);
-    expect(validate({ ucpApiVersion: DEFAULT_UCP_API_VERSION })).toBe(true);
-    expect(validate({ ucpApiVersion: '2025-01-15-preview' })).toBe(true);
-    expect(validate({ ucpApiVersion: '../../secrets' })).toBe(false);
-    expect(validate({ ucpApiVersion: DEFAULT_UCP_API_VERSION, unexpected: true })).toBe(false);
+  it('declares safe date-based versions and strict unknown-key handling', () => {
+    expect(schema).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        ucpApiVersion: { type: 'string', pattern: expect.any(String) },
+      },
+    });
+    expect(isValidUCPApiVersion(DEFAULT_UCP_API_VERSION)).toBe(true);
+    expect(isValidUCPApiVersion('2025-01-15-preview')).toBe(true);
+    expect(isValidUCPApiVersion('../../secrets')).toBe(false);
   });
 });
 

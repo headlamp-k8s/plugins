@@ -6,14 +6,16 @@
 import { createMuiTheme } from '@kinvolk/headlamp-plugin/lib/lib/themes';
 import hostStore from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
 import { ThemeProvider } from '@mui/material/styles';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const admin = vi.hoisted(() => ({
   value: undefined as unknown,
   hidden: false,
   disabled: false,
+  hiddenKeys: new Set<string>(),
+  disabledKeys: new Set<string>(),
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
@@ -23,8 +25,15 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
     K8s: { ...actual.K8s, useClustersConf: () => ({ production: {} }) },
     Settings: {
       get: () => admin.value,
-      isHidden: (_plugin: string, _key: string, ..._nested: string[]) => admin.hidden,
-      isDisabled: (_plugin: string, _key: string, ..._nested: string[]) => admin.disabled,
+      isHidden: (_plugin: string, key: string, ...nested: string[]) =>
+        admin.hidden || admin.hiddenKeys.has([key, ...nested].join('.')),
+      isDisabled: (_plugin: string, key: string, ...nested: string[]) =>
+        admin.disabled || admin.disabledKeys.has([key, ...nested].join('.')),
+      validateForPlugin: (_plugin: string, value: unknown) => ({
+        valid: true,
+        settings: value,
+        errors: [],
+      }),
     },
     useTranslation: () => ({
       t: (key: string) => key,
@@ -33,6 +42,8 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
 });
 
 import { Settings } from './Settings';
+
+afterEach(cleanup);
 
 function renderSettings() {
   return render(
@@ -58,6 +69,8 @@ describe('Prometheus managed settings UI', () => {
     admin.value = undefined;
     admin.hidden = false;
     admin.disabled = false;
+    admin.hiddenKeys.clear();
+    admin.disabledKeys.clear();
   });
 
   it('shows administrator values read-only', async () => {
@@ -105,6 +118,55 @@ describe('Prometheus managed settings UI', () => {
     expect(screen.queryByDisplayValue('user/prometheus:9090')).toBeNull();
   });
 
+  it('locks only a field-managed address without replacing it in saved drafts', async () => {
+    admin.value = {
+      isMetricsEnabled: true,
+      autoDetect: false,
+      address: 'managed/prometheus:9090',
+    };
+    admin.disabledKeys.add('production.address');
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings
+            data={{
+              production: {
+                isMetricsEnabled: true,
+                autoDetect: false,
+                address: 'user/prometheus:9090',
+                subPath: 'old',
+              },
+            }}
+            onDataChange={onDataChange}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    const address = await screen.findByRole('textbox', {
+      name: 'Prometheus Service Address',
+    });
+    expect(address).toHaveProperty('value', 'managed/prometheus:9090');
+    expect(address).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prometheus Service Subpath' }), {
+      target: { value: 'new' },
+    });
+    expect(onDataChange).toHaveBeenCalledWith({
+      production: expect.not.objectContaining({ address: expect.anything() }),
+    });
+    expect(onDataChange.mock.calls.at(-1)?.[0].production.subPath).toBe('new');
+  });
+
+  it('hides a field-managed address while leaving other fields visible', async () => {
+    admin.hiddenKeys.add('production.address');
+    renderSettings();
+
+    await screen.findByRole('combobox', { name: 'Select Cluster' });
+    expect(screen.queryByRole('textbox', { name: 'Prometheus Service Address' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Prometheus Service Subpath' })).toBeTruthy();
+  });
+
   it('does not save initialized defaults for hidden or disabled clusters', async () => {
     admin.hidden = true;
     const onDataChange = vi.fn();
@@ -142,6 +204,30 @@ describe('Prometheus managed settings UI', () => {
         production: admin.value,
       })
     );
+  });
+
+  it('preserves an editable administrator false metrics default', async () => {
+    admin.value = {
+      isMetricsEnabled: false,
+      autoDetect: false,
+      defaultTimespan: '24h',
+      defaultResolution: 'medium',
+    };
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings data={{}} onDataChange={onDataChange} />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    await waitFor(() =>
+      expect(onDataChange).toHaveBeenCalledWith({
+        production: expect.objectContaining({ isMetricsEnabled: false }),
+      })
+    );
+    expect(screen.getByLabelText('Enable Metrics')).toHaveProperty('checked', false);
   });
 
   it('keeps an unmanaged draft authoritative before save', async () => {

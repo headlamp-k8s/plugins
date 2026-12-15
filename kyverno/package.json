@@ -59,7 +59,6 @@
     "vitest": "^3.2.6"
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "^0.13.1",
-    "ajv": "^8.20.0"
+    "@kinvolk/headlamp-plugin": "^0.13.1"
   }
 }

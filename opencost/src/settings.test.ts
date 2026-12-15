@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +51,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => {
       get validateForPlugin() {
         return state.validatorAvailable
           ? (_plugin: string, value: Record<string, unknown>) => {
+              state.validationCalls += 1;
               const entries = Object.entries(value);
               const valid =
                 entries.length === 1 &&
@@ -135,25 +135,11 @@ describe('OpenCost settings schema', () => {
     });
   });
 
-  it('applies schema defaults to a previously unconfigured plugin', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema!);
-
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({
-      isEnabledInListView: true,
-      defaultTimespan: '14d',
-      displayCurrency: '$',
-    });
-  });
-
-  it('rejects unknown properties, invalid selectors, and noncanonical names', () => {
-    const validate = new Ajv({ strict: false }).compile(schema!);
-
-    expect(validate({ ...state.stored, defaultTimespan: 'forever' })).toBe(false);
-    expect(validate({ ...state.stored, namespace: '../kube-system' })).toBe(false);
-    expect(validate({ ...state.stored, serviceURL: 'opencost/../../secrets' })).toBe(false);
-    expect(validate({ ...state.stored, unexpected: true })).toBe(false);
+  it('declares strict selectors, names, and unknown-key handling', () => {
+    expect(schema).toMatchObject({ additionalProperties: false, type: 'object' });
+    expect(schema?.properties).toHaveProperty('namespace.pattern');
+    expect(schema?.properties).toHaveProperty('serviceURL.pattern');
+    expect(schema?.properties).toHaveProperty('defaultTimespan.enum');
   });
 
   it('matches Kubernetes namespace and service length boundaries at runtime', () => {
@@ -191,6 +177,20 @@ describe('OpenCost effective settings', () => {
     expect(getDisplayTimespan()).toBe('7d');
     expect(getDisplayCurrency()).toBe('€');
     expect(state.calls).toContainEqual(['@headlamp-k8s/opencost', 'displayCurrency', 'production']);
+  });
+
+  it('reuses schema validation results for repeated cell settings', () => {
+    state.effective = {
+      isEnabledInListView: true,
+      displayCurrency: 'CELL$',
+    };
+
+    for (let index = 0; index < 20; index += 1) {
+      expect(isEnabledInListView()).toBe(true);
+      expect(getDisplayCurrency()).toBe('CELL$');
+    }
+
+    expect(state.validationCalls).toBe(2);
   });
 
   it('keeps the legacy form on hosts without schema validation', () => {

@@ -37,6 +37,7 @@ import {
   isPrometheusClusterHidden,
   isPrometheusSettingDisabled,
   isPrometheusSettingHidden,
+  isValidSubPath,
 } from '../../util';
 import { DiscoveryIntrospectionDialog } from './DiscoveryIntrospectionDialog';
 
@@ -140,7 +141,7 @@ export function Settings(props: SettingsProps) {
         ...data,
         [selectedCluster]: {
           ...initialConfig,
-          isMetricsEnabled: true,
+          isMetricsEnabled: initialConfig.isMetricsEnabled ?? true,
           autoDetect: initialConfig.autoDetect ?? true,
           defaultTimespan: initialConfig.defaultTimespan ?? '24h',
           defaultResolution: initialConfig.defaultResolution ?? 'medium',
@@ -182,6 +183,12 @@ export function Settings(props: SettingsProps) {
     if (!selectedClusterData.address || !isValidAddress(selectedClusterData.address)) {
       setAddressError(true);
       setTestMessage(t('Invalid Address Format'));
+      setTestStatus('error');
+      return;
+    }
+
+    if (selectedClusterData.subPath && !isValidSubPath(selectedClusterData.subPath)) {
+      setTestMessage(t('Invalid Subpath Format'));
       setTestStatus('error');
       return;
     }
@@ -253,7 +260,9 @@ export function Settings(props: SettingsProps) {
         <Box display="flex" alignItems="center" gap={1}>
           <Switch
             inputProps={{ 'aria-label': t('Auto detect') }}
-            disabled={isPrometheusSettingDisabled(selectedCluster, 'autoDetect') || !isMetricsEnabled}
+            disabled={
+              isPrometheusSettingDisabled(selectedCluster, 'autoDetect') || !isMetricsEnabled
+            }
             checked={isAutoDetectEnabled}
             onChange={e => updateSelectedCluster({ autoDetect: e.target.checked })}
           />
@@ -279,7 +288,9 @@ export function Settings(props: SettingsProps) {
           <Box display="flex" gap={2} alignItems="flex-start">
             <TextField
               inputProps={{ 'aria-label': t('Prometheus Service Address') }}
-              disabled={isPrometheusSettingDisabled(selectedCluster, 'address') || !isAddressFieldEnabled}
+              disabled={
+                isPrometheusSettingDisabled(selectedCluster, 'address') || !isAddressFieldEnabled
+              }
               helperText={
                 addressError
                   ? t('Invalid format. Use: namespace/service-name:port')
@@ -327,7 +338,9 @@ export function Settings(props: SettingsProps) {
         <TextField
           inputProps={{ 'aria-label': t('Prometheus Service Subpath') }}
           value={selectedClusterData.subPath || ''}
-          disabled={isPrometheusSettingDisabled(selectedCluster, 'subPath') || !isAddressFieldEnabled}
+          disabled={
+            isPrometheusSettingDisabled(selectedCluster, 'subPath') || !isAddressFieldEnabled
+          }
           helperText={t(
             "Optional subpath to the Prometheus Service endpoint. Only used when auto-detection is disabled. Examples: 'prometheus'."
           )}
@@ -343,7 +356,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <TextField
           inputProps={{ 'aria-label': t('Tinkerbell Scrape Job') }}
-          disabled={isPrometheusSettingDisabled(selectedCluster, 'tinkerbellJob') || !isMetricsEnabled}
+          disabled={
+            isPrometheusSettingDisabled(selectedCluster, 'tinkerbellJob') || !isMetricsEnabled
+          }
           value={selectedClusterData.tinkerbellJob ?? 'tinkerbell'}
           onChange={e => updateSelectedCluster({ tinkerbellJob: e.target.value })}
         />
@@ -354,7 +369,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <Select
           inputProps={{ 'aria-label': t('Default Timespan') }}
-          disabled={isPrometheusSettingDisabled(selectedCluster, 'defaultTimespan') || !isMetricsEnabled}
+          disabled={
+            isPrometheusSettingDisabled(selectedCluster, 'defaultTimespan') || !isMetricsEnabled
+          }
           value={selectedClusterData.defaultTimespan || '24h'}
           onChange={e => updateSelectedCluster({ defaultTimespan: e.target.value })}
         >
@@ -380,7 +397,9 @@ export function Settings(props: SettingsProps) {
       value: (
         <Select
           inputProps={{ 'aria-label': t('Default Resolution') }}
-          disabled={isPrometheusSettingDisabled(selectedCluster, 'defaultResolution') || !isMetricsEnabled}
+          disabled={
+            isPrometheusSettingDisabled(selectedCluster, 'defaultResolution') || !isMetricsEnabled
+          }
           value={selectedClusterData.defaultResolution || 'medium'}
           onChange={e => updateSelectedCluster({ defaultResolution: e.target.value })}
         >

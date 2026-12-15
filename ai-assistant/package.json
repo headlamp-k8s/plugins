@@ -89,6 +89,60 @@
     }
   },
   "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "previewEnabled": {
+          "type": "boolean",
+          "default": true,
+          "title": "Preview Features",
+          "description": "Show the AI Assistant app-bar action and preview features."
+        },
+        "proactiveDiagnosisEnabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Proactive Diagnosis",
+          "description": "Periodically diagnose Kubernetes warning and error events with AI."
+        },
+        "enabledTools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": "AI Tools",
+          "description": "Tool identifiers enabled for the AI Assistant."
+        },
+        "holmesNamespace": {
+          "type": "string",
+          "default": "default",
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "maxLength": 63,
+          "title": "Holmes namespace",
+          "description": "Kubernetes namespace containing the HolmesGPT Service."
+        },
+        "holmesServiceName": {
+          "type": "string",
+          "default": "holmesgpt-holmes",
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "maxLength": 63,
+          "title": "Holmes Service name",
+          "description": "Name of the HolmesGPT Kubernetes Service."
+        },
+        "holmesPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 80,
+          "title": "Holmes Service port",
+          "description": "Kubernetes Service port used for HolmesGPT."
+        }
+      }
+    },
     "test": {
       "exclude": [
         "**/packages/**",

@@ -15,9 +15,7 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../package.json';
 
 export const PLUGIN_NAME = '@headlamp-k8s/plugin-catalog';
 
@@ -31,20 +29,29 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
+const validateSettings = (value: Record<string, unknown>) =>
+  settingsAPI?.validateForPlugin
+    ? settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true
+    : Object.values(value).every(candidate => typeof candidate === 'boolean');
 
 export const configStore = new HeadlampPlugin.ConfigStore<PluginCatalogConfig>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();

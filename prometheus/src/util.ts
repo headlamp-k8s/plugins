@@ -15,10 +15,8 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../package.json';
 import { KarpenterDisruptionChart } from './components/Chart/KarpenterDisruptionChart/KarpenterDisruptionChart';
 import { NodeClaimCreationChart } from './components/Chart/KarpenterNodeClaimCreationChart/KarpenterNodeClaimCreationChart';
 import { KarpenterNodeClaimsProvisionChart } from './components/Chart/KarpenterNodeClaimProvisionChart/KarpenterNodeClaimProvisionChart';
@@ -61,20 +59,93 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string, ...nestedKeys: string[]): boolean;
   isDisabled(pluginName: string, key: string, ...nestedKeys: string[]): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
+const SUBPATH_PATTERN =
+  /^\/?(?:(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-])(?:\/(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-]))*)?\/?$/;
+
+export function isValidSubPath(subPath: string): boolean {
+  return SUBPATH_PATTERN.test(subPath);
+}
+
+const validateSettings = (
+  value: Record<string, unknown>,
+  cluster: string,
+  applyDefaults = true
+): ClusterData | null => {
+  if (settingsAPI?.validateForPlugin) {
+    const result = settingsAPI.validateForPlugin<Conf>(PLUGIN_NAME, value);
+    if (!result.valid) return null;
+    return applyDefaults
+      ? result.settings[cluster] ?? null
+      : (value[cluster] as ClusterData | undefined) ?? null;
+  }
+  const config = Object.values(value)[0] as ClusterData | undefined;
+  if (!config || typeof config !== 'object') return null;
+  if (config.autoDetect !== undefined && typeof config.autoDetect !== 'boolean') return null;
+  if (config.isMetricsEnabled !== undefined && typeof config.isMetricsEnabled !== 'boolean')
+    return null;
+  if (
+    config.address !== undefined &&
+    (typeof config.address !== 'string' ||
+      (config.address !== '' &&
+        !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/.test(
+          config.address
+        )))
+  )
+    return null;
+  if (
+    config.subPath !== undefined &&
+    (typeof config.subPath !== 'string' || !isValidSubPath(config.subPath))
+  )
+    return null;
+  if (
+    config.defaultTimespan !== undefined &&
+    ![
+      '10m',
+      '30m',
+      '1h',
+      '3h',
+      '6h',
+      '12h',
+      '24h',
+      '48h',
+      'today',
+      'yesterday',
+      'week',
+      'lastweek',
+      '7d',
+      '14d',
+    ].includes(config.defaultTimespan)
+  )
+    return null;
+  if (
+    config.defaultResolution !== undefined &&
+    !['low', 'medium', 'high', '10s', '30s', '1m', '5m', '15m', '1h'].includes(
+      config.defaultResolution
+    )
+  )
+    return null;
+  return config;
+};
+
 const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();
 
@@ -88,15 +159,6 @@ function isManaged(cluster: string, field?: keyof ClusterData): boolean {
   );
 }
 
-function isValidClusterData(value: unknown, cluster: string): value is ClusterData {
-  return (
-    value !== undefined &&
-    value !== null &&
-    typeof value === 'object' &&
-    validateSettings({ [cluster]: value })
-  );
-}
-
 /** Resolve one cluster without allowing a managed missing value to use stale user state. */
 export function getEffectiveClusterConfig(
   config: Conf | undefined,
@@ -104,11 +166,29 @@ export function getEffectiveClusterConfig(
 ): ClusterData | null {
   if (!cluster) return null;
   const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
-  if (isValidClusterData(effective, cluster)) return effective;
+  const normalizedEffective =
+    effective === undefined ? null : validateSettings({ [cluster]: effective }, cluster);
+  if (normalizedEffective) {
+    if (effective && typeof effective === 'object' && !Array.isArray(effective)) {
+      const fields = Object.keys(normalizedEffective) as Array<keyof ClusterData>;
+      for (const field of fields) {
+        const isPresent = Object.prototype.hasOwnProperty.call(
+          effective as Record<string, unknown>,
+          field
+        );
+        if (!isPresent && isManaged(cluster, field)) {
+          delete normalizedEffective[field];
+        }
+      }
+    }
+    return normalizedEffective;
+  }
   if (effective !== undefined || isManaged(cluster)) return null;
   const stored = config?.[cluster];
-  if (!isValidClusterData(stored, cluster)) return null;
-  const result = { ...stored };
+  if (stored === undefined) return null;
+  const normalizedStored = validateSettings({ [cluster]: stored }, cluster, false);
+  if (!normalizedStored) return null;
+  const result = { ...normalizedStored };
   for (const field of Object.keys(result) as Array<keyof ClusterData>) {
     if (isManaged(cluster, field)) {
       delete result[field];
@@ -138,17 +218,11 @@ function isManagedByField(
   );
 }
 
-export function isPrometheusSettingHidden(
-  cluster: string,
-  field: keyof ClusterData
-): boolean {
+export function isPrometheusSettingHidden(cluster: string, field: keyof ClusterData): boolean {
   return isManagedByField(cluster, field, 'hidden');
 }
 
-export function isPrometheusSettingDisabled(
-  cluster: string,
-  field: keyof ClusterData
-): boolean {
+export function isPrometheusSettingDisabled(cluster: string, field: keyof ClusterData): boolean {
   return isManagedByField(cluster, field, 'disabled');
 }
 

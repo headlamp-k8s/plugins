@@ -165,6 +165,22 @@ it('shows a successful empty MCP config and can enable a regular tool', async ()
   expect(props.onToolsChange).toHaveBeenCalledWith(['kubernetes_api_request']);
 });
 
+it('makes administrator-managed tool state read-only', async () => {
+  const mcp = installDesktopApi();
+  const props = renderDialog({ readOnly: true });
+  await waitForTools();
+
+  const builtIn = screen.getByLabelText('Enable kubernetes_api_request');
+  const mcpTool = screen.getByLabelText('Enable cluster-inspector__get_pods');
+  const save = screen.getByRole('button', { name: 'Save Changes' });
+  expect(builtIn).toHaveProperty('disabled', true);
+  expect(mcpTool).toHaveProperty('disabled', true);
+  expect(save).toHaveProperty('disabled', true);
+  fireEvent.click(save);
+  expect(mcp.updateToolsConfig).not.toHaveBeenCalled();
+  expect(props.onToolsChange).not.toHaveBeenCalled();
+});
+
 it('toggles individual, server, and regular tools before persisting once', async () => {
   const mcp = installDesktopApi();
   const props = renderDialog();

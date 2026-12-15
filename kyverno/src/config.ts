@@ -16,9 +16,7 @@
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
-import Ajv from 'ajv';
 import { useSelector } from 'react-redux';
-import packageMetadata from '../package.json';
 
 export interface KyvernoConfig {
   policyEngineHealthEnabled: boolean;
@@ -30,20 +28,25 @@ type PluginSettingsAPI = {
   get(pluginName: string, key: string, clusterName?: string): unknown;
   isHidden(pluginName: string, key: string): boolean;
   isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
   try {
-    return (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI }).Settings;
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
   } catch {
     return undefined;
   }
 }
 
 const settingsAPI = getSettingsAPI();
-const validateSettings = new Ajv({ allErrors: true, strict: false }).compile(
-  packageMetadata.headlamp.settingsSchema
-);
 
 export const configStore = new HeadlampPlugin.ConfigStore<KyvernoConfig>(PLUGIN_NAME);
 const useConfig = configStore.useConfig();
@@ -66,7 +69,11 @@ export function isPolicyEngineHealthEnabled(
   const candidate =
     effective === undefined && !managed ? config?.policyEngineHealthEnabled : effective;
   const value =
-    typeof candidate === 'boolean' && validateSettings({ policyEngineHealthEnabled: candidate })
+    typeof candidate === 'boolean' &&
+    (!settingsAPI?.validateForPlugin ||
+      settingsAPI.validateForPlugin(PLUGIN_NAME, {
+        policyEngineHealthEnabled: candidate,
+      }).valid === true)
       ? candidate
       : undefined;
   return value === true;

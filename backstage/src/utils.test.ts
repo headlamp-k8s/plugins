@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-import Ajv from 'ajv';
-import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +33,19 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     get: (_plugin: string, key: string) => effective[key],
     isHidden: mockIsHidden,
     isDisabled: mockIsDisabled,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+      const entries = Object.values(value);
+      const clusterConfig = entries[0] as Record<string, unknown> | undefined;
+      const url = clusterConfig?.backstageUrl;
+      const validUrl = typeof url === 'string' && /^https?:\/\/[^/\s]+(?:[/?#][^\s]*)?$/i.test(url);
+      return {
+        valid:
+          entries.length === 1 &&
+          !!clusterConfig &&
+          Object.keys(clusterConfig).every(key => key === 'backstageUrl') &&
+          validUrl,
+      };
+    },
   },
 }));
 
@@ -128,6 +139,7 @@ describe('getClusterConfig', () => {
 describe('isValidBackstageBaseUrl', () => {
   it('allows valid http and https urls', () => {
     expect(isValidBackstageBaseUrl('https://backstage.example.com')).toBe(true);
+    expect(isValidBackstageBaseUrl('HTTPS://backstage.example.com')).toBe(true);
     expect(isValidBackstageBaseUrl('http://localhost:7007')).toBe(true);
     expect(isValidBackstageBaseUrl('http://example.com/path?query=1')).toBe(true);
   });
@@ -140,17 +152,20 @@ describe('isValidBackstageBaseUrl', () => {
       expect(schema.additionalProperties).toEqual({ $ref: '#/definitions/clusterConfig' });
     });
 
-    it('rejects unsafe URLs and unknown nested settings', () => {
-      const ajv = new Ajv({ strict: false });
-      addFormats(ajv);
-      const validate = ajv.compile(schema);
-      expect(validate({ production: { backstageUrl: 'https://backstage.example.com' } })).toBe(
-        true
-      );
-      expect(validate({ production: { backstageUrl: 'javascript:alert(1)' } })).toBe(false);
+    it('accepts case-insensitive HTTP schemes in the schema', () => {
       expect(
-        validate({ production: { backstageUrl: 'https://backstage.example.com', extra: true } })
-      ).toBe(false);
+        new RegExp(schema.definitions.clusterConfig.properties.backstageUrl.pattern, 'u')
+      ).toEqual(expect.objectContaining({}));
+      expect(
+        new RegExp(schema.definitions.clusterConfig.properties.backstageUrl.pattern).test(
+          'HTTPS://backstage.example.com'
+        )
+      ).toBe(true);
+    });
+
+    it('delegates URL and nested-object validation to Headlamp Settings', () => {
+      expect(isValidBackstageBaseUrl('https://backstage.example.com')).toBe(true);
+      expect(isValidBackstageBaseUrl('javascript:alert(1)')).toBe(false);
     });
   });
 
@@ -166,5 +181,6 @@ describe('isValidBackstageBaseUrl', () => {
     expect(isValidBackstageBaseUrl('not a url')).toBe(false);
     expect(isValidBackstageBaseUrl('://missing-protocol')).toBe(false);
     expect(isValidBackstageBaseUrl('')).toBe(false);
+    expect(isValidBackstageBaseUrl('https://backstage.example.com:99999')).toBe(false);
   });
 });

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +28,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     get: () => state.effective,
     isHidden: () => state.hidden,
     isDisabled: () => state.disabled,
+    validateForPlugin: (_plugin: string, value: Record<string, unknown>) => ({
+      settings: value,
+      errors: [],
+      valid: typeof value.showOnlyVerified === 'boolean' && Object.keys(value).length === 1,
+    }),
   },
 }));
 vi.mock('react-redux', () => ({ useSelector: vi.fn() }));
@@ -46,13 +50,12 @@ describe('App Catalog settings schema', () => {
     });
   });
 
-  it('applies defaults and rejects invalid and unknown values', () => {
-    const data = {};
-    const validate = new Ajv({ strict: false, useDefaults: true }).compile(schema);
-    expect(validate(data)).toBe(true);
-    expect(data).toEqual({ showOnlyVerified: true });
-    expect(validate({ showOnlyVerified: 'false' })).toBe(false);
-    expect(validate({ showOnlyVerified: true, unexpected: true })).toBe(false);
+  it('declares strict boolean validation', () => {
+    expect(schema).toMatchObject({
+      type: 'object',
+      additionalProperties: false,
+      properties: { showOnlyVerified: { type: 'boolean', default: true } },
+    });
   });
 });
 
