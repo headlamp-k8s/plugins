@@ -251,12 +251,13 @@ describe('ReleaseList bulk-delete verification', () => {
     expect(screen.getByText('B')).toBeTruthy();
   });
 
-  it('does not confuse a failed listing with an empty response and stops on authoritative empty list', async () => {
+  it('does not confuse a failed or malformed listing with an empty response and stops on authoritative empty list', async () => {
     const releaseA = makeRelease('A', 'web');
     const fetchReleases = vi
       .fn()
       .mockResolvedValueOnce({ releases: [releaseA] })
       .mockRejectedValueOnce(new Error('transient list error'))
+      .mockResolvedValueOnce({} as any)
       .mockResolvedValue({ releases: [] });
 
     mockDeleteRelease.mockResolvedValue({});
@@ -274,6 +275,15 @@ describe('ReleaseList bulk-delete verification', () => {
 
     const callsAfterError = fetchReleases.mock.calls.length;
 
+    // Second verification poll returns {} (missing releases array) — must continue polling
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    await flushMicrotasks();
+
+    const callsAfterMalformed = fetchReleases.mock.calls.length;
+    expect(callsAfterMalformed).toBeGreaterThan(callsAfterError);
+
     // Next verification poll returns authoritative empty list [] — must poll once more and stop
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1600);
@@ -281,7 +291,7 @@ describe('ReleaseList bulk-delete verification', () => {
     await flushMicrotasks();
 
     const callsAfterEmpty = fetchReleases.mock.calls.length;
-    expect(callsAfterEmpty).toBeGreaterThan(callsAfterError);
+    expect(callsAfterEmpty).toBeGreaterThan(callsAfterMalformed);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10000);

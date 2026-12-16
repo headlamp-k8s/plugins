@@ -491,11 +491,11 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
             return;
           }
 
-          if (!response || (response.releases !== undefined && !Array.isArray(response.releases))) {
+          if (!response || !Array.isArray(response.releases)) {
             continue;
           }
 
-          const currentReleases = response.releases ?? [];
+          const currentReleases = response.releases;
           setReleases(currentReleases);
 
           const stillExist = targets.some(target =>
