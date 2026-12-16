@@ -56,7 +56,7 @@ function privateCore(client: MCPClient): MCPClientTestHarness {
 vi.mock('@langchain/mcp-adapters', () => ({
   MultiServerMCPClient: vi.fn().mockImplementation(function () {
     return {
-      getTools: vi.fn().mockResolvedValue([]),
+      listToolsets: vi.fn().mockResolvedValue({}),
       close: vi.fn().mockResolvedValue(undefined),
     };
   }),
@@ -175,11 +175,11 @@ describe('MCPClient', () => {
 
   it('handleClustersChange does nothing when clusters are identical', async () => {
     vi.resetModules();
-    const getTools = vi.fn().mockResolvedValue([]);
+    const listToolsets = vi.fn().mockResolvedValue({});
     const close = vi.fn().mockResolvedValue(undefined);
     vi.doMock('@langchain/mcp-adapters', () => ({
       MultiServerMCPClient: vi.fn().mockImplementation(function () {
-        return { getTools, close };
+        return { listToolsets, close };
       }),
     }));
 
@@ -608,10 +608,10 @@ describe('MCPClient — error paths', () => {
   it('closeAndReset swallows errors from client.close()', async () => {
     vi.resetModules();
     const close = vi.fn().mockRejectedValue(new Error('close failed'));
-    const getTools = vi.fn().mockResolvedValue([]);
+    const listToolsets = vi.fn().mockResolvedValue({});
     vi.doMock('@langchain/mcp-adapters', () => ({
       MultiServerMCPClient: vi.fn().mockImplementation(function () {
-        return { getTools, close };
+        return { listToolsets, close };
       }),
     }));
 
@@ -632,11 +632,11 @@ describe('MCPClient — error paths', () => {
 
   it('doInitializeClient creates MultiServerMCPClient when servers are configured', async () => {
     const close = vi.fn().mockResolvedValue(undefined);
-    const getTools = vi
+    const listToolsets = vi
       .fn()
-      .mockResolvedValue([{ name: 'srv__tool1', schema: {}, invoke: vi.fn() }]);
+      .mockResolvedValue({ srv: [{ name: 'tool1', schema: {}, invoke: vi.fn() }] });
     const MockMCP = vi.fn().mockImplementation(function () {
-      return { getTools, close };
+      return { listToolsets, close };
     });
     vi.doMock('@langchain/mcp-adapters', () => ({ MultiServerMCPClient: MockMCP }));
 
@@ -650,7 +650,12 @@ describe('MCPClient — error paths', () => {
 
     // A client was created and tools were loaded
     expect(MockMCP).toHaveBeenCalled();
-    expect(getTools).toHaveBeenCalled();
+    expect(listToolsets).toHaveBeenCalled();
+    // Names must stay `server__tool` so saved tool settings still match
+    expect(MockMCP).toHaveBeenCalledWith(
+      expect.objectContaining({ prefixToolNameWithServerName: false })
+    );
+    expect(privateCore(client).clientTools.map(tool => tool.name)).toEqual(['srv__tool1']);
     const status = client.getStatus();
     expect(status.isInitialized).toBe(true);
     expect(status.hasClient).toBe(true);
@@ -662,7 +667,7 @@ describe('MCPClient — error paths', () => {
     vi.doMock('@langchain/mcp-adapters', () => ({
       MultiServerMCPClient: vi.fn().mockImplementation(function () {
         return {
-          getTools: vi.fn().mockRejectedValue(new Error('getTools failed')),
+          listToolsets: vi.fn().mockRejectedValue(new Error('listToolsets failed')),
           close: vi.fn().mockResolvedValue(undefined),
         };
       }),
@@ -675,7 +680,7 @@ describe('MCPClient — error paths', () => {
     });
     const client = new MCPClient(cfgPath, provider);
 
-    await expect(client.initialize()).rejects.toThrow('getTools failed');
+    await expect(client.initialize()).rejects.toThrow('listToolsets failed');
     // State must be reset after failure
     expect(client.getStatus()).toEqual({ isInitialized: false, hasClient: false });
   });
@@ -683,11 +688,13 @@ describe('MCPClient — error paths', () => {
   // ── concurrent initialization (initializationPromise already set) ─────────
 
   it('concurrent calls to initializeClient share the same promise', async () => {
-    let resolveGetTools!: (tools: CoreToolDouble[]) => void;
-    const getToolsPromise = new Promise<CoreToolDouble[]>(res => (resolveGetTools = res));
+    let resolveToolsets!: (toolsets: Record<string, CoreToolDouble[]>) => void;
+    const toolsetsPromise = new Promise<Record<string, CoreToolDouble[]>>(
+      res => (resolveToolsets = res)
+    );
     const MockMCP = vi.fn().mockImplementation(function () {
       return {
-        getTools: vi.fn().mockReturnValue(getToolsPromise),
+        listToolsets: vi.fn().mockReturnValue(toolsetsPromise),
         close: vi.fn().mockResolvedValue(undefined),
       };
     });
@@ -707,21 +714,21 @@ describe('MCPClient — error paths', () => {
     // Only ONE MultiServerMCPClient should be created
     expect(MockMCP).toHaveBeenCalledTimes(1);
 
-    resolveGetTools([]);
+    resolveToolsets({});
     await Promise.all([p1, p2]);
     expect(client.getStatus().isInitialized).toBe(true);
   });
 
   it('cleanup waits for in-flight initialization and closes the created client', async () => {
-    let resolveGetTools!: (tools: CoreToolDouble[]) => void;
-    const getToolsPromise = new Promise<CoreToolDouble[]>(resolve => {
-      resolveGetTools = resolve;
+    let resolveToolsets!: (toolsets: Record<string, CoreToolDouble[]>) => void;
+    const toolsetsPromise = new Promise<Record<string, CoreToolDouble[]>>(resolve => {
+      resolveToolsets = resolve;
     });
     const close = vi.fn().mockResolvedValue(undefined);
     vi.doMock('@langchain/mcp-adapters', () => ({
       MultiServerMCPClient: vi.fn().mockImplementation(function () {
         return {
-          getTools: vi.fn().mockReturnValue(getToolsPromise),
+          listToolsets: vi.fn().mockReturnValue(toolsetsPromise),
           close,
         };
       }),
@@ -737,7 +744,7 @@ describe('MCPClient — error paths', () => {
     );
     const initialize = client.initialize();
     const cleanup = client.cleanup();
-    resolveGetTools([]);
+    resolveToolsets({});
 
     await Promise.all([initialize, cleanup]);
     expect(close).toHaveBeenCalledOnce();
@@ -787,7 +794,7 @@ describe('MCPClient — error paths', () => {
         callCount++;
         if (callCount > 1) throw new Error('re-init failed');
         return {
-          getTools: vi.fn().mockResolvedValue([]),
+          listToolsets: vi.fn().mockResolvedValue({}),
           close: vi.fn().mockResolvedValue(undefined),
         };
       }),
@@ -820,7 +827,7 @@ describe('MCPClient — error paths', () => {
         callCount++;
         if (callCount > 1) throw new Error('restart failed');
         return {
-          getTools: vi.fn().mockResolvedValue([]),
+          listToolsets: vi.fn().mockResolvedValue({}),
           close: vi.fn().mockResolvedValue(undefined),
         };
       }),
@@ -904,7 +911,7 @@ describe('MCPClient — error paths', () => {
     vi.doMock('@langchain/mcp-adapters', () => ({
       MultiServerMCPClient: vi.fn().mockImplementation(function () {
         return {
-          getTools: vi.fn().mockResolvedValue([]),
+          listToolsets: vi.fn().mockResolvedValue({}),
           close: vi.fn().mockResolvedValue(undefined),
         };
       }),
