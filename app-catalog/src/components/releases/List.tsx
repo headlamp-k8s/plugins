@@ -159,10 +159,14 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const { enqueueSnackbar } = useSnackbar();
   const deleteStatusTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const bulkDeleteTimeoutsRef = React.useRef<NodeJS.Timeout[]>([]);
+  const mountedRef = React.useRef(true);
+  const bulkDeleteBatchIdRef = React.useRef(0);
 
   useEffect(() => {
+    let active = true;
     fetchReleases()
       .then(response => {
+        if (!active) return;
         if (!response.releases) {
           setReleases([]);
           return;
@@ -170,15 +174,22 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
         setReleases(response.releases);
       })
       .catch(error => {
+        if (!active) return;
         console.error('Failed to fetch releases:', error);
         enqueueSnackbar('Failed to load releases', { variant: 'error' });
         setReleases([]);
         setLatestMap({});
       });
+    return () => {
+      active = false;
+    };
   }, [refetchCounter, fetchReleases, enqueueSnackbar]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      bulkDeleteBatchIdRef.current += 1;
       if (deleteStatusTimeoutRef.current) {
         clearTimeout(deleteStatusTimeoutRef.current);
       }
@@ -441,59 +452,76 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
     });
   }, [filteredReleases, selectedReleases]);
 
+  const waitForNextBulkDeletePoll = useCallback(() => {
+    return new Promise<void>(resolve => {
+      const timeout = setTimeout(() => {
+        bulkDeleteTimeoutsRef.current = bulkDeleteTimeoutsRef.current.filter(t => t !== timeout);
+        resolve();
+      }, DELETE_STATUS_POLLING_INTERVAL);
+      bulkDeleteTimeoutsRef.current.push(timeout);
+    });
+  }, []);
+
   /**
-   * Polls the releases list until all bulk-deleted releases are no longer present.
-   * Retries up to DELETE_STATUS_MAX_RETRIES times with DELETE_STATUS_POLLING_INTERVAL between checks.
+   * Polls the authoritative releases loader until all accepted bulk-deleted releases
+   * are no longer present, or until DELETE_STATUS_MAX_RETRIES is reached.
    */
   const checkBulkDeleteComplete = useCallback(
-    (deletedKeys: string[], retryCount = 0) => {
-      if (retryCount >= DELETE_STATUS_MAX_RETRIES) {
-        enqueueSnackbar('Bulk delete verification timeout, please refresh the page', {
-          variant: 'warning',
-        });
-        setIsBulkDeleting(false);
-        setRefetchCounter(prev => prev + 1);
+    async (deletedKeys: string[], batchId: number) => {
+      const targets = deletedKeys
+        .map(parseReleaseKey)
+        .filter((item): item is { namespace: string; name: string } => item !== null);
+
+      if (targets.length === 0) {
+        if (mountedRef.current && bulkDeleteBatchIdRef.current === batchId) {
+          setIsBulkDeleting(false);
+        }
         return;
       }
 
-      // If releases is null or empty, consider all deletions complete
-      if (!releases || releases.length === 0) {
-        setIsBulkDeleting(false);
-        return;
-      }
+      for (let retryCount = 0; retryCount < DELETE_STATUS_MAX_RETRIES; retryCount++) {
+        await waitForNextBulkDeletePoll();
+        if (!mountedRef.current || bulkDeleteBatchIdRef.current !== batchId) {
+          return;
+        }
 
-      // Check if any deleted releases still exist in the list
-      const stillExist = deletedKeys.some(key => {
-        const parsed = parseReleaseKey(key);
-        if (!parsed) return false;
-        const release = releases.find(
-          r => r.namespace === parsed.namespace && r.name === parsed.name
-        );
-        return release !== undefined;
-      });
+        try {
+          const response = await fetchReleases();
+          if (!mountedRef.current || bulkDeleteBatchIdRef.current !== batchId) {
+            return;
+          }
 
-      if (stillExist) {
-        const outerTimeout = setTimeout(() => {
-          setRefetchCounter(prev => prev + 1); // Trigger fetch
-          const innerTimeout = setTimeout(() => {
-            checkBulkDeleteComplete(deletedKeys, retryCount + 1);
-            // Remove executed timeout from tracking array
-            bulkDeleteTimeoutsRef.current = bulkDeleteTimeoutsRef.current.filter(
-              t => t !== innerTimeout
-            );
-          }, 500);
-          bulkDeleteTimeoutsRef.current.push(innerTimeout);
-          // Remove executed timeout from tracking array
-          bulkDeleteTimeoutsRef.current = bulkDeleteTimeoutsRef.current.filter(
-            t => t !== outerTimeout
+          if (!response || (response.releases !== undefined && !Array.isArray(response.releases))) {
+            continue;
+          }
+
+          const currentReleases = response.releases ?? [];
+          setReleases(currentReleases);
+
+          const stillExist = targets.some(target =>
+            currentReleases.some(r => r.namespace === target.namespace && r.name === target.name)
           );
-        }, DELETE_STATUS_POLLING_INTERVAL);
-        bulkDeleteTimeoutsRef.current.push(outerTimeout);
-      } else {
-        setIsBulkDeleting(false);
+
+          if (!stillExist) {
+            setIsBulkDeleting(false);
+            return;
+          }
+        } catch (error) {
+          console.error('Failed to verify bulk delete status:', error);
+        }
       }
+
+      if (!mountedRef.current || bulkDeleteBatchIdRef.current !== batchId) {
+        return;
+      }
+
+      enqueueSnackbar('Bulk delete verification timeout, please refresh the page', {
+        variant: 'warning',
+      });
+      setIsBulkDeleting(false);
+      setRefetchCounter(prev => prev + 1);
     },
-    [releases, enqueueSnackbar, setRefetchCounter, setIsBulkDeleting]
+    [fetchReleases, enqueueSnackbar, waitForNextBulkDeletePoll]
   );
 
   const handleBulkDelete = useCallback(() => {
@@ -505,7 +533,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
    * Reports per-batch success/failure counts, then polls checkBulkDeleteComplete.
    */
   const handleConfirmBulkDelete = useCallback(() => {
-    if (selectedReleases.size === 0) return;
+    if (selectedReleases.size === 0 || isBulkDeleting) return;
 
     setIsBulkDeleting(true);
     const releasesToDelete = Array.from(selectedReleases)
@@ -527,6 +555,8 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
       releasesToDelete.map(({ namespace, name }) => deleteRelease(namespace, name))
     )
       .then(results => {
+        if (!mountedRef.current) return;
+
         const succeeded = results.filter(r => r.status === 'fulfilled').length;
         const failed = results.filter(r => r.status === 'rejected').length;
 
@@ -554,17 +584,16 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
         setSelectedReleases(new Set());
 
         if (successfullyDeletedKeys.length > 0) {
-          setRefetchCounter(prev => prev + 1);
-          const initialTimeout = setTimeout(
-            () => checkBulkDeleteComplete(successfullyDeletedKeys),
-            DELETE_STATUS_POLLING_INTERVAL
-          );
-          bulkDeleteTimeoutsRef.current.push(initialTimeout);
+          bulkDeleteTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
+          bulkDeleteTimeoutsRef.current = [];
+          const batchId = ++bulkDeleteBatchIdRef.current;
+          void checkBulkDeleteComplete(successfullyDeletedKeys, batchId);
         } else {
           setIsBulkDeleting(false);
         }
       })
       .catch(error => {
+        if (!mountedRef.current) return;
         console.error('Unexpected error in bulk delete:', error);
         enqueueSnackbar('Unexpected error during bulk deletion', { variant: 'error' });
         setIsBulkDeleting(false);
@@ -572,7 +601,7 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
       });
     // State setters from useState (setIsBulkDeleting, setOpenBulkDeleteAlert, setSelectedReleases)
     // are guaranteed stable refs per the React docs and are intentionally omitted from deps.
-  }, [selectedReleases, enqueueSnackbar, checkBulkDeleteComplete]);
+  }, [selectedReleases, isBulkDeleting, enqueueSnackbar, checkBulkDeleteComplete]);
 
   return (
     <>
