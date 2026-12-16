@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
@@ -210,6 +226,40 @@ export function StrimziChart(props: StrimziChartProps) {
     setSelectedChart(event.currentTarget.value);
   };
 
+  const translateChartLabel = (config: KafkaChartConfig) => {
+    switch (config.key) {
+      case 'throughput':
+        return t('Throughput');
+      case 'messages':
+        return t('Messages');
+      case 'partitions':
+        return t('Partition health');
+      case 'lag':
+        return t('Consumer lag');
+      default:
+        return config.label;
+    }
+  };
+
+  const translatePlotName = (name: string) => {
+    switch (name) {
+      case 'Bytes in / sec':
+        return t('Bytes in / sec');
+      case 'Bytes out / sec':
+        return t('Bytes out / sec');
+      case 'Messages in / sec':
+        return t('Messages in / sec');
+      case 'Under-replicated partitions':
+        return t('Under-replicated partitions');
+      case 'Offline partitions':
+        return t('Offline partitions');
+      case 'Consumer group lag':
+        return t('Consumer group lag');
+      default:
+        return name;
+    }
+  };
+
   const currentChartConfig =
     props.chartConfigs.find(config => config.key === selectedChart) ?? props.chartConfigs[0];
 
@@ -255,7 +305,7 @@ export function StrimziChart(props: StrimziChartProps) {
                   {props.chartConfigs.map(config => (
                     <CustomToggleButton
                       key={config.key}
-                      label={config.label}
+                      label={translateChartLabel(config)}
                       value={config.key}
                       icon={config.icon}
                     />
@@ -276,6 +326,7 @@ export function StrimziChart(props: StrimziChartProps) {
                 </Button>
                 <Box>
                   <Select
+                    inputProps={{ 'aria-label': t('Timespan') }}
                     variant="outlined"
                     size="small"
                     name="Time"
@@ -300,6 +351,7 @@ export function StrimziChart(props: StrimziChartProps) {
                 </Box>
                 <Box>
                   <Select
+                    inputProps={{ 'aria-label': t('Resolution') }}
                     variant="outlined"
                     size="small"
                     name="Resolution"
@@ -334,7 +386,7 @@ export function StrimziChart(props: StrimziChartProps) {
               <Chart
                 plots={currentChartConfig.plots.map(plot => ({
                   query: plot.query,
-                  name: plot.name,
+                  name: translatePlotName(plot.name),
                   strokeColor: plot.strokeColor,
                   fillColor: plot.fillColor,
                   dataProcessor: dataProcessor,

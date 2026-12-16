@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Router, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   Loader,
@@ -14,6 +30,7 @@ import remarkGfm from 'remark-gfm';
 import { getCatalogConfig } from '../../api/catalogConfig';
 import { fetchChartDetailFromArtifact } from '../../api/charts';
 import { EditorDialog } from './EditorDialog';
+import { getTrustAnnouncement, TrustBadges, type TrustMetadata } from './TrustBadges';
 
 const { createRouteURL } = Router;
 type ChartDetailsProps = {
@@ -31,18 +48,21 @@ type ChartDetailsProps = {
 export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
   const { t } = useTranslation();
   const { chartName, repoName } = useParams<{ chartName: string; repoName: string }>();
-  const [chart, setChart] = useState<{
-    name: string;
-    description: string;
-    logo_image_id?: string; // optional just in case
-    readme: string;
-    app_version: string;
-    maintainers: Array<{ name: string; email: string }>;
-    home_url: string;
-    package_id: string;
-    version: string;
-    icon?: string; // used when VANILLA_HELM_REPO
-  } | null>(null);
+  const [chart, setChart] = useState<
+    | (TrustMetadata & {
+        name: string;
+        description: string;
+        logo_image_id?: string; // optional just in case
+        readme: string;
+        app_version: string;
+        maintainers: Array<{ name: string; email: string }>;
+        home_url: string;
+        package_id: string;
+        version: string;
+        icon?: string; // used when VANILLA_HELM_REPO
+      })
+    | null
+  >(null);
   const [openEditor, setOpenEditor] = useState(false);
   const chartCfg = getCatalogConfig();
 
@@ -59,7 +79,25 @@ export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
   }, [chartName, repoName]);
 
   return (
-    <>
+    <Box minWidth={0}>
+      <Box
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        sx={{
+          position: 'absolute',
+          width: 1,
+          height: 1,
+          p: 0,
+          m: -1,
+          overflow: 'hidden',
+          clip: 'rect(0 0 0 0)',
+          whiteSpace: 'nowrap',
+          border: 0,
+        }}
+      >
+        {chart ? getTrustAnnouncement(chart, t) : ''}
+      </Box>
       <EditorDialog
         openEditor={openEditor}
         chart={chart}
@@ -126,6 +164,10 @@ export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
                 ),
               },
               {
+                name: t('Trust'),
+                value: <TrustBadges chart={chart} variant="details" />,
+              },
+              {
                 name: t('Description'),
                 value: (
                   <Box overflow="auto" width="80%">
@@ -170,6 +212,18 @@ export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
             remarkPlugins={[remarkGfm]}
             children={chart.readme}
             components={{
+              // eslint-disable-next-line no-unused-vars
+              h1: ({ node, ref, children, ...props }) => <h3 {...props}>{children}</h3>,
+              // eslint-disable-next-line no-unused-vars
+              h2: ({ node, ref, children, ...props }) => <h4 {...props}>{children}</h4>,
+              // eslint-disable-next-line no-unused-vars
+              h3: ({ node, ref, children, ...props }) => <h5 {...props}>{children}</h5>,
+              // eslint-disable-next-line no-unused-vars
+              h4: ({ node, ref, children, ...props }) => <h6 {...props}>{children}</h6>,
+              // eslint-disable-next-line no-unused-vars
+              h5: ({ node, ref, children, ...props }) => <h6 {...props}>{children}</h6>,
+              // eslint-disable-next-line no-unused-vars
+              h6: ({ node, ref, children, ...props }) => <h6 {...props}>{children}</h6>,
               // eslint-disable-next-line no-unused-vars
               a: ({ node, ref, ...props }) => <Link {...props} target="_blank" />,
               // eslint-disable-next-line no-unused-vars
@@ -229,6 +283,6 @@ export default function ChartDetails({ vanillaHelmRepo }: ChartDetailsProps) {
           />
         )}
       </SectionBox>
-    </>
+    </Box>
   );
 }

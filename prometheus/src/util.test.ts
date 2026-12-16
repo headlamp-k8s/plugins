@@ -1,4 +1,25 @@
-import { getTimeRangeAndStepSize, supportsPrometheusMetrics } from './util';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import {
+  escapePrometheusLabelValue,
+  getTimeRangeAndStepSize,
+  isArgoCDApplication,
+  supportsPrometheusMetrics,
+} from './util';
 
 beforeAll(async () => {
   global.TextEncoder = require('util').TextEncoder;
@@ -105,6 +126,21 @@ describe('getTimeRangeAndStepSize', () => {
 });
 
 describe('supportsPrometheusMetrics', () => {
+  const shop = { name: 'default', namespace: 'shop' };
+
+  test.each([
+    ['Workflow', 'tinkerbell.org/v1alpha1'],
+    ['Machine', 'bmc.tinkerbell.org/v1alpha1'],
+    ['Job', 'bmc.tinkerbell.org/v1alpha1'],
+    ['Task', 'bmc.tinkerbell.org/v1alpha1'],
+  ])('supports Tinkerbell %s in %s', (kind, apiVersion) => {
+    expect(supportsPrometheusMetrics({ kind, apiVersion })).toBe(true);
+  });
+
+  test.each(['Hardware', 'Template', 'WorkflowRuleSet'])('does not invent metrics for %s', kind => {
+    expect(supportsPrometheusMetrics({ kind, apiVersion: 'tinkerbell.org/v1alpha1' })).toBe(false);
+  });
+
   test.each([
     ['supports Pods', { kind: 'Pod', jsonData: { kind: 'Pod', apiVersion: 'v1' } }, true],
     [
@@ -138,9 +174,82 @@ describe('supportsPrometheusMetrics', () => {
       false,
     ],
     ['rejects Queues without apiVersion', { kind: 'Queue', jsonData: { kind: 'Queue' } }, false],
+    [
+      'supports Argo CD Applications when the chart UI is available',
+      {
+        kind: 'Application',
+        jsonData: { kind: 'Application', apiVersion: 'argoproj.io/v1alpha1' },
+      },
+      true,
+    ],
+    [
+      'rejects non-Argo Applications with the same kind',
+      { kind: 'Application', jsonData: { kind: 'Application', apiVersion: 'example.com/v1' } },
+      false,
+    ],
+    [
+      'supports Kueue ClusterQueues',
+      {
+        kind: 'ClusterQueue',
+        jsonData: { kind: 'ClusterQueue', apiVersion: 'kueue.x-k8s.io/v1beta2' },
+      },
+      true,
+    ],
+    [
+      'rejects non-Kueue ClusterQueues with the same kind',
+      { kind: 'ClusterQueue', jsonData: { kind: 'ClusterQueue', apiVersion: 'example.com/v1' } },
+      false,
+    ],
+    [
+      'supports Knative Brokers',
+      {
+        kind: 'Broker',
+        jsonData: { kind: 'Broker', apiVersion: 'eventing.knative.dev/v1', metadata: shop },
+      },
+      true,
+    ],
+    [
+      'rejects Knative kinds without metrics',
+      {
+        kind: 'EventType',
+        jsonData: { kind: 'EventType', apiVersion: 'eventing.knative.dev/v1beta3', metadata: shop },
+      },
+      false,
+    ],
     ['rejects unknown kinds', { kind: 'VolcanoJob', jsonData: { kind: 'VolcanoJob' } }, false],
     ['rejects missing resources', undefined, false],
   ])('%s', (_, resource, expected) => {
     expect(supportsPrometheusMetrics(resource)).toBe(expected);
+  });
+});
+
+describe('escapePrometheusLabelValue', () => {
+  test('escapes backslashes, quotes and line breaks', () => {
+    expect(escapePrometheusLabelValue('a\\b"c\nd')).toBe('a\\\\b\\"c\\nd');
+  });
+
+  test('leaves other values unchanged', () => {
+    expect(escapePrometheusLabelValue('catch-all.shop')).toBe('catch-all.shop');
+  });
+});
+
+describe('isArgoCDApplication', () => {
+  test.each([
+    [
+      'recognizes the Argo CD Application CRD',
+      {
+        kind: 'Application',
+        jsonData: { kind: 'Application', apiVersion: 'argoproj.io/v1alpha1' },
+      },
+      true,
+    ],
+    [
+      'rejects another Application kind',
+      { kind: 'Application', jsonData: { kind: 'Application', apiVersion: 'example.com/v1' } },
+      false,
+    ],
+    ['rejects an Application without an API version', { kind: 'Application' }, false],
+  ])('%s', (_, resource, expected) => {
+    expect(isArgoCDApplication(resource)).toBe(expected);
   });
 });

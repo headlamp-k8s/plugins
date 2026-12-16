@@ -1,5 +1,20 @@
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Button, Grid, Link, Paper, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useHistory } from 'react-router-dom';
@@ -27,12 +42,19 @@ const DismissButton = styled(Button)(({ theme }) => ({
 }));
 
 /**
- * Component to display when Prometheus is not found in the cluster
- * @returns {JSX.Element}
+ * Says that Prometheus was not found, with links to set it up and a button that turns metrics off
+ * for that cluster.
+ *
+ * @param props - The cluster that Prometheus was not found in.
+ * @returns The banner.
  */
-export function PrometheusNotFoundBanner() {
+export function PrometheusNotFoundBanner(props: {
+  /** The cluster whose metrics Dismiss turns off, when it is not the current one. */
+  cluster?: string;
+}) {
   const { t } = useTranslation();
-  const cluster = useCluster();
+  const currentCluster = K8s.useCluster();
+  const cluster = props.cluster || currentCluster;
   const history = useHistory();
 
   return (
@@ -52,6 +74,8 @@ export function PrometheusNotFoundBanner() {
       <Grid item>
         <Typography>
           <Link
+            component="button"
+            type="button"
             onClick={() => history.push(`/settings/plugins/${encodeURIComponent(PLUGIN_NAME)}`)}
           >
             {t('Configure Prometheus plugin.')}
@@ -60,7 +84,7 @@ export function PrometheusNotFoundBanner() {
       </Grid>
       <Grid item>
         <Typography>
-          <Link href={learnMoreLink} target="_blank">
+          <Link href={learnMoreLink} target="_blank" rel="noopener noreferrer">
             {t('Learn more about enabling advanced charts.')}
           </Link>
         </Typography>

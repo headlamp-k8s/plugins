@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { alpha, useTheme } from '@mui/material';
 import Box from '@mui/material/Box';
@@ -28,11 +44,20 @@ interface KedaScalerSeriesInfo extends BaseSeriesInfo {
   scaler: string;
 }
 
-function extractKedaScalersSeriesInfo(response: PrometheusResponse): KedaScalerSeriesInfo[] {
-  return extractSeriesInfo<KedaScalerSeriesInfo>(response, metric => ({
-    metric: metric.metric || 'Unknown Metric',
-    scaler: metric.scaler || 'Unknown Scaler',
-  }));
+function extractKedaScalersSeriesInfo(
+  response: PrometheusResponse,
+  unknownInstance: string,
+  unknownMetric: string,
+  unknownScaler: string
+): KedaScalerSeriesInfo[] {
+  return extractSeriesInfo<KedaScalerSeriesInfo>(
+    response,
+    metric => ({
+      metric: metric.metric || unknownMetric,
+      scaler: metric.scaler || unknownScaler,
+    }),
+    unknownInstance
+  );
 }
 
 interface KedaScalerMetricsChartProps extends KedaChartProps {
@@ -65,7 +90,12 @@ export function KedaScalerMetricsChart(props: KedaScalerMetricsChartProps) {
 
   const scalerMetricsDataProcessor = useCallback(
     (response: PrometheusResponse): ChartDataPoint[] => {
-      const newSeriesInfo = extractKedaScalersSeriesInfo(response);
+      const newSeriesInfo = extractKedaScalersSeriesInfo(
+        response,
+        t('Unknown Instance'),
+        t('Unknown Metric'),
+        t('Unknown Scaler')
+      );
       const newInstanceGroups = groupSeriesByInstance(newSeriesInfo);
 
       // Update instance groups only when structure changes
@@ -247,7 +277,7 @@ export function KedaScalerMetricsChart(props: KedaScalerMetricsChartProps) {
                           ml: 1,
                         }}
                       >
-                        ({group.series.length} metrics)
+                        ({t('{{count}} metrics', { count: group.series.length })})
                       </Box>
                     </Box>
                   </MenuItem>

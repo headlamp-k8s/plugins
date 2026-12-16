@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import {
   EmptyContent,
@@ -186,7 +202,15 @@ function InlineSolutionPanel({
                   <Typography variant="caption" color="text.secondary">
                     {cmd.description}
                   </Typography>
-                  <IconButton size="small" onClick={() => handleCopy(cmd.command)}>
+                  <IconButton
+                    size="small"
+                    aria-label={
+                      copiedCommand === cmd.command
+                        ? `Copied command: ${cmd.description}`
+                        : `Copy command: ${cmd.description}`
+                    }
+                    onClick={() => handleCopy(cmd.command)}
+                  >
                     <Icon
                       icon={copiedCommand === cmd.command ? 'mdi:check' : 'mdi:content-copy'}
                       width="14px"
@@ -690,6 +714,7 @@ export default function ClusterDetailsErrorOverview({
           </Box>
           <Select
             size="small"
+            inputProps={{ 'aria-label': 'Filter clusters' }}
             value={clusterFilter}
             onChange={e => setClusterFilter(e.target.value)}
             sx={{ minWidth: 220 }}

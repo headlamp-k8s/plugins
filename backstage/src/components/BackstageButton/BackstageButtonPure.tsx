@@ -1,6 +1,23 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import { IconButton, Tooltip } from '@mui/material';
 import React from 'react';
+import { isValidBackstageBaseUrl } from '../../utils';
 
 /**
  * Props for the BackstageButtonPure component.
@@ -44,6 +61,9 @@ export function BackstageButtonPure({
         redirectPath,
       });
     } else {
+      if (!isValidBackstageBaseUrl(backstageUrl)) {
+        return;
+      }
       const redirectUrl = new URL(backstageUrl);
       redirectUrl.pathname = redirectUrl.pathname.replace(/\/$/, '') + redirectPath;
       window.open(redirectUrl.toString(), '_blank');
@@ -52,7 +72,7 @@ export function BackstageButtonPure({
 
   // If we are not running in Backstage + the Backstage URL is not set up, then we
   // do not display the button at all.
-  if (!isInIframe && !backstageUrl) {
+  if (!isInIframe && (!backstageUrl || !isValidBackstageBaseUrl(backstageUrl))) {
     return null;
   }
 

@@ -1,36 +1,42 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import {
   type ColumnType,
   ResourceListView,
   type ResourceTableColumn,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Hardware } from '../../resources/hardware';
-import {
-  booleanLabel,
-  countLabel,
-  fallback,
-  getFirstDefined,
-  renderFallback,
-  renderStatus,
-} from '../common/listHelpers';
+import { fallback, renderFallback } from '../common/listHelpers';
+import { getHardwareAgentID } from './helpers';
 
 /**
  * Renders the Tinkerbell Hardware list view.
+ *
+ * @returns Hardware list view with network and provisioning columns.
  */
 export function HardwareList() {
   const columns: (ColumnType | ResourceTableColumn<Hardware>)[] = [
     'name',
     'namespace',
     {
-      id: 'status',
-      label: 'Status',
-      getValue: item => fallback(item.status?.state),
-      render: item => renderStatus(item.status?.state),
-    },
-    {
       id: 'agentID',
       label: 'Agent ID',
-      getValue: item => fallback(item.spec?.agentID),
-      render: item => renderFallback(item.spec?.agentID),
+      getValue: item => getHardwareAgentID(item),
+      render: item => renderFallback(getHardwareAgentID(item)),
     },
     {
       id: 'mac',
@@ -49,22 +55,6 @@ export function HardwareList() {
       label: 'Hostname',
       getValue: item => fallback(item.spec?.interfaces?.[0]?.dhcp?.hostname),
       render: item => renderFallback(item.spec?.interfaces?.[0]?.dhcp?.hostname),
-    },
-    {
-      id: 'pxe',
-      label: 'PXE',
-      getValue: item =>
-        booleanLabel(
-          getFirstDefined(
-            item.spec?.interfaces?.[0]?.netboot?.allowPXE,
-            item.spec?.interfaces?.[0]?.netboot?.allowWorkflow
-          )
-        ),
-    },
-    {
-      id: 'disks',
-      label: 'Disks',
-      getValue: item => countLabel(item.spec?.disks?.length, 'disk'),
     },
     'age',
   ];

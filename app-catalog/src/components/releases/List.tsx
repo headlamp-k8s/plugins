@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 // import { getCluster } from '@kinvolk/headlamp-plugin/lib/util';
 import {
@@ -19,6 +35,7 @@ import {
   listReleases,
   rollbackRelease,
 } from '../../api/releases';
+import { statusMessageDetail } from '../../helpers';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -265,13 +282,12 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
               DELETE_STATUS_POLLING_INTERVAL
             );
           } else if (response.status !== 'success') {
-            const errorDetail =
-              typeof response.message === 'string' && response.message.trim()
-                ? `: ${response.message.trim()}`
-                : '';
-            enqueueSnackbar(`Failed to delete release ${name}${errorDetail}`, {
-              variant: 'error',
-            });
+            enqueueSnackbar(
+              `Failed to delete release ${name}${statusMessageDetail(response.message)}`,
+              {
+                variant: 'error',
+              }
+            );
             setIsDeleting(false);
             if (deleteStatusTimeoutRef.current) {
               clearTimeout(deleteStatusTimeoutRef.current);
@@ -362,7 +378,10 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
                   });
                   setRefetchCounter(prev => prev + 1);
                 } else if (response.status === 'failed') {
-                  enqueueSnackbar(`Rollback failed for ${releaseName}`, { variant: 'error' });
+                  enqueueSnackbar(
+                    `Rollback failed for ${releaseName}${statusMessageDetail(response.message)}`,
+                    { variant: 'error' }
+                  );
                   setRefetchCounter(prev => prev + 1);
                 } else {
                   setTimeout(

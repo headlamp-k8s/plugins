@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import {
   DefaultDetailsViewSection,
   registerDetailsViewHeaderActionsProcessor,
@@ -6,12 +22,17 @@ import {
 } from '@kinvolk/headlamp-plugin/lib';
 import type { KubeObject } from '@kinvolk/headlamp-plugin/lib/lib/k8s/KubeObject';
 import { KarpenterChart } from '../src/components/Chart/KarpenterChart/KarpenterChart';
+import { getArgoCDApplicationChartConfigs } from './components/Chart/ArgoCDApplicationChart/ArgoCDApplicationChart';
 import { CapiChart } from './components/Chart/CapiChart/CapiChart';
 import { DiskMetricsChart } from './components/Chart/DiskMetricsChart/DiskMetricsChart';
 import { GenericMetricsChart } from './components/Chart/GenericMetricsChart/GenericMetricsChart';
 import { KedaChart } from './components/Chart/KedaChart/KedaChart';
 import { KnativeChart } from './components/Chart/KnativeChart/KnativeChart';
+import { getKnativeEventingTarget } from './components/Chart/KnativeEventingChart/eventingTarget';
+import { KnativeEventingChart } from './components/Chart/KnativeEventingChart/KnativeEventingChart';
+import { getKueueClusterQueueChartConfigs } from './components/Chart/KueueClusterQueueChart/KueueClusterQueueChart';
 import { getKafkaChartConfigs, StrimziChart } from './components/Chart/StrimziChart/StrimziChart';
+import { TinkerbellChart } from './components/Chart/TinkerbellChart/TinkerbellChart';
 import {
   getVolcanoQueueChartConfigs,
   VolcanoChart,
@@ -24,6 +45,7 @@ import {
   getMachinePoolChartConfigs,
   getMachineSetChartConfigs,
 } from './components/Config/capiChart/capiChartConfigs';
+import { getTinkerbellController } from './components/Config/tinkerbellChart/tinkerbellQueries';
 import { Settings } from './components/Settings/Settings';
 import { VisibilityButton } from './components/VisibilityButton/VisibilityButton';
 import {
@@ -48,6 +70,11 @@ function PrometheusMetrics(resource: KubeObject) {
     return null;
   }
 
+  const tinkerbellController = getTinkerbellController(resource);
+  if (tinkerbellController) {
+    return <TinkerbellChart controller={tinkerbellController} />;
+  }
+
   if (resourceKind === 'Pod' || resourceKind === 'Job' || resourceKind === 'CronJob') {
     return (
       <GenericMetricsChart
@@ -55,8 +82,8 @@ function PrometheusMetrics(resource: KubeObject) {
         memoryQuery={`sum(container_memory_working_set_bytes{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}'}) by (pod,namespace)`}
         networkRxQuery={`sum(rate(container_network_receive_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
         networkTxQuery={`sum(rate(container_network_transmit_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
-        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
-        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
+        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
+        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
       />
     );
   }
@@ -69,11 +96,11 @@ function PrometheusMetrics(resource: KubeObject) {
     return (
       <GenericMetricsChart
         cpuQuery={`sum(rate(container_cpu_usage_seconds_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        memoryQuery={`sum(container_memory_working_set_bytes{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}) by (pod,namespace)`}
+        memoryQuery={`sum(container_memory_working_set_bytes{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}) by (pod,namespace)`}
         networkRxQuery={`sum(rate(container_network_receive_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
         networkTxQuery={`sum(rate(container_network_transmit_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
+        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
+        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
       />
     );
   }
@@ -173,6 +200,11 @@ function PrometheusMetrics(resource: KubeObject) {
     );
   }
 
+  const knativeEventingTarget = getKnativeEventingTarget(resource);
+  if (knativeEventingTarget) {
+    return <KnativeEventingChart target={knativeEventingTarget} cluster={resource.cluster} />;
+  }
+
   if (
     resourceKind === 'Queue' &&
     resource.jsonData?.apiVersion === 'scheduling.volcano.sh/v1beta1'
@@ -180,6 +212,33 @@ function PrometheusMetrics(resource: KubeObject) {
     const name = resource.jsonData.metadata.name;
 
     return <VolcanoChart chartConfigs={getVolcanoQueueChartConfigs(name)} defaultChart="cpu" />;
+  }
+
+  if (resourceKind === 'Application' && resource.jsonData?.apiVersion === 'argoproj.io/v1alpha1') {
+    return (
+      <VolcanoChart
+        chartConfigs={getArgoCDApplicationChartConfigs(
+          resource.jsonData.metadata.namespace,
+          resource.jsonData.metadata.name
+        )}
+        defaultChart="sync-activity"
+      />
+    );
+  }
+
+  if (
+    resourceKind === 'ClusterQueue' &&
+    resource.jsonData?.apiVersion?.startsWith('kueue.x-k8s.io/')
+  ) {
+    return (
+      <VolcanoChart
+        chartConfigs={getKueueClusterQueueChartConfigs(
+          resource.jsonData.metadata.name,
+          resource.jsonData.spec?.resourceGroups
+        )}
+        defaultChart="workloads"
+      />
+    );
   }
 
   // cluster api resources
@@ -270,9 +329,10 @@ registerDetailsViewHeaderActionsProcessor(function addPrometheusMetricsButton(re
     return actions;
   }
 
+  const cluster = getKnativeEventingTarget(resource) ? resource.cluster : undefined;
   actions.splice(0, 0, {
     id: prometheusAction,
-    action: <VisibilityButton resource={resource} />,
+    action: <VisibilityButton resource={resource} cluster={cluster} />,
   });
 
   return actions;

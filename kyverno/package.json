@@ -1,6 +1,6 @@
 {
   "name": "@headlamp-k8s/kyverno",
-  "version": "0.1.0",
+  "version": "0.2.0-alpha",
   "description": "A UI for viewing Kyverno policies and reports in Headlamp.",
   "scripts": {
     "start": "headlamp-plugin start",
@@ -31,8 +31,32 @@
       "plugin:jsx-a11y/recommended"
     ]
   },
+  "headlamp": {
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policyEngineHealthEnabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Policy Engine Health",
+          "description": "Show live admission metrics on the Overview page. Requires Prometheus on this cluster."
+        }
+      }
+    },
+    "i18n": [
+      "en",
+      "de",
+      "es",
+      "fr",
+      "ja",
+      "zh"
+    ]
+  },
   "overrides": {
-    "typescript": "5.6.2"
+    "typescript": "5.6.2",
+    "vitest": "^3.2.6"
   },
   "devDependencies": {
     "@kinvolk/headlamp-plugin": "^0.13.1"

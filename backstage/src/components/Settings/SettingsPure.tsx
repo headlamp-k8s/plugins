@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { NameValueTable, SectionBox } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Alert, MenuItem, Select } from '@mui/material';
 import FormControl from '@mui/material/FormControl';
@@ -15,6 +31,8 @@ export interface SettingsPureProps {
   clusters: Record<string, any>;
   selectedCluster: string;
   validUrl: boolean;
+  hidden?: boolean;
+  disabled?: boolean;
   onClusterChange: (cluster: string) => void;
   onUrlChange: (url: string) => void;
 }
@@ -24,6 +42,8 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
   clusters,
   selectedCluster,
   validUrl,
+  hidden = false,
+  disabled = false,
   onClusterChange,
   onUrlChange,
 }) => {
@@ -37,6 +57,7 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
         <TextField
           helperText={!validUrl && backstageUrl ? 'Invalid URL' : 'Enter Backstage URL'}
           error={!validUrl && backstageUrl !== ''}
+          disabled={disabled}
           value={backstageUrl}
           onChange={e => onUrlChange(e.target.value)}
         />
@@ -74,7 +95,7 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
         </Select>
         <FormHelperText>Clusters marked with "✓" have assigned Backstage URLs.</FormHelperText>
       </FormControl>
-      <NameValueTable rows={settingsRows} />
+      {!hidden && <NameValueTable rows={settingsRows} />}
     </SectionBox>
   );
 };

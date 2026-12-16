@@ -1,4 +1,21 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { KubeObject, KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import { getTotalReplicas } from '../utils/taskReplicas';
 import { volcanoJobApiVersion } from '../utils/volcanoApi';
 import { volcanoJobTypeLabel } from '../utils/volcanoLabels';
 import { volcanoRoutePaths } from '../utils/volcanoRoutes';
@@ -10,8 +27,8 @@ import { volcanoRoutePaths } from '../utils/volcanoRoutes';
 export interface TaskSpec {
   /** Task name. */
   name: string;
-  /** Number of pods requested for this task. */
-  replicas: number;
+  /** Number of pods requested for this task. Omitted by the API when 0. */
+  replicas?: number;
   /** Minimum available pods required for this task. */
   minAvailable?: number;
   /** Maximum retries before marking this task failed. */
@@ -365,7 +382,7 @@ export class VolcanoJob extends KubeObject<KubeVolcanoJob> {
   }
 
   get replicaCount(): number {
-    return this.spec.tasks?.reduce((total, task) => total + task.replicas, 0) ?? 0;
+    return getTotalReplicas(this.spec.tasks);
   }
 
   get jobType(): string {

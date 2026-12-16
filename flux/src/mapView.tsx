@@ -1,6 +1,23 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import Deployment from '@kinvolk/headlamp-plugin/lib/K8s/deployment';
 import { useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import {
   GitRepository,
   HelmRelease,
@@ -9,9 +26,9 @@ import {
   OCIRepository,
 } from './common/Resources';
 import { FluxHelmReleaseDetailView } from './helm-releases/HelmReleaseSingle';
-import { useNamespaces } from './helpers';
+import { useFluxCheck, useNamespaces } from './helpers';
 import { FluxKustomizationDetailView } from './kustomizations/KustomizationSingle';
-import { store } from './settings';
+import { getFluxSetting, store } from './settings';
 import { FluxSourceDetailView } from './sources/SourceSingle';
 
 export const makeKubeToKubeEdge = (from: any, to: any): any => ({
@@ -59,8 +76,10 @@ const gitRepositorySource: any = {
   label: 'Git Repository',
   icon: <Icon icon="simple-icons:flux" width="100%" height="100%" color="rgb(50, 108, 229)" />,
   useData() {
+    const { hasFluxCRDs, isFluxCheckLoaded } = useFluxCheck();
     const [repositories] = GitRepository.useList();
     return useMemo(() => {
+      if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
       if (!repositories) return null;
 
       const nodes = repositories?.map(it => ({
@@ -75,7 +94,7 @@ const gitRepositorySource: any = {
         nodes,
         edges,
       };
-    }, [repositories]);
+    }, [repositories, hasFluxCRDs, isFluxCheckLoaded]);
   },
 };
 
@@ -84,13 +103,17 @@ const helmRepositorySource: any = {
   label: 'Helm Repository',
   icon: <Icon icon="simple-icons:flux" width="100%" height="100%" color="rgb(50, 108, 229)" />,
   useData() {
+    const { hasFluxCRDs, isFluxCheckLoaded } = useFluxCheck();
     const [repositories] = HelmRepository.useList();
     const [releases] = HelmRelease.useList();
 
     const useConf = store.useConfig();
     const config = useConf();
+    useSelector((state: any) => state.adminSettings);
+    const linkHRelToKs = getFluxSetting('linkHRelToKs', config) ?? false;
 
     return useMemo(() => {
+      if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
       if (!repositories || !releases) return null;
 
       const nodes = repositories?.map(it => ({
@@ -101,7 +124,7 @@ const helmRepositorySource: any = {
       }));
       const edges: any[] = [];
 
-      if (!config?.linkHRelToKs) {
+      if (!linkHRelToKs) {
         repositories?.forEach(repo => {
           const { name } = repo.metadata;
 
@@ -121,7 +144,7 @@ const helmRepositorySource: any = {
         nodes,
         edges,
       };
-    }, [repositories, releases, config]);
+    }, [repositories, releases, linkHRelToKs, hasFluxCRDs, isFluxCheckLoaded]);
   },
 };
 
@@ -130,10 +153,12 @@ const helmReleaseSource = {
   label: 'Helm Release',
   icon: <Icon icon="simple-icons:flux" width="100%" height="100%" color="rgb(50, 108, 229)" />,
   useData() {
+    const { hasFluxCRDs, isFluxCheckLoaded } = useFluxCheck();
     const [deployments] = Deployment.useList();
     const [releases] = HelmRelease.useList();
 
     return useMemo(() => {
+      if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
       if (!deployments || !releases) return null;
       const nodes = releases?.map(it => ({
         id: it.metadata.uid,
@@ -161,7 +186,7 @@ const helmReleaseSource = {
         nodes,
         edges,
       };
-    }, [deployments, releases]);
+    }, [deployments, releases, hasFluxCRDs, isFluxCheckLoaded]);
   },
 };
 
@@ -170,6 +195,7 @@ const kustomizationSource = {
   label: 'Kustomizations',
   icon: <Icon icon="simple-icons:flux" width="100%" height="100%" color="rgb(50, 108, 229)" />,
   useData() {
+    const { hasFluxCRDs, isFluxCheckLoaded } = useFluxCheck();
     const [deployments] = Deployment.useList();
     const [gitRepositories] = GitRepository.useList();
     const [helmReleases] = HelmRelease.useList();
@@ -179,8 +205,11 @@ const kustomizationSource = {
 
     const useConf = store.useConfig();
     const config = useConf();
+    useSelector((state: any) => state.adminSettings);
+    const linkHRelToKs = getFluxSetting('linkHRelToKs', config) ?? false;
 
     return useMemo(() => {
+      if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
       if (
         !deployments ||
         !gitRepositories ||
@@ -233,7 +262,7 @@ const kustomizationSource = {
             }
           });
 
-        if (config?.linkHRelToKs) {
+        if (linkHRelToKs) {
           helmReleases
             ?.filter(
               it =>
@@ -291,7 +320,9 @@ const kustomizationSource = {
       helmRepositories,
       kustomizations,
       ociRepositories,
-      config,
+      linkHRelToKs,
+      hasFluxCRDs,
+      isFluxCheckLoaded,
     ]);
   },
 };
@@ -301,10 +332,12 @@ const ociSource = {
   label: 'OCI Source',
   icon: <Icon icon="simple-icons:flux" width="100%" height="100%" color="rgb(50, 108, 229)" />,
   useData() {
+    const { hasFluxCRDs, isFluxCheckLoaded } = useFluxCheck();
     const [kustomizations] = Kustomization.useList();
     const [ocisources] = OCIRepository.useList();
 
     return useMemo(() => {
+      if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
       if (!kustomizations || !ocisources) return null;
       const nodes = ocisources?.map(it => ({
         id: it.metadata.uid,
@@ -332,7 +365,7 @@ const ociSource = {
         nodes,
         edges,
       };
-    }, [kustomizations, ocisources]);
+    }, [kustomizations, ocisources, hasFluxCRDs, isFluxCheckLoaded]);
   },
 };
 

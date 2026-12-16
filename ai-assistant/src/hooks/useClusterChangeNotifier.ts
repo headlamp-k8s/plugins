@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import React from 'react';
 
@@ -5,8 +21,15 @@ import React from 'react';
 const isElectron = !!(window as any)?.desktopApi;
 
 /**
- * Hook that monitors cluster changes and notifies the Electron main process
- * This enables MCP servers to restart when cluster context changes
+ * React hook that monitors the active Kubernetes cluster and notifies the
+ * Electron main process when the cluster changes. This enables MCP servers
+ * to restart with the new cluster context.
+ *
+ * Polls `getCluster()` every second. When running in Electron, sends a
+ * `notifyClusterChange` IPC message on cluster transitions (skipping the
+ * initial load).
+ *
+ * @returns The current cluster name, or null if no cluster is active.
  */
 export function useClusterChangeNotifier() {
   const [currentCluster, setCurrentCluster] = React.useState<string | null>(null);
@@ -54,8 +77,11 @@ export function useClusterChangeNotifier() {
 }
 
 /**
- * Component that automatically monitors cluster changes and notifies Electron
- * This component should be included once in the app root to enable MCP server restart functionality
+ * Renderless component that monitors cluster changes and notifies Electron.
+ * Include once in the app root to enable automatic MCP server restart on
+ * cluster context switches.
+ *
+ * @returns Always returns null (renders nothing).
  */
 export function ClusterChangeNotifier(): null {
   useClusterChangeNotifier();

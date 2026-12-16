@@ -1,4 +1,20 @@
 /*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
 Get all pods and then from them get the controllers for flux
 
 1. helm-controller
@@ -9,12 +25,13 @@ Get all pods and then from them get the controllers for flux
 6. image-automation-controller
 
 */
-import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Link, SectionBox } from '@kinvolk/headlamp-plugin/lib/components/common';
 import SourceLink from '../common/Link';
 import Table from '../common/Table';
 
 export function FluxRunTime() {
+  const { t } = useTranslation();
   const [pods] = K8s.ResourceClasses.Pod.useList();
   const [crds] = K8s.ResourceClasses.CustomResourceDefinition.useList();
   const helmController = pods?.filter(pod => pod.metadata.labels?.['app'] === 'helm-controller');
@@ -46,7 +63,7 @@ export function FluxRunTime() {
 
   return (
     <>
-      <SectionBox title="Controllers">
+      <SectionBox title={t('Controllers')}>
         <Table
           data={controllers}
           columns={[
@@ -55,7 +72,7 @@ export function FluxRunTime() {
               routeName: 'pod',
             },
             {
-              header: 'Namespace',
+              header: t('Namespace'),
               accessorKey: 'metadata.namespace',
               Cell: ({ row: { original: item } }) => (
                 <Link routeName="namespace" params={{ name: item.metadata.namespace }}>
@@ -64,17 +81,17 @@ export function FluxRunTime() {
               ),
             },
             {
-              header: 'Status',
+              header: t('Status'),
               accessorFn: item => item.status.phase,
             },
             {
-              header: 'Image',
+              header: t('Image'),
               accessorFn: item => <SourceLink url={item.spec.containers[0].image} />,
             },
           ]}
         />
       </SectionBox>
-      <SectionBox title="Custom Resource Definitions">
+      <SectionBox title={t('Custom Resource Definitions')}>
         <Table
           data={crds?.filter(crd => crd.metadata.name.includes('fluxcd.'))}
           columns={[
@@ -83,11 +100,11 @@ export function FluxRunTime() {
               routeName: 'crd',
             },
             {
-              header: 'Scope',
+              header: t('Scope'),
               accessorFn: item => item.spec.scope,
             },
             {
-              header: 'Stored Versions',
+              header: t('Stored Versions'),
               accessorFn: item => item?.status?.storedVersions.join(', '),
             },
           ]}

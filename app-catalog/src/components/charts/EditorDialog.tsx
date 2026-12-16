@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Dialog, Loader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import Editor from '@monaco-editor/react';
@@ -11,7 +27,12 @@ import { fetchChartDetailFromArtifact, fetchChartValues } from '../../api/charts
 import { createRelease, getActionStatus } from '../../api/releases';
 import { addRepository } from '../../api/repository';
 import { APP_CATALOG_HELM_REPOSITORY } from '../../constants/catalog';
-import { jsonToYAML, yamlToJSON } from '../../helpers';
+import { errorMessage, jsonToYAML, yamlToJSON } from '../../helpers';
+
+// How often the install status is checked, and how many checks in a row may
+// fail before the dialog stops checking and reports the error.
+const INSTALL_STATUS_INTERVAL = 2000;
+const INSTALL_STATUS_MAX_FAILED_CHECKS = 3;
 
 type FieldType = {
   value: string;
@@ -75,6 +96,8 @@ export function EditorDialog(props: {
   function handleChartValueFetch(chart: any) {
     const packageID = chartCfg.chartProfile === chartProfile ? chart.name : chart.package_id;
     const packageVersion = selectedVersion?.value ?? chart.version;
+    // Clear an earlier failure, otherwise Install stays disabled even after this fetch works.
+    setChartValuesFetchError(null);
     setChartValuesLoading(true);
     fetchChartValues(packageID, packageVersion)
       .then((response: any) => {
@@ -127,29 +150,51 @@ export function EditorDialog(props: {
     }
   }, [selectedVersion]);
 
-  function checkInstallStatus(releaseName: string) {
+  // Polls the install status until the install finishes. A failed check is
+  // retried, so a brief network error doesn't end the polling; after
+  // INSTALL_STATUS_MAX_FAILED_CHECKS failures in a row the error is shown.
+  function checkInstallStatus(releaseName: string, failedChecks = 0) {
     setTimeout(() => {
-      getActionStatus(releaseName, 'install').then((response: any) => {
-        if (response.status === 'processing') {
-          checkInstallStatus(releaseName);
-        } else if (!response.status || response.status !== 'success') {
+      getActionStatus(releaseName, 'install')
+        .then((response: any) => {
+          if (response.status === 'processing') {
+            checkInstallStatus(releaseName);
+          } else if (!response.status || response.status !== 'success') {
+            enqueueSnackbar(
+              t('Error creating release {{ message }}', { message: response.message }),
+              {
+                variant: 'error',
+              }
+            );
+            handleEditor(false);
+            setInstallLoading(false);
+          } else {
+            enqueueSnackbar(t('Release {{ releaseName }} created successfully', { releaseName }), {
+              variant: 'success',
+            });
+            handleEditor(false);
+            setInstallLoading(false);
+          }
+        })
+        .catch(error => {
+          if (failedChecks + 1 < INSTALL_STATUS_MAX_FAILED_CHECKS) {
+            checkInstallStatus(releaseName, failedChecks + 1);
+            return;
+          }
+
           enqueueSnackbar(
-            t('Error creating release {{ message }}', { message: response.message }),
+            t('Error checking the status of release {{ releaseName }}: {{ message }}', {
+              releaseName,
+              message: errorMessage(error),
+            }),
             {
               variant: 'error',
             }
           );
           handleEditor(false);
           setInstallLoading(false);
-        } else {
-          enqueueSnackbar(t('Release {{ releaseName }} created successfully', { releaseName }), {
-            variant: 'success',
-          });
-          handleEditor(false);
-          setInstallLoading(false);
-        }
-      });
-    }, 2000);
+        });
+    }, INSTALL_STATUS_INTERVAL);
   }
 
   function installAndCreateReleaseHandler() {
@@ -219,14 +264,17 @@ export function EditorDialog(props: {
           })
           .catch(error => {
             handleEditor(false);
-            enqueueSnackbar(t('Error creating release request {{ error }}', { error }), {
-              variant: 'error',
-            });
+            enqueueSnackbar(
+              t('Error creating release request {{ error }}', { error: errorMessage(error) }),
+              {
+                variant: 'error',
+              }
+            );
           });
       })
       .catch(error => {
         handleEditor(false);
-        enqueueSnackbar(t('Error adding repository {{ error }}', { error }), {
+        enqueueSnackbar(t('Error adding repository {{ error }}', { error: errorMessage(error) }), {
           variant: 'error',
         });
       });

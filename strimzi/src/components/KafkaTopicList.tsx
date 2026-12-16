@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import React from 'react';
 import { useTheme } from '@mui/material/styles';
 import { Button, Chip, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
@@ -7,9 +23,10 @@ import {
   type ColumnType,
   type ResourceTableColumn,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { Kafka, KafkaV1, KafkaTopic, KafkaTopicV1 } from '../resources';
+import { Kafka, KafkaTopic } from '../resources';
 import type { KafkaTopicInterface } from '../resources';
 import { getErrorMessage } from '../utils/errors';
+import { clusterNamespaces, clusterNamesInNamespace } from '../utils/clusters';
 import { useStrimziApiVersions } from '../hooks/useStrimziApiVersions';
 import { StrimziNotInstalledMessage } from './StrimziNotInstalledMessage';
 import { Toast, ToastMessage } from './Toast';
@@ -18,12 +35,12 @@ import { TopicFormModal, type TopicFormData } from './TopicFormModal';
 export function KafkaTopicList() {
   const theme = useTheme();
   const { ready, installed, kafka: kafkaVersion } = useStrimziApiVersions();
-  const KafkaClass = kafkaVersion === 'v1' ? KafkaV1 : Kafka;
-  const KafkaTopicClass = kafkaVersion === 'v1' ? KafkaTopicV1 : KafkaTopic;
   const kafkaApiPath = `/apis/kafka.strimzi.io/${kafkaVersion}`;
 
   // All hooks must be called before any early return (Rules of Hooks).
-  const { items: kafkaClusters } = KafkaClass.useList({});
+  // useList returns null while loading, so normalise to an array up front.
+  const { items } = Kafka.useList({});
+  const kafkaClusters = items ?? [];
   const [toast, setToast] = React.useState<ToastMessage | null>(null);
   const [showCreateDialog, setShowCreateDialog] = React.useState(false);
   const [showEditDialog, setShowEditDialog] = React.useState(false);
@@ -39,17 +56,15 @@ export function KafkaTopicList() {
   });
   const [loading, setLoading] = React.useState(false);
 
-  const availableNamespacesForCreate = React.useMemo(() => {
-    return [...new Set(kafkaClusters.map(k => k.metadata.namespace))].sort();
-  }, [kafkaClusters]);
+  const availableNamespacesForCreate = React.useMemo(
+    () => clusterNamespaces(kafkaClusters),
+    [kafkaClusters]
+  );
 
-  const filteredClusterNames = React.useMemo(() => {
-    if (!formData.namespace) return [];
-    return kafkaClusters
-      .filter(k => k.metadata.namespace === formData.namespace)
-      .map(k => k.metadata.name)
-      .sort();
-  }, [kafkaClusters, formData.namespace]);
+  const filteredClusterNames = React.useMemo(
+    () => clusterNamesInNamespace(kafkaClusters, formData.namespace),
+    [kafkaClusters, formData.namespace]
+  );
 
   const handleCreate = async () => {
     setLoading(true);
@@ -183,13 +198,7 @@ export function KafkaTopicList() {
 
   const openCreateDialog = () => {
     const firstNs = availableNamespacesForCreate[0] ?? '';
-    const firstCluster =
-      firstNs && kafkaClusters.length > 0
-        ? kafkaClusters
-            .filter(k => k.metadata.namespace === firstNs)
-            .map(k => k.metadata.name)
-            .sort()[0] ?? ''
-        : '';
+    const firstCluster = clusterNamesInNamespace(kafkaClusters, firstNs)[0] ?? '';
     setFormData({
       name: '',
       namespace: firstNs,
@@ -262,7 +271,7 @@ export function KafkaTopicList() {
     <>
       <ResourceListView
         title="Kafka Topics"
-        resourceClass={KafkaTopicClass}
+        resourceClass={KafkaTopic}
         columns={columns}
         headerProps={{
           titleSideActions: [

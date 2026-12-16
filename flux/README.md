@@ -1,5 +1,18 @@
 # Flux
 
+## Settings
+
+The plugin declares its map link preference, overview filters, and per-cluster
+Flux-managed action opt-ins in `headlamp.settingsSchema`. The dynamic cluster
+action map requires the existing custom settings UI, so the generated form is
+not used for this plugin on schema-aware hosts. Runtime map and overview
+consumers nevertheless use the same experimental/preview effective Settings
+API, including hidden and disabled administrator policy.
+
+Administrative controls cannot enable Kubernetes mutations: Kubernetes RBAC is
+still enforced, and Flux reconciliation warnings remain visible. Older hosts
+retain the existing ConfigStore controls and defaults.
+
 The Flux plugin provides a way to visualize Flux (should be installed in your cluster) in Headlamp. Flux is a tool for implementing GitOps and synchronizing Kubernetes clusters with sources of configuration (like Git repositories). It also automates updates to configuration when there is new code to deploy.
 
 This plugin adds a new item (Flux) to the sidebar to give the user an overview of the Flux installation on the cluster.
@@ -11,6 +24,20 @@ Please refer to the [official installation guide](https://fluxcd.io/flux/install
 ## Plugin Installation in Headlamp for Desktop
 
 Go to the Plugin Catalog, search for the Flux plugin, and click the Install button. Reload the UI (Navigation menu > Reload, or use the notification after installing the plugin) to see the new Flux item in the sidebar.
+
+## Flux-managed resources
+
+Resources created by Flux (labelled `kustomize.toolkit.fluxcd.io/name` or `helm.toolkit.fluxcd.io/name`) show a "Flux managed" chip in their details view. By default, the Edit, Scale, Delete and Rollback actions in the details view are hidden for these resources and replaced by a read-only "View YAML" button, since manual changes are either reverted by Flux on its next reconciliation or leave the cluster out of sync with Git. The actions in resource list rows are not affected.
+
+To bring those actions back, e.g. to test changes in a non-production cluster, go to Settings > Plugins > flux and, under "Resource actions", turn on the switch for that cluster. The setting is per cluster, so all other clusters, including ones added later, keep the actions hidden. The chip stays visible as a reminder that you are changing a resource Flux owns.
+
+Settings save automatically. Click a cluster name or its switch to change that
+cluster's setting.
+
+Settings sections use MUI `Typography` with `variant="h5"` and `component="h2"`.
+Nested headings use `subtitle1` with `component="h3"` and weight 600.
+Descriptions use `body2` and warnings use `caption`, both with `text.secondary`.
+The host provides the page title.
 
 ## Installing the Flux Headlamp plugin in a Headlamp deployment
 

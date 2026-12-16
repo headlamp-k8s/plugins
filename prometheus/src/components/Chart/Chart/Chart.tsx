@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { EmptyContent, Loader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, useTheme } from '@mui/material';
@@ -67,8 +83,18 @@ export interface ChartProps {
   };
   CustomTooltip?: ({ active, payload, label }) => JSX.Element | null;
   subPath?: string;
+  /** The cluster whose Prometheus to query, when it is not the current cluster. */
+  cluster?: string;
 }
 
+/**
+ * Fetches the query of each plot from Prometheus for the chosen time range and draws the plots as
+ * areas over time, or says that it is loading, found no data or failed. It fetches again when the
+ * request changes, and every 10 seconds while it refreshes itself.
+ *
+ * @param props - The plots, the axes and the request.
+ * @returns The chart.
+ */
 export default function Chart(props: ChartProps) {
   const { t } = useTranslation();
 
@@ -104,12 +130,13 @@ export default function Chart(props: ChartProps) {
       setError(null);
     }
 
+    // One time range per fetch so every plot shares the same sample timestamps
+    // and the merge below lines up their points instead of leaving gaps.
+    const currentTimeRange = getTimeRangeAndStepSize(props.interval, props.resolution);
+
     for (const plot of plots) {
       var response;
       try {
-        // recalculate time range for each fetch to ensure we get current data
-        const currentTimeRange = getTimeRangeAndStepSize(props.interval, props.resolution);
-
         response = await fetchMetrics({
           prefix: props.prometheusPrefix,
           query: plot.query,
@@ -117,6 +144,7 @@ export default function Chart(props: ChartProps) {
           to: currentTimeRange.to,
           step: currentTimeRange.step,
           subPath: props.subPath,
+          cluster: props.cluster,
         });
       } catch (e) {
         fetchedMetrics[plot.name] = { data: [], state: ChartState.ERROR };
@@ -187,6 +215,7 @@ export default function Chart(props: ChartProps) {
     props.resolution,
     props.prometheusPrefix,
     props.subPath,
+    props.cluster,
     JSON.stringify(props.plots),
   ]);
 
@@ -212,6 +241,7 @@ export default function Chart(props: ChartProps) {
     props.resolution,
     props.prometheusPrefix,
     props.subPath,
+    props.cluster,
     JSON.stringify(props.plots),
   ]);
 

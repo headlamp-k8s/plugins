@@ -1,8 +1,173 @@
 # Knative
 
-A Headlamp plugin for visualizing and managing Knative Services. Knative is a Kubernetes-based platform for deploying and managing serverless workloads. It provides automatic scaling, traffic management, and simplified deployment workflows for containerized applications.
+A Headlamp plugin for operating Knative Serving workloads and inspecting the resources that
+Serving creates for them. Application owners can manage Services and traffic, while platform
+operators can follow a request from its Route and Ingress through to autoscaling and image
+resolution resources. Event-driven application owners can manage the Knative Eventing Brokers,
+Triggers, Channels, channel implementations and Subscriptions that route events, and the Sources
+that send them.
 
-This plugin adds a new item (Knative) to the sidebar and provides GUI functionality to list and view service details, edit traffic splitting, update concurrency settings, perform redeploy/restart operations.
+## Requirements
+
+| Requirement | Required condition | Why |
+|---|---|---|
+| Headlamp | 0.44.0 or later | The plugin targets the sidebar APIs available in Headlamp 0.44.0 and later. |
+| Knative | Knative Serving, Knative Eventing, or both installed on the selected cluster | The plugin discovers Serving and Eventing separately from their CustomResourceDefinitions and shows only the views for what is installed. |
+
+## Resource Views
+
+Headlamp adds the selected cluster to each route. For example, selecting a cluster named
+`development` and opening Routes navigates to `/c/development/knative/routes`.
+
+The sidebar uses non-clickable section headings to group the views into four sections:
+**Serving** for the resources application and domain owners manage, **Serving Internals** for
+internal resources, including the read-only resources Serving derives and manages itself,
+**Configuration** for cluster-level Knative settings, and **Eventing** for the Brokers, Triggers,
+Channels and Subscriptions that route events and the Sources that send them. Serving and Eventing
+are detected separately, so a cluster that runs only one of them shows only its sections.
+
+### Serving
+
+| Who uses this view | Sidebar item | Registered URL | Example question it answers | Actions |
+|---|---|---|---|---|
+| Application owner | Services | `/knative/services` | Which URL serves `checkout`, and which revision receives its traffic? | Manage |
+| Application owner | Revisions | `/knative/revisions` | Is `checkout-00004` ready, and is it receiving traffic? | View & delete |
+| Domain operator | Domain Mappings | `/knative/domain-mappings` | Does `shop.example.com` point to a ready Service? | Manage |
+| Domain operator | Cluster Domain Claims | `/knative/cluster-domain-claims` | Has `shop.example.com` been claimed for cluster-wide use? | Manage |
+
+### Serving Internals
+
+| Who uses this view | Sidebar item | Registered URL | Example question it answers | Actions |
+|---|---|---|---|---|
+| Serving troubleshooter | Configurations | `/knative/configurations` | Which ready Revision did the `checkout` Configuration most recently create? | View only |
+| Serving troubleshooter | Routes | `/knative/routes` | What URL and traffic targets did Serving resolve for `checkout`? | View only |
+| Platform operator | Images | `/knative/images` | Which image and service account are being resolved for a Revision? | View only |
+| Platform operator | Pod Autoscalers | `/knative/pod-autoscalers` | Why does `checkout-00004` have a desired scale of 3 but an actual scale of 1? | View only |
+| Platform operator | Metrics | `/knative/metrics` | Which scrape target and stable/panic windows drive autoscaling? | View only |
+| Network operator | KIngresses | `/knative/ingresses` | Which hosts were generated for a Route, and is the Ingress ready? | View only |
+| Network operator | Serverless Services | `/knative/serverless-services` | Which public and private Kubernetes Services back a Revision? | View only |
+| Network operator | Certificates | `/knative/certificates` | Which Secret contains a host's certificate, and when does it expire? | View only |
+
+### Configuration
+
+| Who uses this view | Sidebar item | Registered URL | Example question it answers | Actions |
+|---|---|---|---|---|
+| Network operator | Networking | `/knative/networking` | Which ingress class and gateways are configured in `knative-serving/config-network` and `config-gateway`? | View only |
+
+### Eventing
+
+| Who uses this view | Sidebar item | Registered URL | Example question it answers | Actions |
+|---|---|---|---|---|
+| Event-driven application owner | Brokers | `/knative/brokers` | Which address do producers send events to, and is the `default` Broker ready? | Manage |
+| Event-driven application owner | Triggers | `/knative/triggers` | Which subscriber receives events from the `default` Broker, and why is a Trigger not ready? | Manage |
+| Event-driven application owner | Channels | `/knative/channels` | Which kind of channel backs `orders`, and how many Subscriptions does it have? | Manage; view only when Knative created it |
+| Event-driven application owner | Channel Implementations | `/knative/channel-implementations` | Which KafkaChannels and NatsJetStreamChannels are there, how are they set up, and where do their failed events go? | Manage; view only when Knative created it |
+| Event-driven application owner | Subscriptions | `/knative/subscriptions` | Where do events from the `orders` Channel go, and which Subscriptions did a Broker create for its Triggers? | Manage; view only when Knative created it |
+| Event-driven application owner | Sources | `/knative/sources` | Which Sources send events to the `default` Broker, which event types do they send, and why is a Source not ready? | Manage; view only when Knative created it |
+
+The Sources view lists the Sources of every kind in one table: Knative's own, such as
+ApiServerSource, PingSource and SinkBinding, and those of other projects, found through the
+`duck.knative.dev/source=true` label on their CustomResourceDefinitions. Users who may not list
+CustomResourceDefinitions see Knative's own kinds, ApiServerSource, ContainerSource, PingSource and
+SinkBinding, with a note saying so. A Source's page shows its kind, its sink and the URI Knative
+resolved it to, the settings of its own kind as read-only YAML, such as a PingSource's schedule, the
+type and source of the events it sends, its conditions and its events.
+
+Selecting a Broker or Trigger opens its detail page. A Broker's page shows its class, address, and
+settings ConfigMap; a Trigger's page shows its Broker, filter, subscriber, and the URI the
+subscriber resolved to. Both show conditions and events.
+
+Users who may create Brokers or Triggers in the cluster get a create button on their list, as on
+Headlamp's own lists. It opens Headlamp's create dialog with a Form tab next to the YAML editor, and
+an edit in either shows in the other:
+
+- The Broker form takes a name, namespace, labels, class, and delivery settings: a dead letter
+  sink, retries, backoff policy and delay, and the timeout of each attempt.
+- The Trigger form takes the Broker, picked from those in the Trigger's namespace, the filter
+  attributes, the subscriber, and the same delivery settings. A subscriber or dead letter sink is a
+  Knative Service, Kubernetes Service, Broker or Channel picked by name, or a URL.
+
+On the Form tab, Apply stays disabled until the required fields are filled in and the Broker or
+Trigger settings pass Knative's own checks. Kubernetes checks the name and labels on Apply. Settings
+the form does not show, such as a Trigger's `spec.filters` or a Broker's `spec.config`, can be set in
+the YAML editor.
+
+The Channel Implementations view lists the channels of every kind in one table: Knative's
+InMemoryChannel and the implementations installed in the cluster, such as KafkaChannel and
+NatsJetStreamChannel, found through the `messaging.knative.dev/subscribable=true` label on their
+CustomResourceDefinitions. A channel's page shows its kind, address, delivery settings, the
+settings of its own kind as read-only YAML, and its Subscriptions. A Subscription's Channel and a
+Channel's backing Channel link to this page.
+
+Selecting a Channel or Subscription opens its detail page. A Channel's page shows its backing
+Channel, address, and Subscriptions with the state of each; a Subscription's page shows its
+Channel, subscriber, reply, and the endpoints Knative resolved for them. Both show conditions and
+events.
+
+## Resource Map
+
+Application owners and Serving troubleshooters use Headlamp's Map to see how a Service expands
+into routing, revision, autoscaling, and Kubernetes resources, and event-driven application owners
+use it to follow events from their Sources to their subscribers. Select a cluster and choose **Map**
+in the main Headlamp sidebar; for a cluster named `development`, the URL is
+`/c/development/map`.
+
+The Map source selector at the top of the page contains a **Knative** group with four sections:
+
+| Source section | Shown when Map opens | Resources | Example question it answers |
+|---|---|---|---|
+| Serving API | Yes | Services, Configurations, Revisions, Routes, Domain Mappings, Cluster Domain Claims | Which Configuration created `checkout-00004`, and which Route sends traffic to it? |
+| Serving Internals | No | Images, Pod Autoscalers, Metrics, KIngresses, Serverless Services, Certificates | Which autoscaler, scrape target, and networking resources back `checkout-00004`? |
+| Eventing | Yes | Brokers, Triggers, Channels, Channel Implementations, Subscriptions, Sources | Which Triggers deliver the events `heartbeat` sends to the `default` Broker, and where do they go? |
+| Eventing Internals | No | Broker Channels, Trigger Subscriptions | Which channel does the `default` Broker use, and which Subscription delivers a Trigger's events? |
+
+To investigate controller-generated resources, open the source selector, expand **Knative**, and
+enable **Serving Internals** or an individual resource type. Route-to-Revision edges show the
+resolved traffic percentage and tag, for example `100%` or `0% (candidate)`. Selecting a node
+opens its Ready condition and the same identifying fields used in the corresponding list view.
+
+Eventing edges follow the events: from a Source to its sink, from a Broker to its Triggers, from a
+Channel to the channel implementation behind it and from a channel to its Subscriptions, and from
+each Trigger or Subscription to its subscriber and reply. An edge to a dead letter sink is labelled
+`dead letter sink`. A subscriber or sink given only as a URI, or one that names a missing object,
+has no edge. The channel a Broker creates and the Subscriptions its Triggers create are in
+**Eventing Internals**, which is off when the Map opens. The Map draws these channel and Source
+kinds wherever they are installed: InMemoryChannel, KafkaChannel and NatsJetStreamChannel;
+ApiServerSource, ContainerSource, IntegrationSource, KafkaSource, PingSource and SinkBinding. Other
+kinds, such as a RabbitmqSource, are listed in the Sources and Channel Implementations views but not
+drawn on the Map. When a list fails, for example because the user may not list Triggers, the Map
+shows a node that says what could not be listed, with the reason in its details; when the channel or
+Source CustomResourceDefinitions cannot be listed, a warning node says that only Knative's own kinds
+are shown. These nodes belong to no namespace, so the Map hides them while a namespace is selected.
+
+Knative nodes also connect to Headlamp's standard Kubernetes Map sources when those sources are
+enabled:
+
+| Headlamp source | Knative relationship shown |
+|---|---|
+| Workloads | Revision and Pod Autoscaler to Deployment; Serverless Service to Deployment; Source to the Deployment it runs |
+| Network | Route-owned Services; KIngress backends; Metric scrape targets; Serverless Service public and private Services; Eventing subscribers, sinks and dead letter sinks that are Kubernetes Services; channel, or the Broker whose channel it is, to the channel's Service |
+| Security | Image to its Service Account, using `default` when the Image does not specify one |
+| Configuration | KIngress and Certificate to referenced Secrets |
+
+The Networking view parses Knative's YAML-list values in `external-gateways` and
+`local-gateways`. It distinguishes controller defaults from malformed configuration and API
+access errors, and links configured Gateway and Kubernetes Service references to their Headlamp
+detail views. With Gateway API ingress, the view requires the Gateway's `Accepted` and `Programmed`
+conditions to be true and checks the address or port allocation promised by the referenced Service.
+
+| Referenced Service type | What the Networking view checks | Representative result |
+|---|---|---|
+| `LoadBalancer` | An address in `status.loadBalancer.ingress` or `spec.externalIPs` | An empty `status.loadBalancer` is **Not Ready** until an external address is assigned. |
+| `NodePort` | Every Service port has an assigned `nodePort` | `80:30080/TCP` is **Ready** without requiring a LoadBalancer address. |
+| `ClusterIP` | A non-headless `clusterIP` has been assigned | `clusterIP: 10.96.0.10` is **Ready** for cluster-local traffic. |
+
+The generated Serving resources marked **View only** do not show create controls or row actions.
+Selecting their name opens Headlamp's standard Custom Resource detail view, where the default
+Edit, Delete, Scale, and Restart actions are hidden for controller-owned objects of those exact
+Knative resource kinds.
+Cluster Domain Claims remain actionable, so claims can be created manually on clusters where
+`autocreate-cluster-domain-claims` is disabled.
 
 ## Knative Installation
 
@@ -21,58 +186,26 @@ Go to the Plugin Catalog, search for the Knative plugin, and click the Install b
 
 ## Development
 
-To make contributions and UI testing easier, this repository includes a suite of test manifests. You can apply these to your local development cluster to instantly generate a robust set of Knative resources covering various states and edge cases (like traffic splits, rollbacks, scaled-to-zero services, and broken domain mappings).
+Contributors and reviewers can create a representative set of healthy, failed, traffic-split,
+rollback, autoscaling, image-resolution, domain-mapping, and Serving-internal resources:
 
-To deploy the test suite:
 ```bash
-kubectl apply -f test-files/deploy/
+./test-files/setup.sh
 ```
 
-### Test Suite Manifests
+The setup script preserves the required revision order and waits for expected-ready Services. The
+[test resource guide](test-files/README.md) maps each fixture to the list view, detail view, Map
+relationship, or Prometheus chart that it exercises and documents optional TLS and gateway checks.
 
-* **`00-namespace.yaml`**: Creates the `knative-map-test` namespace to isolate the test suite resources.
-* **`01-service-healthy.yaml`**: Deploys a baseline, fully healthy Knative Service with 100% traffic routed to a single revision.
-* **`01-service-failed-revision.yaml`**: Deploys a Knative Service containing a revision designed to fail (invalid container command) to verify the map's error rendering (`Ready: False`).
-* **`01-service-traffic-split-v1.yaml`**: Step 1 for the traffic split scenario, deploying the initial `v1` revision.
-* **`02-service-traffic-split-v2.yaml`**: Step 2 for the traffic split scenario, deploying `v2` and configuring a 50/50 traffic split across targets to test edge percentages on the map.
-* **`01-service-scaled-to-zero.yaml`**: Deploys a Knative Service explicitly locked to `min-scale: 0` and `max-scale: 0` to verify idle/inactive rendering.
-* **`01-service-metrics-demo.yaml`**: Deploys a Knative Service running `go-httpbin` specifically designed to test error rates and metric visualization.
-* **`01-service-rollback-v1.yaml`**: Step 1 for the rollback scenario, deploying the initial `v1` revision.
-* **`02-service-rollback-v2.yaml`**: Step 2 for the rollback scenario, deploying `v2` but pinning 100% traffic to `v1` (`stable`) and 0% to `v2` (`canary`) to test tag visualization.
-* **`03-domainmapping-healthy.yaml`**: Creates a healthy `DomainMapping` and its requisite `ClusterDomainClaim` to test active mapping edges on the graph.
-* **`03-domainmapping-broken-ref.yaml`**: Creates a `DomainMapping` targeting a non-existent Knative Service to verify the map handles broken references gracefully.
-* **`03-domainmapping-core-svc.yaml`**: Creates a `DomainMapping` targeting a core Kubernetes `v1 Service` to ensure the map ignores non-Knative targets.
-
-### Traffic Shell Scripts
-
-To test the Knative metrics charts (integrated via the Prometheus plugin), a suite of traffic generation scripts is included in `test-files/traffic/`. These scripts deploy ephemeral pods inside the cluster that send HTTP requests to the `metrics-demo-service`, generating realistic data for all chart views.
-
-Before running any traffic script, ensure you have:
-1. Deployed the test namespace and metrics demo service (`kubectl apply -f test-files/deploy/00-namespace.yaml && kubectl apply -f test-files/deploy/01-service-metrics-demo.yaml`)
-2. Applied the PodMonitor so Prometheus scrapes the queue-proxy metrics (`kubectl apply -f test-files/podmonitor.yaml`)
-
-**Individual Scripts**:
-* **`generate-traffic.sh`**: The original mixed traffic generator. Runs 3 phases: 100% success, 5% errors (split between 400 and 500 codes), and 40% errors. Tests the **Request Rate** chart's ability to show `2xx`/`4xx`/`5xx` response code class breakdown.
-* **`generate-error-traffic.sh`**: Targets specific HTTP status codes (200, 400, 403, 404, 500, 502, 503) in phased patterns. Useful for validating that the **Request Rate** chart correctly buckets various codes into their response code classes.
-* **`generate-latency-traffic.sh`**: Sends requests with controlled delays (0.1s, 0.5s, 2s) using go-httpbin's `/delay` endpoint. Tests the **Latency** chart's P50/P95/P99 histogram visualization.
-* **`generate-resource-stress.sh`**: Creates CPU and memory pressure via large response bodies (`/bytes/102400`) and high concurrency. Tests the **Resources** chart's CPU and Memory panels.
-* **`generate-sustained-traffic.sh`**: Runs continuous mixed traffic for a configurable duration (default 5 minutes). Produces a realistic traffic mix (70% success, 10% slow, 10% client errors, 10% server errors) suitable for testing all charts over a longer window. Usage: `./test-files/traffic/generate-sustained-traffic.sh [namespace] [service-name] [duration-seconds]`
-
-#### Running All Scripts
-
-The master script sets up two revisions with a 70/30 traffic split, then runs all traffic generators sequentially:
+Remove the test namespace, optional PodMonitor, and cluster-scoped test claim with:
 
 ```bash
-./test-files/traffic/run-all-traffic.sh
-```
-
-You can also pass a custom namespace and service name:
-
-```bash
-./test-files/traffic/run-all-traffic.sh knative-map-test metrics-demo-service
+./test-files/cleanup.sh
 ```
 
 ### Prometheus Metrics Integration
+
+#### Serving
 
 The Prometheus plugin provides the following metric charts on KService and Revision detail pages when Prometheus is installed and the PodMonitor is active:
 
@@ -84,3 +217,105 @@ The Prometheus plugin provides the following metric charts on KService and Revis
 | **Resources** | ✅ | ✅ | CPU usage (cores) and Memory usage (bytes) for pods matching the service/revision |
 
 The `podmonitor.yaml` file configures Prometheus to scrape the Knative `queue-proxy` sidecar (port 9091) on all pods with the `serving.knative.dev/revision` label.
+
+#### Eventing
+
+The Prometheus plugin adds these charts to Eventing detail pages:
+
+| Detail page | Charts | Recorded by |
+|---|---|---|
+| Broker of the default class, and its Triggers | Deliveries, Delivery latency | The Broker filter |
+| Kafka Broker | Events received | The Kafka Broker receiver |
+| Trigger of a Kafka Broker | Deliveries, Queued events | The Kafka Broker dispatcher, and Kafka Exporter |
+| InMemoryChannel, a Channel it backs, and their Subscriptions | Events received (channels only), Deliveries, Delivery latency | The InMemoryChannel dispatcher |
+| KafkaChannel, and a Channel it backs | Events received, Deliveries, Queued events | The KafkaChannel receiver and dispatcher, and Kafka Exporter |
+| Subscription to a KafkaChannel | Queued events | Kafka Exporter |
+| NatsJetStreamChannel, and a Channel it backs | Events received, Queued events | The NatsJetStreamChannel dispatcher, and the NATS exporter |
+| Subscription to a NatsJetStreamChannel | Queued events | The NATS exporter |
+| KafkaSource | Deliveries, Queued events | The KafkaSource dispatcher, and Kafka Exporter |
+| ApiServerSource | Deliveries, Delivery latency | The source's adapter pods |
+| All of the above, PingSource, ContainerSource and SinkBinding | Admission requests, Reconciles | The admission webhooks, and the controllers' work queues |
+
+- **Deliveries**: deliveries per second that the subscriber answered with `2xx` (Succeeded), and
+  those that got another status or no answer (Failed), stacked on them; the top line is all
+  deliveries.
+- **Delivery latency**: P50, P95 and P99 of the time successful deliveries took. P50 is the median;
+  P95 and P99 mean that 95% and 99% of deliveries took less time than that. The lines go no higher
+  than 10 seconds, so a line at 10 seconds means that percentile is 10 seconds or more.
+- **Events received**: events per second that the resource accepted with `2xx`, and those it
+  rejected, stacked on them.
+- **Queued events**: events that a Trigger, Subscription or KafkaSource has not received yet. On
+  Kafka this is Kafka Exporter's consumer group lag, with a partition that has no committed offset
+  counted as 0, and for a KafkaSource only the topics it reads; the lag that Knative's Kafka client
+  reports counts only events it has not fetched, so it stays at 0 while fetched events wait. Kafka
+  Exporter does not name the Kafka cluster, so when Prometheus scrapes exporters of several Kafka
+  clusters, a group, topic and partition found in two of them count once. On NATS it is the
+  JetStream consumer's pending events plus those delivered but not yet answered, as the NATS server
+  that leads the consumer counts them.
+- **Admission requests**: requests per second for all resources of the page's kind that the
+  admission webhooks allowed, and those they rejected. Status updates by controllers are left out.
+  When several webhooks handle the kind, such as the Eventing and the Kafka webhook for Brokers,
+  each line shows the webhook that counted the most, which can be less than their sum. The chart
+  has no data until a webhook has handled a request for the kind since it started, a controller's
+  status update included.
+- **Reconciles**: how many times per second the controller of the page's kind reconciled one of its
+  resources, and how many times it put one back in its queue to reconcile later.
+
+Each component records deliveries in its own way:
+
+- The Broker filter sends each event once, and the channel behind the Broker retries by sending the
+  event to the filter again. Each try counts as a delivery: an event that fails with `retry: 3` and
+  a status that Knative retries, such as `503` or no answer, shows as 4 failed deliveries, while a
+  `405` is not retried and counts once. The latency is the time of one try.
+- The InMemoryChannel dispatcher records a delivery once, after its retries, and its time includes
+  them. When a delivery fails and the dead letter sink accepts the event, the dispatcher records
+  the dead letter sink's answer and how long the dead letter sink took, so the delivery shows as
+  succeeded, with that time. The channel rejects an event when any of its Subscriptions failed
+  without a dead letter sink. The dispatcher names a Subscription by its name and the channel's
+  namespace, so with cross-namespace event links, Subscriptions of the same name from different
+  namespaces to one channel share their charts.
+- The Kafka data plane records no delivery that got no answer, such as a timeout or a refused
+  connection, and its latency buckets start at 50 milliseconds, too coarse for a latency chart. A
+  KafkaChannel adds up the deliveries of all its Subscriptions. A Kafka Broker records deliveries
+  per Trigger only, and keeps no queue per Broker: the consumer groups of deleted Triggers stay in
+  Kafka.
+- The NatsJetStreamChannel dispatcher records the events it accepts, but its deliveries carry no
+  status, so NATS channels have no Deliveries chart. Their queue comes from the NATS exporter.
+  It names a channel as the InMemoryChannel dispatcher does, so the Events received charts of
+  both read the dispatcher pods' `messaging.knative.dev/channel` label, which the monitors copy to
+  the metrics.
+- No component counts the events sent to a dead letter sink. For a Trigger with a dead letter sink,
+  its failed deliveries come closest.
+- Source metrics do not name the source since Eventing 1.24. Each ApiServerSource runs its own
+  adapter pods, so its charts read the adapter pods' `eventing.knative.dev/sourceName` label, which
+  the monitor copies to the metrics. PingSource, ContainerSource and SinkBinding have only the
+  admission and reconcile charts. KafkaSink has no charts: the Knative plugin has no page for it,
+  and Headlamp's Custom Resources page has no place for them.
+- A Broker of the default class has no Events received chart: in Eventing 1.24 its ingress counts
+  each request twice, and records only the events that the channel behind it accepted. Brokers of
+  other classes, such as the Kafka release's `KafkaNamespaced`, and their Triggers, have only the
+  admission chart. A Trigger does not name its Broker's class, and a Subscription to a Channel does
+  not name the channel implementation, so their pages read the Broker or Channel, while metrics are
+  on, before they show their charts; this needs permission to list Brokers or Channels in its
+  namespace.
+
+The charts need Knative Eventing 1.20 or later; they read the metrics of Eventing 1.24, the Kafka
+release 1.23 and the NATS release 1.23. To turn the metrics on, as in
+[Collecting Metrics](https://knative.dev/docs/eventing/observability/metrics/collecting-metrics/):
+
+1. Set `metrics-protocol: prometheus` in the `config-observability` ConfigMap in
+   `knative-eventing`, and restart the Eventing, Kafka and NATS Deployments and StatefulSets in
+   `knative-eventing`.
+2. Scrape them: the Broker, the Eventing controller and the Eventing webhook with Knative's
+   [Eventing monitors](https://github.com/knative-extensions/monitoring/blob/main/config/eventing-monitors.yaml);
+   the Kafka components with the `eventing-kafka-*-prometheus-operator.yaml` files of the
+   [Kafka release](https://github.com/knative-extensions/eventing-kafka-broker/releases); and the
+   InMemoryChannel and NATS dispatchers and controllers, the Broker controller, the NATS webhook and
+   the ApiServerSource adapters with monitors such as
+   [`metrics-monitors.yaml`](test-files/eventing/metrics-monitors.yaml). None of these monitors
+   has the `release` label that kube-prometheus-stack selects by default, so set its
+   `podMonitorSelectorNilUsesHelmValues` and `serviceMonitorSelectorNilUsesHelmValues` to `false`.
+3. For **Queued events**, run [Kafka Exporter](https://github.com/danielqsj/kafka_exporter) against
+   the Kafka cluster (with Strimzi, turn on `kafkaExporter` in the `Kafka` resource) and the
+   [NATS exporter](https://github.com/nats-io/prometheus-nats-exporter) with `-jsz=all` against
+   every NATS server, such as the exporter sidecar of the NATS Helm chart, and scrape them.

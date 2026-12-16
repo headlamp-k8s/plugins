@@ -1,86 +1,68 @@
-import { Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Alert, Box, Button } from '@mui/material';
-import React from 'react';
-import { Prompt } from '../../ai/manager';
-// [PROACTIVE_DIAGNOSIS_DISABLED] import { useProactiveDiagnosis } from '../../hooks/useProactiveDiagnosis';
-import TextStreamContainer from '../../textstream';
-// [PROACTIVE_DIAGNOSIS_DISABLED] import ProactiveDiagnosisSection from './ProactiveDiagnosisSection';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
+import type { AgentThinkingStep } from '@headlamp-k8s/ai-common/agents/types';
+import type { ConversationMessage } from '@headlamp-k8s/ai-common/conversation/types';
+import AIChatContentBase from '@headlamp-k8s/ai-ui/components/assistant/AIChatContent';
+import { Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import React from 'react';
+import TextStreamContainer from '../../textstream';
+
+/** Props for the AIChatContent component that renders the chat message history. */
 interface AIChatContentProps {
-  history: Prompt[];
+  /** Diagnosis results sharing the conversation's scroll area. */
+  beforeMessages?: React.ReactNode;
+  /** Array of chat messages (prompts and responses) to display. */
+  history: ConversationMessage[];
+  /** Whether an AI response is currently being generated. */
   isLoading: boolean;
+  /** Error message from the last API call, or null if none. */
   apiError: string | null;
+  /** Callback invoked when a Kubernetes API operation succeeds. */
   onOperationSuccess: (response: any) => void;
+  /** Callback invoked when a Kubernetes API operation fails. */
   onOperationFailure: (error: any, operationType: string, resourceInfo?: any) => void;
-  onYamlAction: (yaml: string, title: string, type: string, isDeleteOp: boolean) => void;
+  /** Callback invoked when the user triggers a YAML apply/delete action. */
+  onYamlAction: (
+    yaml: string,
+    title: string,
+    type: string,
+    isDeleteOp: boolean,
+    targetCluster?: string | null
+  ) => void;
+  /** Callback to retry a failed tool invocation with the given name and arguments. */
   onRetryTool?: (toolName: string, args: Record<string, any>) => void;
+  /** Live thinking steps streamed from the AKS agent during processing. */
+  agentThinkingSteps?: AgentThinkingStep[];
 }
 
-export default function AIChatContent({
-  history,
-  isLoading,
-  apiError,
-  onOperationSuccess,
-  onOperationFailure,
-  onYamlAction,
-  onRetryTool,
-}: AIChatContentProps) {
-  // [PROACTIVE_DIAGNOSIS_DISABLED]
-  // const { diagnoses, isCycleRunning, scrollToEventUid, clearScrollTarget } =
-  //   useProactiveDiagnosis();
-
+function SettingsLink({ children }: { children: React.ReactNode }) {
   return (
-    <Box
-      sx={{
-        height: '100%',
-        overflowY: 'auto',
-        overflowX: 'auto', // Allow horizontal scrolling when needed
-        maxWidth: '100%',
-        minWidth: 0,
-        wordWrap: 'break-word',
-        overflowWrap: 'break-word',
-      }}
-    >
-      {/* [PROACTIVE_DIAGNOSIS_DISABLED]
-      <ProactiveDiagnosisSection
-        diagnoses={diagnoses}
-        scrollToEventUid={scrollToEventUid}
-        onScrollComplete={clearScrollTarget}
-        isCycleRunning={isCycleRunning}
-        onYamlAction={onYamlAction}
-      />
-      */}
+    <Link routeName="pluginDetails" params={{ name: '@headlamp-k8s/ai-assistant' }}>
+      {children}
+    </Link>
+  );
+}
 
-      {apiError && (
-        <Alert
-          severity="error"
-          sx={{ mb: 2 }}
-          action={
-            <Button color="inherit" size="small">
-              <Link
-                routeName="pluginDetails"
-                params={{
-                  name: '@headlamp-k8s/ai-assistant',
-                }}
-              >
-                Settings
-              </Link>
-            </Button>
-          }
-        >
-          {apiError}
-        </Alert>
-      )}
-
-      <TextStreamContainer
-        history={history}
-        isLoading={isLoading}
-        apiError={apiError}
-        onOperationSuccess={onOperationSuccess}
-        onOperationFailure={onOperationFailure}
-        onYamlAction={onYamlAction}
-        onRetryTool={onRetryTool}
-      />
-    </Box>
+export default function AIChatContent(props: AIChatContentProps) {
+  return (
+    <AIChatContentBase
+      {...props}
+      TextStreamSlot={TextStreamContainer}
+      SettingsLinkSlot={SettingsLink}
+    />
   );
 }

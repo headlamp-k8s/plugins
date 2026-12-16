@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { KubeObjectInterface, Time } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 
 /** API group for the core Tinkerbell provisioning CRDs. */
@@ -52,6 +68,31 @@ export interface TinkerbellCondition {
 }
 
 /**
+ * Returns the type of the condition a resource is currently reporting.
+ *
+ * A condition carries a type and a status, and only the pair means anything:
+ * `{ type: "Failed", status: "False" }` says the job has not failed. Reading the
+ * type on its own inverts that, so this skips every condition whose status is not
+ * `True`.
+ *
+ * Where several conditions are true at once the last one wins, which matches the
+ * order a controller appends them.
+ *
+ * @param conditions - Conditions reported by a Tinkerbell or BMC resource.
+ * @returns The type of the last condition whose status is `True`, or undefined
+ *   when the resource is not asserting any condition.
+ */
+export function activeConditionType(conditions?: TinkerbellCondition[]): string | undefined {
+  if (!conditions?.length) {
+    return undefined;
+  }
+
+  const active = conditions.filter(condition => condition.status === 'True');
+
+  return active.length ? active[active.length - 1].type : undefined;
+}
+
+/**
  * Base interface for Tinkerbell custom resources.
  */
 export interface TinkerbellResource extends KubeObjectInterface {
@@ -82,8 +123,8 @@ export interface NamespacedObjectReference {
  * @param state - Raw state value from a Tinkerbell resource.
  * @returns A human-readable state label, or "Unknown" when absent.
  */
-export function normalizeState(state: string | undefined): string {
-  if (!state) {
+export function normalizeState(state: unknown): string {
+  if (typeof state !== 'string' || !state) {
     return 'Unknown';
   }
 

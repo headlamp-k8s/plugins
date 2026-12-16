@@ -1,7 +1,22 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -14,6 +29,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useEffect, useState } from 'react';
 import {
   createTickTimestampFormatter,
+  escapePrometheusLabelValue,
   getConfigStore,
   getPrometheusInterval,
   getPrometheusPrefix,
@@ -37,17 +53,15 @@ interface ChartConfig {
   key: string;
   label: string;
   icon: string;
-  queries: Record<string, string>;
+  queries: Record<string, unknown>;
   component: React.ComponentType<any>;
 }
 
 interface VolcanoChartProps {
   chartConfigs: ChartConfig[];
   defaultChart?: string;
-}
-
-function escapePrometheusLabelValue(value: string) {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+  /** The cluster whose Prometheus settings and metrics to use, when it is not the current one. */
+  cluster?: string;
 }
 
 function getVolcanoQueueMetricQuery(metricName: string, queueName: string) {
@@ -122,9 +136,18 @@ export function getVolcanoQueueChartConfigs(queueName: string): ChartConfig[] {
   ];
 }
 
+/**
+ * Shows a set of Prometheus charts with buttons to switch between them and to choose the timespan
+ * and resolution, while metrics are on for the cluster. It finds Prometheus with the cluster's
+ * settings, and says so when it cannot.
+ *
+ * @param props - The charts, the chart to show first and the cluster.
+ * @returns The charts, or nothing while metrics are off for the cluster or there are no charts.
+ */
 export function VolcanoChart(props: VolcanoChartProps) {
   const { t } = useTranslation();
-  const cluster = useCluster();
+  const currentCluster = K8s.useCluster();
+  const cluster = props.cluster || currentCluster;
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();
@@ -204,7 +227,29 @@ export function VolcanoChart(props: VolcanoChartProps) {
     return null;
   };
 
-  const currentChartConfig = props.chartConfigs.find(config => config.key === selectedChart);
+  const translateChartLabel = (config: ChartConfig) => {
+    switch (config.key) {
+      case 'cpu':
+        return t('CPU');
+      case 'memory':
+        return t('Memory');
+      case 'podgroups':
+        return t('PodGroups');
+      case 'workloads':
+        return t('Workloads');
+      case 'quota-usage':
+        return t('Quota usage');
+      case 'admission-wait':
+        return t('Admission wait');
+      default:
+        return config.label;
+    }
+  };
+
+  // The selected view can disappear when the configs change (for example a
+  // ClusterQueue losing its resource groups), so fall back to the first one.
+  const currentChartConfig =
+    props.chartConfigs.find(config => config.key === selectedChart) ?? props.chartConfigs[0];
 
   return (
     <SectionBox>
@@ -217,13 +262,13 @@ export function VolcanoChart(props: VolcanoChartProps) {
                   onChange={handleChartVariantChange}
                   size="small"
                   aria-label={t('metric chooser')}
-                  value={selectedChart}
+                  value={currentChartConfig?.key}
                   exclusive
                 >
                   {props.chartConfigs.map(config => (
                     <CustomToggleButton
                       key={config.key}
-                      label={t(config.label)}
+                      label={translateChartLabel(config)}
                       value={config.key}
                       icon={config.icon}
                     />
@@ -243,6 +288,7 @@ export function VolcanoChart(props: VolcanoChartProps) {
                   {refresh ? t('Pause') : t('Resume')}
                 </Button>
                 <Select
+                  inputProps={{ 'aria-label': t('Timespan') }}
                   variant="outlined"
                   size="small"
                   name="Time"
@@ -265,6 +311,7 @@ export function VolcanoChart(props: VolcanoChartProps) {
                   <MenuItem value={'14d'}>{t('14 days')}</MenuItem>
                 </Select>
                 <Select
+                  inputProps={{ 'aria-label': t('Resolution') }}
                   variant="outlined"
                   size="small"
                   name="Resolution"
@@ -302,6 +349,7 @@ export function VolcanoChart(props: VolcanoChartProps) {
                   resolution={resolution}
                   subPath={subPath}
                   timespan={timespan}
+                  cluster={cluster}
                   CustomTooltip={CustomTooltip}
                   {...currentChartConfig.queries}
                 />
@@ -319,7 +367,7 @@ export function VolcanoChart(props: VolcanoChartProps) {
             <Alert severity="warning">{t('Error fetching Prometheus Info')}</Alert>
           </Box>
         ) : state === PrometheusState.UNKNOWN ? (
-          <PrometheusNotFoundBanner />
+          <PrometheusNotFoundBanner cluster={cluster} />
         ) : null}
       </Paper>
     </SectionBox>

@@ -1,5 +1,20 @@
-import { Icon } from '@iconify/react';
-import { ConfigStore, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   Link as RouterLink,
   Loader,
@@ -26,19 +41,11 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { getCatalogConfig } from '../../api/catalogConfig';
 import { fetchChartIcon, fetchChartsFromArtifact } from '../../api/charts';
+import { store, useShowOnlyVerified } from '../../config';
 import { PAGE_OFFSET_COUNT_FOR_CHARTS, VANILLA_HELM_REPO } from '../../constants/catalog';
 import { AvailableComponentVersions } from '../../helpers/catalog';
 import { EditorDialog } from './EditorDialog';
-
-interface AppCatalogConfig {
-  /**
-   * Show only verified packages. If set to false shows all the packages
-   */
-  showOnlyVerified: boolean;
-}
-
-export const store = new ConfigStore<AppCatalogConfig>('app-catalog');
-const useStoreConfig = store.useConfig();
+import { TrustBadges } from './TrustBadges';
 
 // Define a global variable to hold the available versions of the components in the catalog
 declare global {
@@ -139,10 +146,11 @@ function CategoryForCharts({
 
 interface OnlyVerifiedSwitchProps {
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function OnlyVerifiedSwitch({ checked, onChange }: OnlyVerifiedSwitchProps) {
+function OnlyVerifiedSwitch({ checked, disabled = false, onChange }: OnlyVerifiedSwitchProps) {
   const { t } = useTranslation();
   return (
     <FormControlLabel
@@ -150,6 +158,7 @@ function OnlyVerifiedSwitch({ checked, onChange }: OnlyVerifiedSwitchProps) {
         <Switch
           size="small"
           checked={checked}
+          disabled={disabled}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             onChange(event.target.checked);
           }}
@@ -190,8 +199,7 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
 
   // Keep the config in sync so both the main page toggle and the settings view share the same value.
   // Default to true when no user preference has been stored yet.
-  const config = useStoreConfig();
-  const showOnlyVerified = config?.showOnlyVerified ?? true;
+  const { value: showOnlyVerified, hidden, disabled } = useShowOnlyVerified();
   const chartCfg = getCatalogConfig();
 
   // note: When the users changes the chartCategory or search, then we always go back to the first page
@@ -202,8 +210,6 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
   // note: When the page changes, we fetch the charts, this will run as a reaction to the previous useEffect
   useEffect(
     function fetchChartsOnPageChange() {
-      store.set({ showOnlyVerified: showOnlyVerified });
-
       async function fetchData() {
         try {
           const { data, total } = await fetchCharts(search, showOnlyVerified, chartCategory, page);
@@ -314,15 +320,18 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
       <SectionHeader
         title={t('Applications')}
         titleSideActions={[
-          <Box key="verified-switch" pl={2}>
-            <OnlyVerifiedSwitch
-              checked={showOnlyVerified}
-              onChange={(isChecked: boolean) => {
-                store.set({ showOnlyVerified: isChecked });
-                setPage(1);
-              }}
-            />
-          </Box>,
+          !hidden && (
+            <Box key="verified-switch" pl={2}>
+              <OnlyVerifiedSwitch
+                checked={showOnlyVerified}
+                disabled={disabled}
+                onChange={(isChecked: boolean) => {
+                  store.set({ showOnlyVerified: isChecked });
+                  setPage(1);
+                }}
+              />
+            </Box>
+          ),
         ]}
         actions={[
           <Search search={search} setSearch={setSearch} />,
@@ -422,45 +431,8 @@ export function ChartsList({ fetchCharts = fetchChartsFromArtifact }) {
                                 component="img"
                               />
                             )}
-                        <Box
-                          display="flex"
-                          alignItems="center"
-                          marginLeft="auto"
-                          marginRight="10px"
-                        >
-                          {(chart?.cncf || chart?.repository?.cncf) && (
-                            <Tooltip title={t('CNCF Project')}>
-                              <Icon
-                                icon="simple-icons:cncf"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '20px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
-                          {(chart?.official || chart?.repository?.official) && (
-                            <Tooltip title={t('Official Chart')}>
-                              <Icon
-                                icon="mdi:star-circle"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '22px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
-                          {chart?.repository?.verified_publisher && (
-                            <Tooltip title={t('Verified Publisher')}>
-                              <Icon
-                                icon="mdi:check-decagram"
-                                style={{
-                                  marginLeft: '0.5em',
-                                  fontSize: '22px',
-                                }}
-                              />
-                            </Tooltip>
-                          )}
+                        <Box marginLeft="auto" marginRight="10px">
+                          <TrustBadges chart={chart} />
                         </Box>
                       </Box>
                       <CardContent

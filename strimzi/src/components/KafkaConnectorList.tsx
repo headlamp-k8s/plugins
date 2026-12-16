@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import React from 'react';
 import {
   Button,
@@ -15,7 +31,7 @@ import {
   type ColumnType,
   type ResourceTableColumn,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { KafkaConnector, KafkaConnectorV1 } from '../resources/kafkaConnector';
+import { KafkaConnector } from '../resources/kafkaConnector';
 import type { KafkaConnectorInterface, KafkaConnectorState } from '../resources/kafkaConnector';
 import { getErrorMessage } from '../utils/errors';
 import { useStrimziApiVersions } from '../hooks/useStrimziApiVersions';
@@ -41,7 +57,6 @@ const STATE_CHIP_COLORS: Record<KafkaConnectorState, 'success' | 'warning' | 'de
 export function KafkaConnectorList() {
   const theme = useTheme();
   const { ready, installed, kafka: kafkaVersion } = useStrimziApiVersions();
-  const KafkaConnectorClass = kafkaVersion === 'v1' ? KafkaConnectorV1 : KafkaConnector;
 
   if (ready && !installed) return <StrimziNotInstalledMessage />;
 
@@ -140,7 +155,9 @@ export function KafkaConnectorList() {
     {
       id: 'actions',
       label: 'Actions',
-      getValue: () => '',
+      // The rendered button depends on the desired state, so the cell value has
+      // to change with it for the table to pick the new state up.
+      getValue: (item: KafkaConnector) => item.desiredState,
       render: (item: KafkaConnector) => {
         const desired = item.desiredState;
         if (desired === 'paused') {
@@ -190,7 +207,7 @@ export function KafkaConnectorList() {
 
   return (
     <>
-      <ResourceListView title="Kafka Connectors" resourceClass={KafkaConnectorClass} columns={columns} />
+      <ResourceListView title="Kafka Connectors" resourceClass={KafkaConnector} columns={columns} />
       <Dialog
         open={pendingState !== null}
         onClose={() => setPendingState(null)}

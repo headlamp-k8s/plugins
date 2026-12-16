@@ -1,55 +1,47 @@
-import {
-  ConditionsSection,
-  DetailsGrid,
-  NameValueTable,
-  SectionBox,
-} from '@kinvolk/headlamp-plugin/lib/components/common';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { ConditionsSection, DetailsGrid } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import { BmcMachine } from '../../../resources/bmcMachine';
-import { fallback, renderRecordSection, statusValue } from '../../common/detailHelpers';
+import { statusValue } from '../../common/detailHelpers';
+import type { TinkerbellDetailProps } from '../../common/detailTypes';
 
 /**
  * Renders the Tinkerbell BMC Machine detail view.
  *
  * @returns BMC Machine detail page with power, connection, and conditions.
  */
-export function BmcMachineDetail() {
-  const { namespace, name } = useParams<{ namespace: string; name: string }>();
+export function BmcMachineDetail(props: TinkerbellDetailProps = {}) {
+  const params = useParams<{ namespace: string; name: string }>();
+  const namespace = props.namespace ?? params.namespace;
+  const name = props.name ?? params.name;
 
   return (
     <DetailsGrid
       resourceType={BmcMachine}
       name={name}
       namespace={namespace}
-      withEvents
+      cluster={props.cluster}
       extraInfo={item =>
-        item
-          ? [
-              { name: 'Power State', value: statusValue(item.status?.powerState) },
-              {
-                name: 'Connection',
-                value: fallback(item.spec?.connection ? 'Configured' : undefined),
-              },
-            ]
-          : []
+        item ? [{ name: 'Power State', value: statusValue(item.status?.powerState) }] : []
       }
       extraSections={item =>
         item
           ? [
-              {
-                id: 'tinkerbell.bmc-machine-power',
-                section: (
-                  <SectionBox title="Power Status">
-                    <NameValueTable
-                      rows={[{ name: 'Power State', value: statusValue(item.status?.powerState) }]}
-                    />
-                  </SectionBox>
-                ),
-              },
-              {
-                id: 'tinkerbell.bmc-machine-connection',
-                section: renderRecordSection('Connection', item.spec?.connection),
-              },
               {
                 id: 'tinkerbell.bmc-machine-conditions',
                 section: <ConditionsSection resource={item.jsonData} />,

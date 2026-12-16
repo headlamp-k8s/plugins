@@ -1,82 +1,196 @@
+/*
+ * Copyright 2025 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { getHolmesProxyBaseUrl, HolmesAgent } from '@headlamp-k8s/ai-common/agents/holmes/client';
+import { MockHolmesAgent } from '@headlamp-k8s/ai-common/agents/holmes/MockHolmesAgent';
+import AssistantSession from '@headlamp-k8s/ai-common/assistant/AssistantSession';
+import LangChainAssistantSession from '@headlamp-k8s/ai-common/assistant/LangChainAssistantSession';
+import type { ConversationMessage } from '@headlamp-k8s/ai-common/conversation/types';
+import { getProviderById } from '@headlamp-k8s/ai-common/providers/catalog';
+import {
+  BrowserSkillCache,
+  createFetchHttpClient,
+  createNoopFileSystem,
+} from '@headlamp-k8s/ai-common/skills/adapters/browser';
+import { getSkillsConfig } from '@headlamp-k8s/ai-common/skills/config';
+import { SkillManager } from '@headlamp-k8s/ai-common/skills/SkillManager';
+import { inlineToolApprovalManager } from '@headlamp-k8s/ai-common/tools/approval/InlineToolApprovalManager';
+import { createMockApprovalManager } from '@headlamp-k8s/ai-common/tools/approval/testing/MockApprovalManager';
+import { createMockKubernetesToolManager } from '@headlamp-k8s/ai-common/tools/testing/MockToolManager';
+import AIAssistantHeader from '@headlamp-k8s/ai-ui/components/assistant/AIAssistantHeader';
+import type { ChatMode } from '@headlamp-k8s/ai-ui/components/assistant/AllInputSection';
+import HolmesSetupGuide from '@headlamp-k8s/ai-ui/components/assistant/HolmesSetupGuide';
+import {
+  type PromptSuggestion,
+  PromptSuggestions,
+} from '@headlamp-k8s/ai-ui/components/assistant/PromptSuggestions';
+import ApiConfirmationDialog from '@headlamp-k8s/ai-ui/components/common/ApiConfirmationDialog';
+import { electronMCPClient } from '@headlamp-k8s/ai-ui/mcp/electron-client';
+import { isAksDesktopHost } from '@headlamp-k8s/ai-ui/mcp/host';
+import {
+  getProviderModels,
+  parseSuggestionsFromResponse,
+} from '@headlamp-k8s/ai-ui/providers/modelProviders';
+import { isTestModeCheck } from '@headlamp-k8s/ai-ui/testing/testMode';
 import { Icon } from '@iconify/react';
+import { runCommand, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+
+// pluginRunCommand is injected as a scope variable by Headlamp's plugin runner.
+declare const pluginRunCommand: typeof runCommand;
+import {
+  type CommandRunner,
+  refreshAzureOpenAIKey,
+  refreshGitHubToken,
+} from '@headlamp-k8s/ai-common/providers/detectProvider';
+import {
+  getActiveConfig,
+  getSavedConfigurations,
+  isSameStoredConfig,
+  type ProviderSettings,
+  StoredProviderConfig,
+} from '@headlamp-k8s/ai-common/providers/savedConfigs';
+import { getEnabledToolIds } from '@headlamp-k8s/ai-common/tools/settings/enabledTools';
+import ProactiveDiagnosisSection from '@headlamp-k8s/ai-ui/components/assistant/ProactiveDiagnosisSection';
+import { usePromptWidth } from '@headlamp-k8s/ai-ui/contexts/PromptWidthContext';
+import {
+  type DiagnosisStepCallback,
+  type EventDigest,
+  ProactiveDiagnosisManager,
+  proactiveDiagnosisManager,
+} from '@headlamp-k8s/ai-ui/diagnosis/ProactiveDiagnosisManager';
+import { useProactiveDiagnosis } from '@headlamp-k8s/ai-ui/hooks/useProactiveDiagnosis';
+import { AI_ASSISTANT_ICON } from '@headlamp-k8s/ai-ui/icons/aiAssistantIcon';
 import { useClustersConf, useSelectedClusters } from '@kinvolk/headlamp-plugin/lib/k8s';
 import { getCluster, getClusterGroup } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { Box, Button, Grid, Typography } from '@mui/material';
 import { isEqual } from 'lodash';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import { getHolmesProxyBaseUrl, HolmesAgent } from './agent/holmesClient';
-import AIManager, { Prompt } from './ai/manager';
-import {
-  AIAssistantHeader,
-  AIChatContent,
-  AIInputSection,
-  ApiConfirmationDialog,
-  PromptSuggestions,
-} from './components';
-import { getProviderById } from './config/modelConfig';
+import AIChatContent from './components/assistant/AIChatContent';
+import { AIInputSection } from './components/assistant/AllInputSection';
+import ContentRenderer from './ContentRenderer';
+import { generateContextDescription } from './context/contextGenerator';
 import EditorDialog from './editordialog';
-import { isTestModeCheck } from './helper';
+import { getHeadlampLink } from './headlampLink';
+import { checkHolmesAgentHealth } from './holmesClient';
+import { HolmesHealthRequestGate } from './holmesHealthRequestGate';
 import { useKubernetesToolUI } from './hooks/useKubernetesToolUI';
-import LangChainManager from './langchain/LangChainManager';
-import { getSettingsURL, useGlobalState } from './utils';
-import { generateContextDescription } from './utils/contextGenerator';
+import { fetchClusterWarnings, fetchWarningEventsForClusters } from './kubernetes/EventFetcher';
+import { createPluginCommandRunner } from './pluginCommandRunner';
+import { getSettingsURL, type PluginConfig, useGlobalState } from './pluginState';
+import { useDynamicPrompts } from './prompts/promptGenerator';
+import { resolveRuntimeProviderConfig } from './resolveRuntimeProviderConfig';
+import { isManagedSettingDisabled, isManagedSettingHidden } from './settings';
 import {
-  /* [PROACTIVE_DIAGNOSIS_DISABLED] fetchWarningEventsForClusters, */ fetchClusterWarnings,
-} from './utils/EventFetcher';
-import { inlineToolApprovalManager } from './utils/InlineToolApprovalManager';
-import { getProviderModels, parseSuggestionsFromResponse } from './utils/modalUtils';
-// [PROACTIVE_DIAGNOSIS_DISABLED]
-// import {
-//   DiagnosisStepCallback,
-//   proactiveDiagnosisManager,
-//   ProactiveDiagnosisManager,
-// } from './utils/ProactiveDiagnosisManager';
-import { useDynamicPrompts } from './utils/promptGenerator';
+  removeToolResultBlocksBeforeHeadings,
+  removeTrailingToolResultBlock,
+} from './toolResultBlocks';
 
-// Operation type constants for translation
-const OPERATION_TYPES = {
-  CREATION: 'creation',
-  UPDATE: 'update',
-  DELETION: 'deletion',
-  GENERIC: 'operation',
-} as const;
-import { usePromptWidth } from './contexts/PromptWidthContext';
-import {
-  getActiveConfig,
-  getSavedConfigurations,
-  StoredProviderConfig,
-} from './utils/ProviderConfigManager';
-import { getEnabledToolIds } from './utils/ToolConfigManager';
+interface HolmesTextEvent {
+  /** Streamed message identifier. */
+  messageId?: string;
+  /** Streamed text delta. */
+  delta?: string;
+}
+
+interface HolmesToolEvent {
+  /** Tool call identifier. */
+  toolCallId?: string;
+  /** Tool display name. */
+  toolCallName?: string;
+}
+
+/** Stable fallback so a missing cluster config does not change identity each render. */
+const NO_CLUSTERS: NonNullable<ReturnType<typeof useClustersConf>> = {};
 
 export default function AIPrompt(props: {
   openPopup: boolean;
-  setOpenPopup: (...args) => void;
-  pluginSettings: any;
-  width: string;
+  setOpenPopup: (open: boolean) => void;
+  pluginSettings: PluginConfig;
+  width?: string;
 }) {
   const { openPopup, setOpenPopup, pluginSettings, width } = props;
   const history = useHistory();
   const location = useLocation();
   const rootRef = React.useRef(null);
+  // Command runner for CLI-based provider detection (wired to pluginRunCommand if available)
+  const commandRunnerRef = React.useRef<CommandRunner | null>(null);
+  React.useEffect(() => {
+    if (typeof pluginRunCommand !== 'undefined') {
+      commandRunnerRef.current = createPluginCommandRunner((command, args, options) =>
+        pluginRunCommand(command as Parameters<typeof pluginRunCommand>[0], args, options)
+      );
+    }
+  }, []);
+
+  const resolveCliSentinels = React.useCallback(
+    (config: Readonly<ProviderSettings>): Promise<ProviderSettings> =>
+      resolveRuntimeProviderConfig(config, {
+        commandRunner: commandRunnerRef.current,
+        refreshGitHubToken,
+        refreshAzureOpenAIKey,
+      }),
+    []
+  );
+
   const [promptVal, setPromptVal] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [apiError, setApiError] = React.useState(null);
-  const [aiManager, setAiManager] = React.useState<AIManager | null>(null);
+  const [aiManager, setAiManager] = React.useState<AssistantSession | null>(null);
   const _pluginSetting = useGlobalState();
   // TODO: enabledTools, setEnabledTools are not in _pluginSetting anymore??
   // const { enabledTools, setEnabledTools } = _pluginSetting;
   const [enabledTools, setEnabledTools] = React.useState<string[]>([]);
-  const [promptHistory, setPromptHistory] = React.useState<Prompt[]>([]);
-  const [suggestions, setSuggestions] = React.useState<string[]>([]);
+  const toolsHidden = isManagedSettingHidden('enabledTools');
+  const toolsReadOnly = isManagedSettingDisabled('enabledTools');
+  const [promptHistory, setPromptHistory] = React.useState<ConversationMessage[]>([]);
+  const [suggestions, setSuggestions] = React.useState<PromptSuggestion[]>([]);
   const selectedClusters = useSelectedClusters();
-  const clusters = useClustersConf() || {};
+  const clusters = useClustersConf() || NO_CLUSTERS;
   const dynamicPrompts = useDynamicPrompts();
   const prompWidthContext = usePromptWidth();
+  const { t } = useTranslation();
+  const proactiveDiagnosisEnabled = pluginSettings.proactiveDiagnosisEnabled === true;
+
+  // Proactive diagnosis UI state
+  const { diagnoses, isCycleRunning, isPaused, scrollToEventUid, clearScrollTarget } =
+    useProactiveDiagnosis();
+  const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
+  const [warningEventCount, setWarningEventCount] = useState<number | null>(null);
+  const [nextCheckAt, setNextCheckAt] = useState<number | null>(null);
+  const [diagnosisCheckError, setDiagnosisCheckError] = useState<string | null>(null);
+  const [isSendQueued, setIsSendQueued] = useState(false);
+  const queuedSendRef = useRef<{ prompt: string; controller: AbortController } | null>(null);
+  useEffect(
+    () => () => {
+      queuedSendRef.current?.controller.abort();
+      queuedSendRef.current = null;
+    },
+    []
+  );
+
+  // Chat/agent mode state
+  const [chatMode, setChatMode] = React.useState<ChatMode>('chat');
 
   useEffect(() => {
-    prompWidthContext.setPromptWidth(width);
+    if (width) {
+      prompWidthContext.setPromptWidth(width);
+    }
   }, [width]);
+
   // Get cluster names for warning lookup - use selected clusters or current cluster only
   const clusterNames = useMemo(() => {
     const currentCluster = getCluster();
@@ -99,25 +213,49 @@ export default function AIPrompt(props: {
   const clusterNamesRef = useRef(clusterNames);
   clusterNamesRef.current = clusterNames;
 
+  // Effects key off this instead of the array so a new array with the same
+  // clusters does not re-trigger event fetching.
+  const clusterNamesKey = JSON.stringify(clusterNames);
+  const [diagnosisScope, setDiagnosisScope] = useState(() => ({ key: clusterNamesKey }));
+  const diagnosisScopeRef = useRef(diagnosisScope);
+  diagnosisScopeRef.current = diagnosisScope;
+
+  // Reset before rendering another scope, even if its event read has not completed.
+  if (diagnosisScope.key !== clusterNamesKey) {
+    setDiagnosisScope({ key: clusterNamesKey });
+    setLastCheckedAt(null);
+    setWarningEventCount(null);
+    setNextCheckAt(null);
+    setDiagnosisCheckError(null);
+  }
+
   // Fetch cluster warnings on-demand for context generation (replaces
   // the continuous useClusterWarnings hook).
   const clusterWarningsRef = useRef<Record<string, { warnings: any[]; error?: Error | null }>>({});
 
   // ─── Proactive Diagnosis ────────────────────────────────────────────
-  // [PROACTIVE_DIAGNOSIS_DISABLED] — entire proactive diagnosis block commented out.
-  // To re-enable, uncomment the code below and the import above.
-  /*
   // Wire the proactive diagnosis manager to the agent or AI manager.
-  // It runs a diagnosis cycle on-demand (with a 1-hour cooldown) on the
+  // It runs a diagnosis cycle on-demand (with a 20-min cooldown) on the
   // top 3 warning/error events fetched via a one-shot API call.
   const proactiveDiagIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Dedicated HolmesAgent for proactive diagnosis — one instance, reused sequentially.
-  const diagnosisAgentRef = useRef<HolmesAgent | null>(null);
+  const diagnosisAgentRef = useRef<HolmesAgent | MockHolmesAgent | null>(null);
 
   // Build a stable diagnose function that uses the current agent or AI manager.
   // This function is passed to the proactive diagnosis manager so it can call
   // the AI without blocking the user's chat.
   const diagnoseFnRef = useRef<((prompt: string) => Promise<string>) | null>(null);
+  const detachDiagnoseFnRef = useRef<(() => void) | null>(null);
+  const diagnosisOwnerMountedRef = useRef(false);
+  useEffect(() => {
+    diagnosisOwnerMountedRef.current = true;
+    return () => {
+      diagnosisOwnerMountedRef.current = false;
+      detachDiagnoseFnRef.current?.();
+      detachDiagnoseFnRef.current = null;
+      diagnoseFnRef.current = null;
+    };
+  }, []);
   // Track whether the diagnose function is ready (agent or AI manager available)
   const [diagnoseFnReady, setDiagnoseFnReady] = useState(false);
   // Track whether proactive diagnosis is currently running (blocks chat input)
@@ -146,25 +284,49 @@ export default function AIPrompt(props: {
   loadingRef.current = loading;
   const isDiagnosisRunningRef = useRef(isDiagnosisRunning);
   isDiagnosisRunningRef.current = isDiagnosisRunning;
+  const proactiveDiagnosisEnabledRef = useRef(proactiveDiagnosisEnabled);
+  proactiveDiagnosisEnabledRef.current = proactiveDiagnosisEnabled;
 
-  const runProactiveCycle = useCallback(async () => {
+  const runProactiveCycle = useCallback(async (force = false) => {
+    if (!proactiveDiagnosisEnabledRef.current) return;
     if (!diagnoseFnRef.current) return; // Don't run if no AI is available yet
-    if (loadingRef.current || isDiagnosisRunningRef.current) return; // Don't run while user is chatting or another diagnosis is running
+    if (proactiveDiagnosisManager.isPaused()) return;
+    if (loadingRef.current || queuedSendRef.current || isDiagnosisRunningRef.current) return;
 
     // Fetch events on-demand (one-shot API call — no continuous watch)
     const clusters = clusterNamesRef.current;
     if (!clusters || clusters.length === 0) return;
+    const scope = diagnosisScopeRef.current;
 
     try {
       const allWarningEvents = await fetchWarningEventsForClusters(clusters);
+      if (
+        !proactiveDiagnosisEnabledRef.current ||
+        !diagnoseFnRef.current ||
+        scope !== diagnosisScopeRef.current
+      )
+        return;
+      setLastCheckedAt(Date.now());
+      setWarningEventCount(allWarningEvents.length);
+      setDiagnosisCheckError(null);
       if (allWarningEvents.length === 0) return;
+
+      // Chat can start or queue while the event read is pending.
+      if (loadingRef.current || queuedSendRef.current) return;
 
       const topEvents = ProactiveDiagnosisManager.extractTopEvents(allWarningEvents, 3);
       if (topEvents.length > 0) {
-        await proactiveDiagnosisManager.diagnoseEvents(topEvents);
+        await proactiveDiagnosisManager.diagnoseEvents(topEvents, force);
       }
     } catch (err) {
       console.error('[ProactiveDiagnosis] Cycle error:', err);
+      if (
+        !proactiveDiagnosisEnabledRef.current ||
+        !diagnoseFnRef.current ||
+        scope !== diagnosisScopeRef.current
+      )
+        return;
+      setDiagnosisCheckError(err instanceof Error ? err.message : String(err));
     }
   }, []); // stable — reads current values via refs
 
@@ -175,6 +337,26 @@ export default function AIPrompt(props: {
   const DIAGNOSIS_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes
 
   useEffect(() => {
+    if (!proactiveDiagnosisEnabled) {
+      proactiveDiagnosisManager.stop();
+      proactiveDiagnosisManager.setDiagnoseFn(null);
+      proactiveDiagnosisManager.clearCache();
+      diagnoseFnRef.current = null;
+      setDiagnoseFnReady(false);
+      initialCycleRanRef.current = false;
+      setLastCheckedAt(null);
+      setWarningEventCount(null);
+      setNextCheckAt(null);
+      setDiagnosisCheckError(null);
+      if (proactiveDiagIntervalRef.current) {
+        clearInterval(proactiveDiagIntervalRef.current);
+        proactiveDiagIntervalRef.current = null;
+      }
+      return;
+    }
+
+    proactiveDiagnosisManager.start();
+
     // Don't start until the diagnose function is available
     if (!diagnoseFnReady) return;
 
@@ -186,6 +368,7 @@ export default function AIPrompt(props: {
     // Track when a diagnosis cycle ends so we can enforce the cooldown
     const handleCycleEnd = () => {
       lastCycleEndRef.current = Date.now();
+      setNextCheckAt(lastCycleEndRef.current + DIAGNOSIS_COOLDOWN_MS);
     };
     proactiveDiagnosisManager.on('cycle-end', handleCycleEnd);
 
@@ -215,34 +398,62 @@ export default function AIPrompt(props: {
       }
       proactiveDiagnosisManager.removeListener('cycle-end', handleCycleEnd);
     };
-  }, [diagnoseFnReady]); // runProactiveCycle is now stable, no need in deps
-  */
-  // Stub: proactive diagnosis disabled — isDiagnosisRunning is always false
-  const isDiagnosisRunning = false;
+  }, [diagnoseFnReady, proactiveDiagnosisEnabled, runProactiveCycle]);
   // ─── End Proactive Diagnosis Setup ──────────────────────────────────
 
   const [activeConfig, setActiveConfig] = useState<StoredProviderConfig | null>(null);
   const [availableConfigs, setAvailableConfigs] = useState<StoredProviderConfig[]>([]);
 
   // Test mode detection
-  const isTestMode = isTestModeCheck();
+  const isTestMode = isTestModeCheck() || pluginSettings?.testMode === true;
 
-  // Agent mode state – default to agent mode so users can start immediately
-  const [isAgentMode, setIsAgentMode] = React.useState(true);
+  // AKS Desktop ships its own agent, so Holmes is not offered there.
+  const holmesEnabled = React.useMemo(() => !isAksDesktopHost(), []);
+
+  // Agent mode state — default to chat mode; agent mode is only enabled
+  // explicitly by the user or when Holmes is confirmed available.
+  const [isAgentMode, setIsAgentMode] = React.useState(false);
 
   const [agentModeStatus, setAgentModeStatus] = React.useState<
     'idle' | 'checking' | 'found' | 'not-found'
   >('idle');
-  const holmesAgentRef = React.useRef<HolmesAgent | null>(null);
+  const holmesAgentRef = React.useRef<HolmesAgent | MockHolmesAgent | null>(null);
+
+  // When the user opts into Holmes but it is not reachable, show setup guidance
+  // instead of silently failing.
+  const [showHolmesSetup, setShowHolmesSetup] = React.useState(false);
+  const [isHolmesRetrying, setIsHolmesRetrying] = React.useState(false);
+  const holmesHealthRequestGateRef = React.useRef(new HolmesHealthRequestGate());
+  const userSelectedChatRef = React.useRef(false);
+
+  // Same cluster fallback for reads and confirmed writes (which may omit `cluster`).
+  const resolveTargetCluster = React.useCallback(
+    (targetCluster?: string | null): string | undefined =>
+      targetCluster ||
+      (selectedClusters && selectedClusters.length > 0 ? selectedClusters[0] : undefined) ||
+      getCluster() ||
+      // Only auto-pick when exactly one cluster is configured; with several, leave
+      // it unset so the caller must choose rather than guessing.
+      (Object.keys(clusters).length === 1 ? Object.keys(clusters)[0] : undefined) ||
+      undefined,
+    [selectedClusters, clusters]
+  );
 
   const [showEditor, setShowEditor] = React.useState(false);
   const [editorContent, setEditorContent] = React.useState('');
   const [editorTitle, setEditorTitle] = React.useState('');
   const [resourceType, setResourceType] = React.useState('');
   const [isDelete, setIsDelete] = React.useState(false);
+  const [editorCluster, setEditorCluster] = React.useState<string | null>(null);
 
   const handleYamlAction = React.useCallback(
-    (yaml: string, title: string, type: string, isDeleteOp: boolean) => {
+    (
+      yaml: string,
+      title: string,
+      type: string,
+      isDeleteOp: boolean,
+      targetCluster?: string | null
+    ) => {
       // If the title suggests this is a sample/example, don't allow deletion
       const isSampleYaml =
         title.toLowerCase().includes('sample') ||
@@ -259,20 +470,27 @@ export default function AIPrompt(props: {
         !finalTitle.toLowerCase().startsWith('view') &&
         !finalTitle.toLowerCase().startsWith('sample')
       ) {
-        finalTitle = `View ${title}`;
+        finalTitle = t('View {{title}}', { title });
       } else if (actualDelete) {
-        finalTitle = `Delete ${type}`;
+        finalTitle = t('Delete {{kind}}', { kind: type });
       } else if (!isSampleYaml && !actualDelete) {
-        finalTitle = `Apply ${type}`;
+        finalTitle = t('Apply {{resourceType}}', { resourceType: type });
       }
 
       setEditorContent(yaml);
       setEditorTitle(finalTitle);
       setResourceType(type);
       setIsDelete(actualDelete);
+      setEditorCluster(
+        targetCluster !== undefined
+          ? targetCluster
+          : Object.keys(clusters).length === 1
+          ? resolveTargetCluster() ?? null
+          : null
+      );
       setShowEditor(true);
     },
-    []
+    [t, resolveTargetCluster, clusters]
   );
 
   // Initialize active configuration from plugin settings
@@ -311,10 +529,7 @@ export default function AIPrompt(props: {
 
     // Check if the current active config still exists
     if (activeConfig) {
-      const stillExists = newProviders.find(
-        p =>
-          p.providerId === activeConfig.providerId && p.config.apiKey === activeConfig.config.apiKey
-      );
+      const stillExists = newProviders.find(p => isSameStoredConfig(p, activeConfig));
 
       if (!stillExists) {
         // Active provider was deleted, switch to a new one or clear
@@ -348,7 +563,9 @@ export default function AIPrompt(props: {
             setPromptHistory([
               {
                 role: 'system',
-                content: `Previous provider was removed. Switched to ${providerName}.`,
+                content: t('Previous provider was removed. Switched to {{providerName}}.', {
+                  providerName,
+                }),
               },
             ]);
           }, 100);
@@ -393,8 +610,7 @@ export default function AIPrompt(props: {
 
     if (
       !activeConfig ||
-      activeConfig.providerId !== config.providerId ||
-      activeConfig.config.apiKey !== config.config.apiKey ||
+      !isSameStoredConfig(activeConfig, config) ||
       JSON.stringify(activeConfig.config) !== JSON.stringify(config.config) ||
       selectedModel !== resolvedModel
     ) {
@@ -412,7 +628,10 @@ export default function AIPrompt(props: {
             ...prev,
             {
               role: 'system',
-              content: `Switched to ${providerName}${resolvedModel ? ' / ' + resolvedModel : ''}.`,
+              content: t('Switched to {{providerName}}{{modelSuffix}}.', {
+                providerName,
+                modelSuffix: resolvedModel ? ` / ${resolvedModel}` : '',
+              }),
             },
           ]);
         }, 100);
@@ -423,7 +642,10 @@ export default function AIPrompt(props: {
           ...prev,
           {
             role: 'system',
-            content: `Using ${providerName}${resolvedModel ? ' / ' + resolvedModel : ''}.`,
+            content: t('Using {{providerName}}{{modelSuffix}}.', {
+              providerName,
+              modelSuffix: resolvedModel ? ` / ${resolvedModel}` : '',
+            }),
           },
         ]);
       }
@@ -442,25 +664,75 @@ export default function AIPrompt(props: {
   React.useEffect(() => {
     // Recreate the manager whenever pluginSettings change (including tool settings)
     // or when activeConfig/selectedModel/mcpConfig changes
-    if (activeConfig) {
+    let isCurrent = true;
+
+    if (!activeConfig)
+      return () => {
+        isCurrent = false;
+      };
+
+    async function initManager() {
       try {
-        // Create config with selected model
-        const configWithModel = {
-          ...activeConfig.config,
+        // Create config with selected model, resolving any CLI sentinel tokens
+        // to real credentials before the model is created.
+        const configWithModel = await resolveCliSentinels({
+          ...activeConfig!.config,
           model: selectedModel,
-        };
-        const newManager = new LangChainManager(
-          activeConfig.providerId,
+        });
+
+        if (!isCurrent) return;
+
+        const newManager = new LangChainAssistantSession(
+          activeConfig!.providerId,
           configWithModel,
-          enabledTools
+          enabledTools,
+          pluginSettings?.devOptions?.enableMockTools
+            ? { toolManager: createMockKubernetesToolManager() }
+            : { mcpClient: electronMCPClient }
         );
         setAiManager(newManager);
-        return;
-      } catch (error) {
-        setApiError(`Failed to initialize AI model: ${error.message}`);
+      } catch (error: unknown) {
+        if (isCurrent) {
+          const message = error instanceof Error ? error.message : String(error);
+          setApiError(`Failed to initialize AI model: ${message}`);
+        }
       }
     }
-  }, [enabledTools, activeConfig, selectedModel, mcpConfigKey]);
+
+    initManager();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [
+    enabledTools,
+    activeConfig,
+    selectedModel,
+    mcpConfigKey,
+    pluginSettings?.devOptions?.enableMockTools,
+  ]);
+
+  // ─── Wire up SkillManager for prompt skill injection ──────────────────────
+  // Creates a SkillManager with browser-compatible adapters (fetch + JSZip).
+  // Works in both browser and desktop/CLI: browser uses fetch for GitHub repos,
+  // desktop can also load from local filesystem directories.
+  const skillManagerRef = React.useRef<SkillManager | null>(null);
+  React.useEffect(() => {
+    if (!aiManager || !(aiManager instanceof LangChainAssistantSession)) return;
+
+    const skillsConfig = getSkillsConfig(pluginSettings);
+    if (skillsConfig.sources.length === 0) {
+      aiManager.setSkillManager(null, skillsConfig);
+      return;
+    }
+
+    // Reuse existing SkillManager instance to preserve its in-memory cache
+    if (!skillManagerRef.current) {
+      skillManagerRef.current = new SkillManager(createNoopFileSystem(), createFetchHttpClient());
+      skillManagerRef.current.setSkillCache(new BrowserSkillCache());
+    }
+    (aiManager as LangChainAssistantSession).setSkillManager(skillManagerRef.current, skillsConfig);
+  }, [aiManager, pluginSettings]);
 
   React.useEffect(() => {
     // Only set if different
@@ -473,49 +745,89 @@ export default function AIPrompt(props: {
     });
   }, [pluginSettings]);
 
-  // [PROACTIVE_DIAGNOSIS_DISABLED] — LangChain fallback diagnosis connection
-  /*
   // ─── Connect AI manager to proactive diagnosis (fallback for non-agent mode) ──
-  // When NOT in agent mode but an AI config is available, use LangChainManager as fallback.
+  // When not in agent mode but an AI config is available, use a LangChain session as fallback.
   // In agent mode, the diagnoseFn is already set by handleToggleAgentMode above.
+  const assistantConfiguration = {
+    activeConfig,
+    selectedModel,
+    enabledTools,
+    mockTools: pluginSettings?.devOptions?.enableMockTools,
+    isAgentMode,
+  };
+  const assistantConfigurationKey = JSON.stringify(assistantConfiguration);
+  const assistantContextRef = useRef({
+    key: assistantConfigurationKey,
+    session: isAgentMode ? holmesAgentRef.current : aiManager,
+  });
+  assistantContextRef.current = {
+    key: assistantConfigurationKey,
+    session: isAgentMode ? holmesAgentRef.current : aiManager,
+  };
+  const diagnosisContextKey = JSON.stringify({
+    ...assistantConfiguration,
+    proactiveDiagnosisEnabled,
+    clusterNamesKey,
+  });
+  const diagnosisContextKeyRef = useRef(diagnosisContextKey);
+  diagnosisContextKeyRef.current = diagnosisContextKey;
   useEffect(() => {
     // Only set the LangChain fallback if agent mode is NOT active
-    if (!isAgentMode && activeConfig) {
-      const diagnoseFn = async (prompt: string, onStep?: DiagnosisStepCallback): Promise<string> => {
+    if (proactiveDiagnosisEnabled && !isAgentMode && activeConfig) {
+      const contextKey = diagnosisContextKey;
+      const diagnoseFn = async (
+        prompt: string,
+        onStep?: DiagnosisStepCallback
+      ): Promise<string> => {
         try {
-          const configWithModel = {
+          const configWithModel = await resolveCliSentinels({
             ...activeConfig.config,
             model: selectedModel,
-          };
+          });
+          if (!diagnosisOwnerMountedRef.current || contextKey !== diagnosisContextKeyRef.current) {
+            throw new Error('Diagnosis provider configuration changed during credential refresh.');
+          }
           // Create an isolated manager instance for this single diagnosis
-          const isolatedManager = new LangChainManager(
+          const isolatedManager = new LangChainAssistantSession(
             activeConfig.providerId,
             configWithModel,
-            enabledTools
+            enabledTools,
+            pluginSettings?.devOptions?.enableMockTools
+              ? { toolManager: createMockKubernetesToolManager() }
+              : { mcpClient: electronMCPClient }
           );
           // LangChain doesn't stream intermediate events, so just report start/end
           onStep?.({
             id: `lc-start-${Date.now()}`,
-            content: 'Sending diagnosis request…',
+            content: t('Sending diagnosis request…'),
             type: 'intermediate-text',
             timestamp: Date.now(),
           });
           const response = await isolatedManager.userSend(prompt);
+          if (response.error || !response.content) {
+            throw new Error(response.content || t('Diagnosis request returned no analysis.'));
+          }
           onStep?.({
             id: `lc-done-${Date.now()}`,
-            content: 'Diagnosis response received',
+            content: t('Diagnosis response received'),
             type: 'tool-result',
             timestamp: Date.now(),
           });
-          return response.content || 'No diagnosis available.';
-        } catch (err: any) {
+          return response.content;
+        } catch (err: unknown) {
           console.error('[ProactiveDiagnosis] diagnoseFn error:', err);
           throw err;
         }
       };
       diagnoseFnRef.current = diagnoseFn;
-      proactiveDiagnosisManager.setDiagnoseFn(diagnoseFn);
+      const detach = proactiveDiagnosisManager.setDiagnoseFn(diagnoseFn);
+      detachDiagnoseFnRef.current = detach;
       setDiagnoseFnReady(true);
+      return () => {
+        detach();
+        if (diagnoseFnRef.current === diagnoseFn) diagnoseFnRef.current = null;
+        if (detachDiagnoseFnRef.current === detach) detachDiagnoseFnRef.current = null;
+      };
     } else if (!isAgentMode) {
       // No agent and no AI config — clear
       diagnoseFnRef.current = null;
@@ -523,8 +835,17 @@ export default function AIPrompt(props: {
       setDiagnoseFnReady(false);
     }
     // If isAgentMode is true, diagnoseFn is managed by handleToggleAgentMode — don't touch it.
-  }, [isAgentMode, activeConfig, selectedModel, enabledTools]);
-  */
+  }, [
+    diagnosisContextKey,
+    proactiveDiagnosisEnabled,
+    isAgentMode,
+    activeConfig,
+    selectedModel,
+    enabledTools,
+    pluginSettings,
+    t,
+    resolveCliSentinels,
+  ]);
   // ─── End proactive diagnosis connection ─────────────────────────────
 
   const updateHistory = React.useCallback(() => {
@@ -539,7 +860,7 @@ export default function AIPrompt(props: {
 
         // Update suggestions if this is the latest assistant response
         if (index === aiManager.history.length - 1 && suggestions.length > 0) {
-          setSuggestions(suggestions);
+          setSuggestions(suggestions.map(prompt => ({ label: prompt, prompt })));
         }
 
         // Return the prompt with cleaned content (without the SUGGESTIONS line)
@@ -555,8 +876,10 @@ export default function AIPrompt(props: {
   }, [aiManager?.history]);
 
   // Use the Kubernetes tool UI hook (must be after updateHistory is defined)
-  const { state: kubernetesUI, callbacks: kubernetesCallbacks } =
-    useKubernetesToolUI(updateHistory);
+  const { state: kubernetesUI, callbacks: kubernetesCallbacks } = useKubernetesToolUI(
+    updateHistory,
+    t
+  );
 
   // Set up event listeners for tool confirmation events
   React.useEffect(() => {
@@ -590,51 +913,76 @@ export default function AIPrompt(props: {
     };
   }, [updateHistory]);
 
+  // Developer option: auto-approve all tool calls without showing the dialog.
+  // Equivalent to the CLI's --auto-approve flag.
+  React.useEffect(() => {
+    if (pluginSettings?.devOptions?.enableAutoApproval) {
+      inlineToolApprovalManager.setApprovalHandler(
+        createMockApprovalManager({ mode: 'approve-all' })
+      );
+    } else {
+      // Clear the handler so the normal confirmation dialog is shown again.
+      inlineToolApprovalManager.setApprovalHandler(null);
+    }
+  }, [pluginSettings?.devOptions?.enableAutoApproval]);
+
   const handleOperationFailure = React.useCallback(
-    (error: any, operationType: string, resourceInfo?: any) => {
+    (
+      error: unknown,
+      operationType: string,
+      resourceInfo?: { kind?: string; name?: string; namespace?: string }
+    ) => {
       // Determine the operation type from the error or method
-      let operation: string;
+      let operation = t('operation');
       if (operationType) {
         switch (operationType.toLowerCase()) {
           case 'post':
-            operation = OPERATION_TYPES.CREATION;
+            operation = t('creation');
             break;
           case 'put':
           case 'patch':
-            operation = OPERATION_TYPES.UPDATE;
+            operation = t('update');
             break;
           case 'delete':
-            operation = OPERATION_TYPES.DELETION;
+            operation = t('deletion');
             break;
           default:
-            operation = OPERATION_TYPES.GENERIC;
+            operation = t('operation');
         }
       }
 
       // Extract error details
-      const errorMessage = error?.message || error?.error || 'Unknown error occurred';
-      const statusCode = error?.status || error?.statusCode;
+      const errorRecord =
+        error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+      const errorMessage =
+        (typeof errorRecord.message === 'string' && errorRecord.message) ||
+        (typeof errorRecord.error === 'string' && errorRecord.error) ||
+        t('Unknown error occurred');
+      const statusCode = errorRecord.status ?? errorRecord.statusCode;
 
       // Build error content
-      let errorContent = `Resource ${operation} failed: ${errorMessage}`;
+      let errorContent = t('Resource {{operation}} failed: {{errorMessage}}', {
+        operation,
+        errorMessage,
+      });
 
       if (resourceInfo) {
-        errorContent += `\n\nResource Details: ${JSON.stringify(
+        errorContent += `\n\n${t('Resource Details:')} ${JSON.stringify(
           {
             kind: resourceInfo.kind,
             name: resourceInfo.name,
             namespace: resourceInfo.namespace,
-            status: 'Failed',
+            status: t('Failed'),
             ...(statusCode && { statusCode }),
           },
           null,
           2
         )}`;
       } else if (statusCode) {
-        errorContent += `\n\nStatus Code: ${statusCode}`;
+        errorContent += `\n\n${t('Status Code: {{statusCode}}', { statusCode })}`;
       }
 
-      const toolPrompt: Prompt = {
+      const toolPrompt: ConversationMessage = {
         role: 'tool',
         content: errorContent,
         name: 'kubernetes_api_request',
@@ -647,7 +995,7 @@ export default function AIPrompt(props: {
         updateHistory();
       }
     },
-    [aiManager, updateHistory]
+    [aiManager, t, updateHistory]
   );
 
   // Function to handle test mode responses
@@ -656,17 +1004,18 @@ export default function AIPrompt(props: {
     type: 'assistant' | 'user',
     hasError?: boolean
   ) => {
-    let newPrompt: Prompt;
+    let newPrompt: ConversationMessage;
 
     // Handle tool confirmation objects
     if (typeof content === 'object' && content && 'toolConfirmation' in content) {
+      const confirmation = content as Partial<ConversationMessage>;
       newPrompt = {
         role: type,
-        content: (content as any).content || '',
+        content: confirmation.content || '',
         error: hasError || false,
-        toolConfirmation: (content as any).toolConfirmation,
-        isDisplayOnly: (content as any).isDisplayOnly,
-        requestId: (content as any).requestId,
+        toolConfirmation: confirmation.toolConfirmation,
+        isDisplayOnly: confirmation.isDisplayOnly,
+        requestId: confirmation.requestId,
         ...(hasError && { contentFilterError: true }),
       };
     } else {
@@ -686,8 +1035,14 @@ export default function AIPrompt(props: {
   async function AnalyzeResourceBasedOnPrompt(prompt: string) {
     setOpenPopup(true);
 
+    if (!aiManager && !isTestMode) {
+      setPromptVal(prompt);
+      setApiError(t('The AI model is still initializing. Please try again.'));
+      return;
+    }
+
     // Always add user message to promptHistory immediately so it shows up right away
-    const userPrompt: Prompt = {
+    const userPrompt: ConversationMessage = {
       role: 'user',
       content: prompt,
     };
@@ -700,7 +1055,7 @@ export default function AIPrompt(props: {
 
     setLoading(true);
     try {
-      const promptResponse = await aiManager.userSend(prompt);
+      const promptResponse = await aiManager!.userSend(prompt);
       if (promptResponse.error) {
         // Clear the global API error since errors are now handled at the prompt level
         setApiError(null);
@@ -719,14 +1074,16 @@ export default function AIPrompt(props: {
       // Don't add error to history if it was an abort error (user stopped the request)
       if (error.name !== 'AbortError') {
         // Add the error as an assistant message in the history
-        const errorPrompt: Prompt = {
+        const errorPrompt: ConversationMessage = {
           role: 'assistant',
-          content: `Error: ${error.message || 'An unknown error occurred'}`,
+          content: t('Error: {{message}}', {
+            message: error.message || t('An unknown error occurred'),
+          }),
           error: true,
         };
 
         // Add to history so it appears with the specific request
-        aiManager.history.push(errorPrompt);
+        aiManager!.history.push(errorPrompt);
         setAiManager(aiManager);
         updateHistory();
       }
@@ -766,20 +1123,21 @@ export default function AIPrompt(props: {
     let cleaned = text;
 
     // Remove 🔧 tool result blocks (🔧 <tool> result: ... up to the next ## heading)
-    cleaned = cleaned.replace(/🔧\s*\S+\s+result:[\s\S]*?(?=\n\s*##)/g, '');
+    cleaned = removeToolResultBlocksBeforeHeadings(cleaned);
     // Also remove standalone 🔧 result blocks at the end (no ## heading follows)
-    cleaned = cleaned.replace(/🔧\s*\S+\s+result:[\s\S]*$/g, '');
+    cleaned = removeTrailingToolResultBlock(cleaned);
 
     // Remove 🔧 tool-start lines
     cleaned = cleaned.replace(/🔧\s*Using Agent tool:.*\n?/g, '');
 
     // If content starts with non-markdown text before a ## heading,
     // check whether it looks like leaked tool/CLI output and strip it
-    const headingMatch = cleaned.match(/(^[\s\S]*?)(\n##\s)/m);
-    if (headingMatch && headingMatch[1]) {
-      const before = headingMatch[1].trim();
+    // Linear equivalent of matching /(^[\s\S]*?)(\n##\s)/m, which always matches at index 0.
+    const headingStart = cleaned.search(/\n##\s/);
+    if (headingStart > 0) {
+      const before = cleaned.slice(0, headingStart).trim();
       if (before && looksLikeToolOutput(before)) {
-        cleaned = cleaned.substring((headingMatch.index ?? 0) + headingMatch[1].length);
+        cleaned = cleaned.substring(headingStart);
       }
     }
 
@@ -804,16 +1162,27 @@ export default function AIPrompt(props: {
   const handleToggleAgentMode = React.useCallback(
     async (enabled: boolean) => {
       if (enabled) {
+        // Use MockHolmesAgent when the developer option is enabled
+        const useMockAgent = pluginSettings?.devOptions?.enableMockAgent === true;
+
+        let agent: HolmesAgent | MockHolmesAgent;
+        if (useMockAgent) {
+          agent = new MockHolmesAgent();
+          console.log('[AgentMode] Using MockHolmesAgent');
+        } else {
+          // Create the HolmesAgent routing through K8s service proxy
+          const cluster = getCluster();
+          if (!cluster) {
+            console.error('[AgentMode] No cluster available');
+            setAgentModeStatus('not-found');
+            setIsAgentMode(false);
+            setShowHolmesSetup(true);
+            return;
+          }
+          agent = new HolmesAgent(getHolmesProxyBaseUrl(cluster, pluginSettings));
+        }
         setAgentModeStatus('found');
         setIsAgentMode(true);
-
-        // Create the HolmesAgent routing through K8s service proxy
-        const cluster = getCluster();
-        if (!cluster) {
-          console.error('[AgentMode] No cluster available');
-          return;
-        }
-        const agent = new HolmesAgent(getHolmesProxyBaseUrl(cluster, pluginSettings));
         agent.subscribe({
           onEvent: ({ event }) => {
             console.log('[AgentMode] onEvent:', event.type, event);
@@ -877,7 +1246,7 @@ export default function AIPrompt(props: {
               ...prev,
               {
                 role: 'assistant',
-                content: `Agent error: ${event.message}`,
+                content: t('Agent error: {{message}}', { message: event.message }),
                 error: true,
               },
             ]);
@@ -969,7 +1338,9 @@ export default function AIPrompt(props: {
                   const steps = [...(updated[i].agentThinkingSteps || [])];
                   steps.push({
                     id: `tool-${event.toolCallId || event.toolCallName}-${Date.now()}`,
-                    content: `Calling tool: ${event.toolCallName}`,
+                    content: t('Calling tool: {{toolCallName}}', {
+                      toolCallName: event.toolCallName,
+                    }),
                     type: 'tool-start',
                     timestamp: Date.now(),
                   });
@@ -994,7 +1365,9 @@ export default function AIPrompt(props: {
                   const steps = [...(updated[i].agentThinkingSteps || [])];
                   steps.push({
                     id: `tool-end-${toolCallName}-${Date.now()}`,
-                    content: `Tool ${toolCallName} completed`,
+                    content: t('Tool {{toolCallName}} completed', {
+                      toolCallName,
+                    }),
                     type: 'tool-result',
                     timestamp: Date.now(),
                   });
@@ -1008,16 +1381,19 @@ export default function AIPrompt(props: {
         });
         holmesAgentRef.current = agent;
 
-        // [PROACTIVE_DIAGNOSIS_DISABLED] — agent diagnosis setup
-        /*
         // ─── Set up proactive diagnosis via dedicated HolmesAgent ──────
         // One HolmesAgent instance, reused sequentially for all diagnoses.
         // Between each diagnosis we resetThread() to get a fresh conversation.
         // Chat is blocked (loading=true) while diagnosis runs.
-        const diagAgent = new HolmesAgent(getHolmesProxyBaseUrl(cluster, pluginSettings));
+        const diagAgent = useMockAgent
+          ? new MockHolmesAgent()
+          : new HolmesAgent(getHolmesProxyBaseUrl(getCluster()!, pluginSettings));
         diagnosisAgentRef.current = diagAgent;
 
-        const agentDiagnoseFn = async (prompt: string, onStep?: DiagnosisStepCallback): Promise<string> => {
+        const agentDiagnoseFn = async (
+          prompt: string,
+          onStep?: DiagnosisStepCallback
+        ): Promise<string> => {
           // Reset thread for a fresh conversation — no leftover history
           diagAgent.resetThread();
 
@@ -1027,11 +1403,11 @@ export default function AIPrompt(props: {
 
           // Subscribe to collect text AND forward intermediate events
           const sub = diagAgent.subscribe({
-            onTextMessageStartEvent: ({ event }: any) => {
+            onTextMessageStartEvent: ({ event }: { event?: HolmesTextEvent }) => {
               textMsgBuffer = '';
               textMsgId = event?.messageId || `msg-${Date.now()}`;
             },
-            onTextMessageContentEvent: ({ event }: any) => {
+            onTextMessageContentEvent: ({ event }: { event?: HolmesTextEvent }) => {
               if (event?.delta) {
                 textMsgBuffer += event.delta;
               }
@@ -1058,18 +1434,22 @@ export default function AIPrompt(props: {
               textMsgBuffer = '';
               textMsgId = '';
             },
-            onToolCallStartEvent: ({ event }: any) => {
+            onToolCallStartEvent: ({ event }: { event?: HolmesToolEvent }) => {
               onStep?.({
                 id: `diag-tool-start-${event?.toolCallId || event?.toolCallName}-${Date.now()}`,
-                content: `Calling tool: ${event?.toolCallName || 'unknown'}`,
+                content: t('Calling tool: {{toolName}}', {
+                  toolName: event?.toolCallName || t('unknown'),
+                }),
                 type: 'tool-start',
                 timestamp: Date.now(),
               });
             },
-            onToolCallEndEvent: ({ toolCallName }: any) => {
+            onToolCallEndEvent: ({ toolCallName }: { toolCallName?: string }) => {
               onStep?.({
                 id: `diag-tool-end-${toolCallName}-${Date.now()}`,
-                content: `Tool ${toolCallName || 'unknown'} completed`,
+                content: t('Tool {{toolName}} completed', {
+                  toolName: toolCallName || t('unknown'),
+                }),
                 type: 'tool-result',
                 timestamp: Date.now(),
               });
@@ -1089,10 +1469,12 @@ export default function AIPrompt(props: {
             await diagAgent.runAgent({
               runId: `diag-run-${uniqueId}`,
             });
-            console.log(`[ProactiveDiagnosis] runAgent completed (${uniqueId}), length=${responseText.length}`);
+            console.log(
+              `[ProactiveDiagnosis] runAgent completed (${uniqueId}), length=${responseText.length}`
+            );
 
-            return sanitizeAgentContent(responseText) || 'No diagnosis available.';
-          } catch (err: any) {
+            return sanitizeAgentContent(responseText) || t('No diagnosis available.');
+          } catch (err: unknown) {
             console.error('[ProactiveDiagnosis] runAgent error:', err);
             throw err;
           } finally {
@@ -1100,45 +1482,137 @@ export default function AIPrompt(props: {
           }
         };
 
-        diagnoseFnRef.current = agentDiagnoseFn;
-        proactiveDiagnosisManager.setDiagnoseFn(agentDiagnoseFn);
-        setDiagnoseFnReady(true);
-        console.log('[ProactiveDiagnosis] Agent diagnose function ready');
+        if (proactiveDiagnosisEnabled) {
+          diagnoseFnRef.current = agentDiagnoseFn;
+          detachDiagnoseFnRef.current = proactiveDiagnosisManager.setDiagnoseFn(agentDiagnoseFn);
+          setDiagnoseFnReady(true);
+          console.log('[ProactiveDiagnosis] Agent diagnose function ready');
+        }
         // ─── End proactive diagnosis agent setup ────────────────────
-        */
 
         setPromptHistory(prev => [
           ...prev,
           {
             role: 'system',
-            content: `Agent mode active. Connected to Holmes ag-ui server at ${agent.connectionLabel}.`,
+            content: t(
+              'Agent mode active. Connected to Holmes ag-ui server at {{connectionLabel}}.',
+              {
+                connectionLabel: agent.connectionLabel,
+              }
+            ),
           },
         ]);
       } else {
         setIsAgentMode(false);
         setAgentModeStatus('idle');
         holmesAgentRef.current = null;
-        // [PROACTIVE_DIAGNOSIS_DISABLED] — Clean up proactive diagnosis
-        // diagnoseFnRef.current = null;
-        // diagnosisAgentRef.current = null;
-        // proactiveDiagnosisManager.setDiagnoseFn(null);
-        // setDiagnoseFnReady(false);
+        diagnoseFnRef.current = null;
+        diagnosisAgentRef.current = null;
+        proactiveDiagnosisManager.setDiagnoseFn(null);
+        setDiagnoseFnReady(false);
         setPromptHistory(prev => [
           ...prev,
-          { role: 'system', content: 'Switched back to AI Chat mode.' },
+          { role: 'system', content: t('Switched back to AI Chat mode.') },
         ]);
       }
     },
-    [pluginSettings]
+    [pluginSettings, t]
   );
 
-  // Auto-initialize agent mode on first mount (agent is default mode)
-  React.useEffect(() => {
-    if (isAgentMode && !holmesAgentRef.current) {
-      handleToggleAgentMode(true);
+  // Explicit "Use Holmes Agent" action: verify Holmes is reachable in the
+  // cluster before switching. When it is not, show setup guidance (Holmes is
+  // cluster-scoped and must be installed in the cluster) instead of failing.
+  const handleUseHolmes = React.useCallback(async () => {
+    const requestId = holmesHealthRequestGateRef.current.begin();
+    // Mock agent bypasses the health check.
+    if (pluginSettings?.devOptions?.enableMockAgent) {
+      setIsHolmesRetrying(false);
+      setShowHolmesSetup(false);
+      await handleToggleAgentMode(true);
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+
+    const cluster = getCluster();
+    if (!cluster) {
+      setAgentModeStatus('not-found');
+      setShowHolmesSetup(true);
+      setIsHolmesRetrying(false);
+      return;
+    }
+
+    setAgentModeStatus('checking');
+    setIsHolmesRetrying(true);
+    try {
+      const available = await checkHolmesAgentHealth(cluster, pluginSettings);
+      if (!holmesHealthRequestGateRef.current.isCurrent(requestId)) return;
+      if (available) {
+        setShowHolmesSetup(false);
+        await handleToggleAgentMode(true);
+      } else {
+        setAgentModeStatus('not-found');
+        setShowHolmesSetup(true);
+      }
+    } catch {
+      if (!holmesHealthRequestGateRef.current.isCurrent(requestId)) return;
+      setAgentModeStatus('not-found');
+      setShowHolmesSetup(true);
+    } finally {
+      if (holmesHealthRequestGateRef.current.isCurrent(requestId)) setIsHolmesRetrying(false);
+    }
+  }, [pluginSettings, handleToggleAgentMode]);
+
+  // In-chat "agent mode" toggle. Enabling verifies Holmes is reachable first
+  // (via handleUseHolmes) so users never land in a dead agent mode; disabling
+  // returns to chat and clears any setup guidance.
+  const handleToggleAgentModeRequest = React.useCallback(
+    (enabled: boolean) => {
+      if (enabled) {
+        userSelectedChatRef.current = false;
+        void handleUseHolmes();
+      } else {
+        userSelectedChatRef.current = true;
+        holmesHealthRequestGateRef.current.invalidate();
+        setIsHolmesRetrying(false);
+        setShowHolmesSetup(false);
+        void handleToggleAgentMode(false);
+      }
+    },
+    [handleUseHolmes, handleToggleAgentMode]
+  );
+
+  // Auto-initialize agent mode on first mount if Holmes is reachable
+  // or if mock agent is enabled.
+  // Holmes takes priority over chat mode: if Holmes is available, always
+  // default to it regardless of whether a chat provider is also configured.
+  // Fall back to chat mode only when Holmes is not reachable.
+  React.useEffect(() => {
+    if (!holmesEnabled) return;
+    if (userSelectedChatRef.current || isAgentMode || holmesAgentRef.current) return;
+
+    // If mock agent is enabled, skip health check and go straight to agent mode
+    if (pluginSettings?.devOptions?.enableMockAgent) {
+      void handleToggleAgentMode(true);
+      return;
+    }
+
+    const cluster = getCluster();
+    if (!cluster) return;
+    const requestId = holmesHealthRequestGateRef.current.begin();
+    void checkHolmesAgentHealth(cluster, pluginSettings)
+      .then(available => {
+        if (holmesHealthRequestGateRef.current.isCurrent(requestId) && available) {
+          void handleToggleAgentMode(true);
+        }
+      })
+      .catch(() => {
+        /* Holmes not reachable — stay in chat mode */
+      });
+    return () => {
+      if (holmesHealthRequestGateRef.current.isCurrent(requestId)) {
+        holmesHealthRequestGateRef.current.invalidate();
+      }
+    };
+  }, [handleToggleAgentMode, isAgentMode, pluginSettings, holmesEnabled]);
 
   // Agent mode: send a message to Holmes via the ag-ui HolmesAgent.
   // Events (text streaming, tool calls, errors) are handled by the subscriber
@@ -1146,7 +1620,15 @@ export default function AIPrompt(props: {
   const handleAgentSend = React.useCallback(
     async (prompt: string) => {
       const agent = holmesAgentRef.current;
-      if (!agent) return;
+      if (!agent) {
+        // Holmes agent isn't available (not installed / unreachable in this
+        // cluster). Surface the setup guide instead of silently dropping the
+        // prompt with no feedback.
+        setIsAgentMode(false);
+        setPromptVal(prompt);
+        setShowHolmesSetup(true);
+        return;
+      }
 
       setOpenPopup(true);
       setPromptHistory(prev => [...prev, { role: 'user', content: prompt }]);
@@ -1171,7 +1653,9 @@ export default function AIPrompt(props: {
           ...prev,
           {
             role: 'assistant',
-            content: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            content: t('Error: {{message}}', {
+              message: error instanceof Error ? error.message : t('Unknown error'),
+            }),
             error: true,
           },
         ]);
@@ -1179,7 +1663,7 @@ export default function AIPrompt(props: {
         setLoading(false);
       }
     },
-    [setOpenPopup]
+    [setOpenPopup, t]
   );
 
   // Function to handle tool retry
@@ -1202,7 +1686,7 @@ export default function AIPrompt(props: {
         const toolResponse = await toolManager.executeTool(toolName, args);
 
         // Add the retry result to the conversation history
-        const retryPrompt: Prompt = {
+        const retryPrompt: ConversationMessage = {
           role: 'tool',
           content: toolResponse.content,
           toolCallId: `retry-${Date.now()}`,
@@ -1221,13 +1705,13 @@ export default function AIPrompt(props: {
         console.error(`Error retrying tool ${toolName}:`, error);
 
         // Add error to conversation
-        const errorPrompt: Prompt = {
+        const errorPrompt: ConversationMessage = {
           role: 'tool',
           content: JSON.stringify({
             error: true,
-            message: `Failed to retry tool: ${
-              error instanceof Error ? error.message : 'Unknown error'
-            }`,
+            message: t('Failed to retry tool: {{message}}', {
+              message: error instanceof Error ? error.message : t('Unknown error'),
+            }),
             toolName,
           }),
           toolCallId: `retry-error-${Date.now()}`,
@@ -1239,7 +1723,7 @@ export default function AIPrompt(props: {
         updateHistory();
       }
     },
-    [aiManager, updateHistory]
+    [aiManager, t, updateHistory]
   );
 
   // Function to stop the current request
@@ -1253,11 +1737,96 @@ export default function AIPrompt(props: {
     }
   };
 
+  const handleSendPrompt = async (prompt: string) => {
+    if (loadingRef.current || queuedSendRef.current) return;
+    const ticket = { prompt, controller: new AbortController() };
+    const clusterScope = clusterNamesRef.current.join('\0');
+    const assistantContext = assistantContextRef.current;
+    try {
+      if (proactiveDiagnosisManager.isRunning()) {
+        queuedSendRef.current = ticket;
+        setIsSendQueued(true);
+        await proactiveDiagnosisManager.pauseAndWaitForIdle(ticket.controller.signal);
+        if (queuedSendRef.current !== ticket) return;
+        if (clusterScope !== clusterNamesRef.current.join('\0')) {
+          throw new Error(t('Cluster selection changed. Review and resend your message.'));
+        }
+        if (
+          assistantContext.key !== assistantContextRef.current.key ||
+          assistantContext.session !== assistantContextRef.current.session
+        ) {
+          throw new Error(t('Assistant configuration changed. Review and resend your message.'));
+        }
+        queuedSendRef.current = null;
+        setIsSendQueued(false);
+      }
+      if (isAgentMode) await handleAgentSend(prompt);
+      else await AnalyzeResourceBasedOnPrompt(prompt);
+    } catch (error) {
+      if (ticket.controller.signal.aborted) return;
+      setPromptVal(current => current || prompt);
+      setApiError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (queuedSendRef.current === ticket) {
+        queuedSendRef.current = null;
+        setIsSendQueued(false);
+      }
+    }
+  };
+
+  const handleCancelQueuedSend = () => {
+    const ticket = queuedSendRef.current;
+    ticket?.controller.abort();
+    queuedSendRef.current = null;
+    setIsSendQueued(false);
+    if (ticket) setPromptVal(current => current || ticket.prompt);
+  };
+
+  const handleDiagnosisPauseToggle = async () => {
+    try {
+      if (proactiveDiagnosisManager.isPaused()) {
+        await proactiveDiagnosisManager.resume();
+        await runProactiveCycle();
+      } else {
+        proactiveDiagnosisManager.pause();
+      }
+    } catch (error) {
+      setDiagnosisCheckError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleRetryDiagnosis = async (eventUid: string) => {
+    try {
+      const result = proactiveDiagnosisManager.getDiagnosis(eventUid);
+      if (!result) throw new Error(t('Diagnosis not found'));
+      await proactiveDiagnosisManager.diagnoseSingleEvent(result.event, true);
+    } catch (error) {
+      setDiagnosisCheckError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleOpenDiagnosisResource = (event: EventDigest) => {
+    try {
+      if (!event.cluster) throw new Error(t('This diagnosis has no cluster context.'));
+      const query = new URLSearchParams({
+        cluster: event.cluster,
+        kind: event.objectKind,
+        resource: event.objectName,
+        ns: event.objectNamespace,
+      });
+      const link = getHeadlampLink(`https://headlamp/resource-details?${query}`);
+      if (!link.url) throw new Error(t('This resource cannot be opened in Headlamp.'));
+      history.push(link.url);
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   // Function to handle API confirmation dialog confirmation
   const handleApiConfirmation = async (body, resourceInfo) => {
     if (!kubernetesUI.apiRequest) return;
 
-    const { url, method } = kubernetesUI.apiRequest;
+    const { url, method, cluster } = kubernetesUI.apiRequest;
     kubernetesCallbacks.setApiRequest(null);
 
     await kubernetesCallbacks.handleActualApiRequest(
@@ -1267,7 +1836,7 @@ export default function AIPrompt(props: {
       handleApiDialogClose,
       aiManager,
       resourceInfo,
-      undefined, // targetCluster
+      resolveTargetCluster(cluster),
       handleOperationFailure
     );
   };
@@ -1295,12 +1864,7 @@ export default function AIPrompt(props: {
           resourceInfo,
           targetCluster
         ) => {
-          // If no specific cluster is provided, use the first available cluster
-          const clusterToUse =
-            targetCluster ||
-            (selectedClusters && selectedClusters.length > 0 ? selectedClusters[0] : null) ||
-            getCluster() ||
-            (Object.keys(clusters).length > 0 ? Object.keys(clusters)[0] : null);
+          const clusterToUse = resolveTargetCluster(targetCluster);
 
           return kubernetesCallbacks.handleActualApiRequest(
             url,
@@ -1317,7 +1881,7 @@ export default function AIPrompt(props: {
       selectedClusters,
       aiManager, // Add the AI manager to the context
     }),
-    [kubernetesUI, kubernetesCallbacks, selectedClusters, aiManager, clusters]
+    [kubernetesUI, kubernetesCallbacks, selectedClusters, aiManager, resolveTargetCluster]
   );
 
   React.useEffect(() => {
@@ -1330,8 +1894,10 @@ export default function AIPrompt(props: {
     const currentClusterGroup = getClusterGroup();
 
     // Fetch warnings on-demand for context generation (one-shot, not continuous)
-    const clusters = clusterNames;
-    fetchClusterWarnings(clusters)
+    const clustersToFetch = clusterNames;
+    // All configured clusters (clusterNames collapses to just the current one).
+    const availableClusters = Object.keys(clusters);
+    fetchClusterWarnings(clustersToFetch)
       .then(warnings => {
         clusterWarningsRef.current = warnings;
 
@@ -1339,7 +1905,8 @@ export default function AIPrompt(props: {
           event,
           currentCluster,
           warnings,
-          selectedClusters && selectedClusters.length > 0 ? selectedClusters : undefined
+          selectedClusters && selectedClusters.length > 0 ? selectedClusters : undefined,
+          availableClusters
         );
         let fullContext = contextDescription;
         if (currentClusterGroup && currentClusterGroup.length > 1) {
@@ -1354,7 +1921,8 @@ export default function AIPrompt(props: {
           event,
           currentCluster,
           undefined,
-          selectedClusters && selectedClusters.length > 0 ? selectedClusters : undefined
+          selectedClusters && selectedClusters.length > 0 ? selectedClusters : undefined,
+          availableClusters
         );
         let fullContext = contextDescription;
         if (currentClusterGroup && currentClusterGroup.length > 1) {
@@ -1362,21 +1930,23 @@ export default function AIPrompt(props: {
         }
         aiManager.setContext(fullContext);
       });
+  }, [_pluginSetting.event, aiManager, clusterNamesKey]);
 
-    // Configure AI manager with tools
-    if (aiManager.configureTools) {
-      aiManager.configureTools(
-        [], // No longer need to pass the tool definitions manually
-        kubernetesContext
-      );
-    }
-  }, [_pluginSetting.event, aiManager, clusterNames, selectedClusters, kubernetesContext]);
+  React.useEffect(() => {
+    aiManager?.configureTools?.(
+      [], // No longer need to pass the tool definitions manually
+      kubernetesContext
+    );
+  }, [aiManager, kubernetesContext]);
 
   useEffect(() => {
     if (openPopup && aiManager) {
       // Only use dynamic prompts as initial suggestions if there's no conversation history
       // If there's conversation history, suggestions will be parsed from the latest AI response
-      const hasConversation = aiManager.history && aiManager.history.length > 0;
+      const hasConversation = aiManager.history.some(
+        message =>
+          (message.role === 'user' || message.role === 'assistant') && !message.isDisplayOnly
+      );
       if (!hasConversation) {
         setSuggestions(dynamicPrompts);
       }
@@ -1400,10 +1970,12 @@ export default function AIPrompt(props: {
   const getGreetingMessage = React.useMemo(() => {
     return {
       role: 'assistant' as const,
-      content: `Hello! I'm your AI Assistant, ready to help you with Kubernetes operations. How can I assist you today?`,
+      content: t(
+        "Hello! I'm your AI Assistant, ready to help you with Kubernetes operations. How can I assist you today?"
+      ),
       isDisplayOnly: true, // Mark this as display-only so it doesn't get sent to LLM
     };
-  }, []);
+  }, [t]);
 
   // If panel is not open, don't render
   if (!openPopup) return null;
@@ -1440,26 +2012,57 @@ export default function AIPrompt(props: {
     return promptHistory;
   }, [shouldShowGreeting, getGreetingMessage, promptHistory]);
 
+  // Holmes was requested but is not reachable — guide the user to install it in
+  // their cluster and configure the connection in Settings. Shown regardless of
+  // provider config or agent-mode state so users are never stuck in a dead
+  // agent mode.
+  if (showHolmesSetup && holmesEnabled) {
+    return (
+      <HolmesSetupGuide
+        onOpenSettings={() => {
+          history.push(getSettingsURL());
+          setOpenPopup(false);
+        }}
+        onRetry={handleUseHolmes}
+        isRetrying={isHolmesRetrying}
+        onDismiss={() => {
+          userSelectedChatRef.current = true;
+          holmesHealthRequestGateRef.current.invalidate();
+          setIsHolmesRetrying(false);
+          setShowHolmesSetup(false);
+          setChatMode('chat');
+        }}
+        namespace={pluginSettings?.holmesNamespace}
+        serviceName={pluginSettings?.holmesServiceName}
+        port={pluginSettings?.holmesPort}
+      />
+    );
+  }
+
   // If no valid configuration AND NOT in agent mode, show setup message
-  if (!hasValidConfig && !isAgentMode) {
+  if (!hasValidConfig && !isAgentMode && chatMode !== 'agent') {
     return (
       <Box
         sx={{
-          height: '100vh',
+          height: '100%',
+          minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
+          overflow: 'hidden',
           p: 3,
           textAlign: 'center',
         }}
       >
         <Typography variant="h6" gutterBottom>
-          AI Assistant Setup Required
+          {t('AI Assistant Setup Required')}
         </Typography>
         <Typography variant="body1" color="text.secondary" paragraph>
-          To use the AI Assistant, please configure your AI provider credentials in the settings
-          page. Or switch to Holmes Agent mode.
+          {t(
+            'To use the AI Assistant, please configure your AI provider credentials in the settings page.'
+          )}{' '}
+          {holmesEnabled && t('Or switch to Holmes Agent mode.')}
         </Typography>
         <Box sx={{ display: 'flex', gap: 2 }}>
           <Button
@@ -1470,27 +2073,31 @@ export default function AIPrompt(props: {
               setOpenPopup(false);
             }}
           >
-            Go to Settings
+            {t('Go to Settings')}
           </Button>
-          <Button
-            variant="outlined"
-            startIcon={<Icon icon="mdi:robot" />}
-            onClick={() => {
-              handleToggleAgentMode(true);
-            }}
-          >
-            Use Holmes Agent
-          </Button>
+          {holmesEnabled && (
+            <Button
+              variant="outlined"
+              startIcon={<Icon icon={AI_ASSISTANT_ICON} />}
+              disabled={agentModeStatus === 'checking'}
+              onClick={() => {
+                handleUseHolmes();
+              }}
+            >
+              {agentModeStatus === 'checking' ? t('Checking for Holmes…') : t('Use Holmes Agent')}
+            </Button>
+          )}
         </Box>
       </Box>
     );
   }
 
   return (
-    <div ref={rootRef}>
+    <div ref={rootRef} style={{ height: '100%', minHeight: 0 }}>
       <Box
         sx={{
-          height: '100vh',
+          height: '100%',
+          minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden', // Prevent horizontal overflow
@@ -1506,6 +2113,7 @@ export default function AIPrompt(props: {
           isTestMode={isTestMode}
           disableSettingsButton={disableSettingsButton}
           onClose={() => setOpenPopup(false)}
+          onSettings={() => history.push(getSettingsURL())}
         />
 
         <Grid
@@ -1514,7 +2122,8 @@ export default function AIPrompt(props: {
           justifyContent="flex-end"
           alignItems="stretch"
           sx={{
-            height: '100%',
+            flex: '1 1 0',
+            minHeight: 0,
             padding: 1,
             overflow: 'hidden', // Prevent overflow
             maxWidth: '100%',
@@ -1528,14 +2137,47 @@ export default function AIPrompt(props: {
             item
             xs
             sx={{
-              height: '100%',
-              overflowY: 'auto',
-              overflowX: 'auto', // Allow horizontal scrolling when needed
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
               maxWidth: '100%',
               minWidth: 0,
             }}
           >
             <AIChatContent
+              beforeMessages={
+                proactiveDiagnosisEnabled ? (
+                  <ProactiveDiagnosisSection
+                    diagnoses={diagnoses}
+                    scrollToEventUid={scrollToEventUid}
+                    onScrollComplete={clearScrollTarget}
+                    isCycleRunning={isCycleRunning}
+                    isPaused={isPaused}
+                    clusters={clusterNames}
+                    lastCheckedAt={lastCheckedAt}
+                    warningEventCount={warningEventCount}
+                    nextCheckAt={nextCheckAt}
+                    checkError={diagnosisCheckError}
+                    controlsDisabled={loading || isSendQueued}
+                    onPauseToggle={handleDiagnosisPauseToggle}
+                    onCheckAgain={() => runProactiveCycle(true)}
+                    onRetry={handleRetryDiagnosis}
+                    onDismiss={eventUid => {
+                      try {
+                        proactiveDiagnosisManager.dismissDiagnosis(eventUid);
+                      } catch (error) {
+                        setDiagnosisCheckError(
+                          error instanceof Error ? error.message : String(error)
+                        );
+                      }
+                    }}
+                    onOpenResource={handleOpenDiagnosisResource}
+                    onYamlAction={handleYamlAction}
+                    ContentRendererSlot={ContentRenderer}
+                  />
+                ) : undefined
+              }
               history={memoizedHistory}
               isLoading={loading}
               apiError={apiError}
@@ -1558,13 +2200,10 @@ export default function AIPrompt(props: {
             <PromptSuggestions
               suggestions={suggestions}
               apiError={apiError}
-              loading={loading || isDiagnosisRunning}
-              onPromptSelect={prompt => setPromptVal(prompt)}
-              onPromptSend={prompt => {
-                if (isDiagnosisRunning) return;
-                AnalyzeResourceBasedOnPrompt(prompt).catch(error => {
-                  setApiError(error.message);
-                });
+              loading={loading || isDiagnosisRunning || isSendQueued}
+              onPromptSelect={suggestion => setPromptVal(suggestion.prompt)}
+              onPromptSend={suggestion => {
+                handleSendPrompt(suggestion.prompt);
               }}
               onErrorClear={() => setApiError(null)}
             />
@@ -1579,20 +2218,10 @@ export default function AIPrompt(props: {
               isAgentMode={isAgentMode}
               agentModeStatus={agentModeStatus}
               isDiagnosisRunning={isDiagnosisRunning}
+              isSendQueued={isSendQueued}
+              onCancelQueuedSend={handleCancelQueuedSend}
               enabledTools={enabledTools}
-              onSend={prompt => {
-                // Block chat while proactive diagnosis is running
-                if (isDiagnosisRunning) return;
-                if (isAgentMode) {
-                  handleAgentSend(prompt).catch(error => {
-                    setApiError(error.message);
-                  });
-                } else {
-                  AnalyzeResourceBasedOnPrompt(prompt).catch(error => {
-                    setApiError(error.message);
-                  });
-                }
-              }}
+              onSend={handleSendPrompt}
               onStop={handleStopRequest}
               onClearHistory={() => {
                 if (isTestMode) {
@@ -1610,12 +2239,30 @@ export default function AIPrompt(props: {
                 handleChangeConfig(config, model);
               }}
               onTestModeResponse={handleTestModeResponse}
-              onToggleAgentMode={handleToggleAgentMode}
+              onToggleAgentMode={holmesEnabled ? handleToggleAgentModeRequest : undefined}
               onToolsChange={newEnabledTools => {
+                if (
+                  isManagedSettingHidden('enabledTools') ||
+                  isManagedSettingDisabled('enabledTools')
+                ) {
+                  return;
+                }
                 setEnabledTools(newEnabledTools);
                 // Recreate AI manager with new tools
                 handleChangeConfig(activeConfig, selectedModel);
               }}
+              toolsHidden={toolsHidden}
+              toolsReadOnly={toolsReadOnly}
+              chatMode={chatMode}
+              onChatModeChange={
+                holmesEnabled
+                  ? mode => {
+                      setChatMode(mode);
+                      setPromptHistory([]);
+                      setApiError(null);
+                    }
+                  : undefined
+              }
             />
           </Grid>
         </Grid>
@@ -1629,6 +2276,8 @@ export default function AIPrompt(props: {
           yamlContent={editorContent}
           title={editorTitle}
           resourceType={resourceType}
+          targetCluster={editorCluster}
+          availableClusters={Object.keys(clusters)}
           onSuccess={() => {}}
           onFailure={handleOperationFailure}
         />
@@ -1641,6 +2290,7 @@ export default function AIPrompt(props: {
         method={kubernetesUI.apiRequest?.method || ''}
         url={kubernetesUI.apiRequest?.url || ''}
         body={kubernetesUI.apiRequest?.body}
+        cluster={kubernetesUI.apiRequest?.cluster}
         onConfirm={handleApiConfirmation}
         isLoading={kubernetesUI.apiLoading}
         result={kubernetesUI.apiResponse}

@@ -1,15 +1,29 @@
-import { useClustersConf } from '@kinvolk/headlamp-plugin/lib/k8s';
-import React, { useCallback, useEffect, useState } from 'react';
-import { SettingsData, SettingsPure } from './SettingsPure';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
-function validateUrl(url: string): boolean {
-  try {
-    new URL(url);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
+import {
+  isClusterSettingDisabled,
+  isClusterSettingHidden,
+  isValidBackstageBaseUrl,
+  resolveClusterConfig,
+} from '../../utils';
+import { SettingsData, SettingsPure } from './SettingsPure';
 
 interface SettingsProps {
   data?: SettingsData;
@@ -17,9 +31,19 @@ interface SettingsProps {
 }
 
 export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) => {
-  const clusters = useClustersConf() || {};
+  const clusters = K8s.useClustersConf() || {};
   const [selectedCluster, setSelectedCluster] = useState('');
   const [validUrl, setValidUrl] = useState(false);
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
+  const hasDraft = Object.prototype.hasOwnProperty.call(data, selectedCluster);
+  const adminControlled =
+    isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
+  const displayedClusterConfig = adminControlled
+    ? effectiveClusterConfig || {}
+    : hasDraft
+    ? data?.[selectedCluster] || {}
+    : effectiveClusterConfig || {};
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -28,16 +52,16 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   }, [clusters, selectedCluster]);
 
   useEffect(() => {
-    const selectedClusterData = data?.[selectedCluster] || {};
-    if (selectedClusterData.backstageUrl) {
-      setValidUrl(validateUrl(selectedClusterData.backstageUrl));
+    if (displayedClusterConfig.backstageUrl) {
+      setValidUrl(isValidBackstageBaseUrl(displayedClusterConfig.backstageUrl));
     } else {
       setValidUrl(false);
     }
-  }, [data, selectedCluster]);
+  }, [adminSettings, displayedClusterConfig.backstageUrl, selectedCluster]);
 
   const handleUrlChange = useCallback(
     (newURL: string) => {
+      if (adminControlled) return;
       const newData = {
         ...data,
         [selectedCluster]: {
@@ -45,26 +69,26 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
           backstageUrl: newURL,
         },
       };
-
-      // Remove the config if the URLs are empty
-      for (const [clusterName, clusterData] of Object.entries(newData)) {
-        if (!clusterData.backstageUrl) {
-          delete newData[clusterName];
-        }
-      }
-
       onDataChange?.(newData);
-      setValidUrl(validateUrl(newURL));
+      setValidUrl(isValidBackstageBaseUrl(newURL));
     },
-    [data, onDataChange, selectedCluster]
+    [adminControlled, data, onDataChange, selectedCluster]
   );
+  const displayData =
+    adminControlled || !hasDraft
+      ? selectedCluster
+        ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
+        : data
+      : data;
 
   return (
     <SettingsPure
-      data={data}
+      data={displayData}
       clusters={clusters}
       selectedCluster={selectedCluster}
       validUrl={validUrl}
+      hidden={isClusterSettingHidden(selectedCluster)}
+      disabled={isClusterSettingDisabled(selectedCluster)}
       onClusterChange={setSelectedCluster}
       onUrlChange={handleUrlChange}
     />

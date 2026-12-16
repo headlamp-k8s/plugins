@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import { K8s, Router, useTranslation, Utils } from '@kinvolk/headlamp-plugin/lib';
 import {
@@ -22,6 +38,7 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { useHistory } from 'react-router-dom';
 import SourceLink from '../common/Link';
 import {
@@ -44,7 +61,15 @@ import {
 } from '../common/Resources';
 import Table from '../common/Table';
 import { useFluxCheck } from '../helpers';
-import { store } from '../settings';
+import {
+  getFluxOverviewShowFilter,
+  getFluxOverviewSortFilter,
+  isFluxSettingDisabled,
+  isFluxSettingHidden,
+  store,
+} from '../settings';
+import { ControllerActions } from './ControllerActions';
+import { getPodsForController } from './controllerPods';
 
 // Helper to get failed count for a resource class
 function getFailedCount(items: KubeObject[] | null) {
@@ -195,14 +220,14 @@ function FluxHealthBanner({
       {health.healthy ? (
         <StatusLabel status="success">
           <Box display="flex" alignItems="center" gap={0.5}>
-            <Icon icon="mdi:check-circle" width={18} height={18} />
+            <Icon icon="mdi:check-circle" width={18} height={18} aria-hidden="true" />
             {t('All reconcilers healthy')}
           </Box>
         </StatusLabel>
       ) : (
         <StatusLabel status="error">
           <Box display="flex" alignItems="center" gap={0.5}>
-            <Icon icon="mdi:alert-circle" width={18} height={18} />
+            <Icon icon="mdi:alert-circle" width={18} height={18} aria-hidden="true" />
             {health.details.join(' | ')}
           </Box>
         </StatusLabel>
@@ -214,10 +239,21 @@ function FluxHealthBanner({
 export function FluxOverview() {
   const history = useHistory();
   const { t } = useTranslation();
-  const [sortFilter, setSortFilter] = useState(() => store.get()?.overviewSortFilter ?? 'failed');
-  const [showFilter, setShowFilter] = useState(
+  const [localSortFilter, setSortFilter] = useState(
+    () => store.get()?.overviewSortFilter ?? 'failed'
+  );
+  const [localShowFilter, setShowFilter] = useState(
     () => store.get()?.overviewShowFilter ?? 'configured'
   );
+  useSelector((state: any) => state.adminSettings);
+  const sortFilter = getFluxOverviewSortFilter({
+    ...store.get(),
+    overviewSortFilter: localSortFilter,
+  });
+  const showFilter = getFluxOverviewShowFilter({
+    ...store.get(),
+    overviewShowFilter: localShowFilter,
+  });
   const fluxCheck = useFluxCheck();
   const namespace = fluxCheck.namespace || 'flux-system';
 
@@ -379,7 +415,7 @@ export function FluxOverview() {
     return (
       <SectionBox title={t('Flux Overview')}>
         <Box p={3} display="flex" flexDirection="column" alignItems="center" gap={2}>
-          <Icon icon="simple-icons:flux" width={48} height={48} />
+          <Icon icon="simple-icons:flux" width={48} height={48} aria-hidden="true" />
           <Typography variant="h6">{t('Flux is not installed')}</Typography>
           <Typography variant="body2" color="text.secondary">
             {t('Flux is a set of continuous delivery solutions for Kubernetes.')}{' '}
@@ -402,26 +438,44 @@ export function FluxOverview() {
         title={t('Flux Overview')}
         headerProps={{
           actions: [
-            <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="sort">
-              <InputLabel>{t('Sort By')}</InputLabel>
-              <Select value={sortFilter} label={t('Sort By')} onChange={handleSortFilterChange}>
-                <MenuItem value="failed">{t('Most Failed First')}</MenuItem>
-                <MenuItem value="failed-asc">{t('Least Failed First')}</MenuItem>
-                <MenuItem value="total">{t('Most Total Resources')}</MenuItem>
-                <MenuItem value="total-asc">{t('Least Total Resources')}</MenuItem>
-                <MenuItem value="success">{t('Most Successful')}</MenuItem>
-                <MenuItem value="success-asc">{t('Least Successful')}</MenuItem>
-                <MenuItem value="alphabetical">{t('Alphabetical A-Z')}</MenuItem>
-                <MenuItem value="alphabetical-desc">{t('Alphabetical Z-A')}</MenuItem>
-              </Select>
-            </FormControl>,
-            <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="show">
-              <InputLabel>{t('Show')}</InputLabel>
-              <Select value={showFilter} label={t('Show')} onChange={handleShowFilterChange}>
-                <MenuItem value="configured">{t('Configured Only')}</MenuItem>
-                <MenuItem value="all">{t('All Resources')}</MenuItem>
-              </Select>
-            </FormControl>,
+            !isFluxSettingHidden('overviewSortFilter') && (
+              <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="sort">
+                <InputLabel id="flux-overview-sort-label">{t('Sort By')}</InputLabel>
+                <Select
+                  labelId="flux-overview-sort-label"
+                  id="flux-overview-sort"
+                  value={sortFilter}
+                  label={t('Sort By')}
+                  onChange={handleSortFilterChange}
+                  disabled={isFluxSettingDisabled('overviewSortFilter')}
+                >
+                  <MenuItem value="failed">{t('Most Failed First')}</MenuItem>
+                  <MenuItem value="failed-asc">{t('Least Failed First')}</MenuItem>
+                  <MenuItem value="total">{t('Most Total Resources')}</MenuItem>
+                  <MenuItem value="total-asc">{t('Least Total Resources')}</MenuItem>
+                  <MenuItem value="success">{t('Most Successful')}</MenuItem>
+                  <MenuItem value="success-asc">{t('Least Successful')}</MenuItem>
+                  <MenuItem value="alphabetical">{t('Alphabetical A-Z')}</MenuItem>
+                  <MenuItem value="alphabetical-desc">{t('Alphabetical Z-A')}</MenuItem>
+                </Select>
+              </FormControl>
+            ),
+            !isFluxSettingHidden('overviewShowFilter') && (
+              <FormControl size="small" sx={{ minWidth: 200, mr: 1 }} key="show">
+                <InputLabel id="flux-overview-show-label">{t('Show')}</InputLabel>
+                <Select
+                  labelId="flux-overview-show-label"
+                  id="flux-overview-show"
+                  value={showFilter}
+                  label={t('Show')}
+                  onChange={handleShowFilterChange}
+                  disabled={isFluxSettingDisabled('overviewShowFilter')}
+                >
+                  <MenuItem value="configured">{t('Configured Only')}</MenuItem>
+                  <MenuItem value="all">{t('All Resources')}</MenuItem>
+                </Select>
+              </FormControl>
+            ),
             <ActionButton
               key="settings"
               description={t('Flux Settings')}
@@ -451,7 +505,7 @@ export function FluxOverview() {
       </SectionBox>
       <SectionBox title={t('Flux Checks')}>
         <Accordion>
-          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" />}>
+          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" aria-hidden="true" />}>
             <Box p={1} sx={{ display: 'flex', alignItems: 'center' }} gap={1}>
               <Box>{t('Version Information')}</Box>
               <Box>
@@ -467,7 +521,7 @@ export function FluxOverview() {
                 <StatusLabel status="success">
                   <Box display="flex" alignItems="center">
                     <Box mt={0.2} mr={0.1}>
-                      <Icon icon="mdi:check" width={16} height={16} />
+                      <Icon icon="mdi:check" width={16} height={16} aria-hidden="true" />
                     </Box>
                     {t('Bootstrapped')}
                   </Box>{' '}
@@ -476,7 +530,7 @@ export function FluxOverview() {
                 <StatusLabel status="error">
                   <Box display="flex" alignItems="center">
                     <Box mt={0.2} mr={0.1}>
-                      <Icon icon="mdi:close" width={16} height={16} />
+                      <Icon icon="mdi:close" width={16} height={16} aria-hidden="true" />
                     </Box>{' '}
                     {t('Not Bootstrapped')}
                   </Box>
@@ -486,7 +540,7 @@ export function FluxOverview() {
                 <StatusLabel status="success">
                   <Box display="flex" alignItems="center">
                     <Box mt={0.2} mr={0.1}>
-                      <Icon icon="mdi:check" width={16} height={16} />
+                      <Icon icon="mdi:check" width={16} height={16} aria-hidden="true" />
                     </Box>
                     {t('Distribution: {{distribution}}', { distribution: fluxCheck.distribution })}
                   </Box>{' '}
@@ -496,7 +550,7 @@ export function FluxOverview() {
           </AccordionDetails>
         </Accordion>
         <Accordion>
-          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" />}>
+          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" aria-hidden="true" />}>
             <Box p={1}>
               <Box>{t('Controllers')}</Box>
               {controllers?.length > 0 &&
@@ -508,7 +562,7 @@ export function FluxOverview() {
                   <StatusLabel status="success">
                     <Box display="flex" alignItems="center">
                       <Box mt={0.2} mr={0.1}>
-                        <Icon icon="mdi:check" width={16} height={16} />
+                        <Icon icon="mdi:check" width={16} height={16} aria-hidden="true" />
                       </Box>
                       {t('All Controllers Ready')}
                     </Box>{' '}
@@ -517,7 +571,7 @@ export function FluxOverview() {
                   <StatusLabel status="warning">
                     <Box display="flex" alignItems="center">
                       <Box mt={0.2} mr={0.1}>
-                        <Icon icon="mdi:close" width={16} height={16} />
+                        <Icon icon="mdi:close" width={16} height={16} aria-hidden="true" />
                       </Box>{' '}
                       {t('Some Controllers Are Not Ready')}
                     </Box>
@@ -527,19 +581,19 @@ export function FluxOverview() {
           </AccordionSummary>
           <AccordionDetails>
             <Box p={2}>
-              <Controllers controllers={controllers} />
+              <Controllers controllers={controllers} namespace={namespace} />
             </Box>
           </AccordionDetails>
         </Accordion>
         <Accordion>
-          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" />}>
+          <AccordionSummary expandIcon={<Icon icon="mdi:chevron-down" aria-hidden="true" />}>
             <Box p={1}>
               <Box>{t('CRDs')}</Box>
               {fluxCheck.allCrdsSuccessful ? (
                 <StatusLabel status="success">
                   <Box display="flex" alignItems="center">
                     <Box mt={0.2} mr={0.1}>
-                      <Icon icon="mdi:check" width={16} height={16} />
+                      <Icon icon="mdi:check" width={16} height={16} aria-hidden="true" />
                     </Box>
                     {t('All Checks Passed')}
                   </Box>{' '}
@@ -548,7 +602,7 @@ export function FluxOverview() {
                 <StatusLabel status="warning">
                   <Box display="flex" alignItems="center">
                     <Box mt={0.2} mr={0.1}>
-                      <Icon icon="mdi:close" width={16} height={16} />
+                      <Icon icon="mdi:close" width={16} height={16} aria-hidden="true" />
                     </Box>{' '}
                     {t('Some CRDs Are Not Ready')}
                   </Box>
@@ -797,8 +851,12 @@ function FluxOverviewChart({ resourceClass }) {
   );
 }
 
-function Controllers({ controllers }) {
+function Controllers({ controllers, namespace }) {
   const { t } = useTranslation();
+  // Listed once for the whole table rather than per row: each row needs the
+  // pods behind its Deployment, and hooks cannot be called per row.
+  const [pods] = K8s.ResourceClasses.Pod.useList({ namespace });
+
   return (
     <Table
       data={controllers}
@@ -828,6 +886,13 @@ function Controllers({ controllers }) {
           header: t('Image'),
           accessorFn: item => (
             <SourceLink url={item.jsonData?.spec?.template?.spec?.containers?.[0]?.image} />
+          ),
+        },
+        {
+          header: t('Actions'),
+          enableSorting: false,
+          Cell: ({ row: { original: item } }) => (
+            <ControllerActions controller={item} pods={getPodsForController(pods, item)} />
           ),
         },
       ]}

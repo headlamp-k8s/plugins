@@ -1,26 +1,62 @@
-import { PluginManager } from '@kinvolk/headlamp-plugin/lib';
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { Icon } from '@iconify/react';
+import { PluginManager, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ConfirmDialog, SectionHeader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { Box, Pagination, TextField } from '@mui/material';
-import { Typography } from '@mui/material';
-import { Switch } from '@mui/material';
-import { FormControlLabel } from '@mui/material';
-import { isEqual } from 'lodash';
+import {
+  Alert,
+  Badge,
+  Box,
+  Checkbox,
+  FormControlLabel,
+  IconButton,
+  List,
+  ListItem,
+  Pagination,
+  Popover,
+  Switch,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import semver from 'semver';
+import { isAksOptimizedPlugin, useCatalogMode } from '../../aks';
+import {
+  configStore,
+  isPluginCatalogSettingDisabled,
+  isPluginCatalogSettingHidden,
+  PluginCatalogConfig,
+  usePluginCatalogConfig,
+} from '../../config';
+import { getExternalProxyEndpoint } from './externalProxy';
+import { fetchAllPages } from './pagination';
 import { PluginCard } from './PluginCard';
 
 const PAGE_SIZE = 60; // Maximum allowed by the API
 const ARTIFACTHUB_HEADLAMP_PLUGIN_KIND = '21';
 const ORGANIZATION_NAME = 'headlamp';
 
-type conf = {
-  displayOnlyOfficialPlugins: boolean;
-  displayOnlyVerifiedPlugins: boolean;
+type PluginSearchResult = {
+  packages: PluginPackage[];
+  total?: number;
 };
-
-const configStore = new ConfigStore<conf>('@headlamp-k8s/plugin-catalog');
 
 export interface PluginPackage {
   package_id: string;
@@ -53,7 +89,12 @@ export interface PluginPackage {
   isUpdateAvailable?: boolean;
 }
 
-async function fetchPlugins(offset: number, org?: string) {
+async function fetchPlugins(
+  offset: number,
+  config: PluginCatalogConfig,
+  aksMode: boolean,
+  org?: string
+): Promise<PluginSearchResult> {
   const url = 'https://artifacthub.io/api/v1/packages/search';
 
   const params: Record<string, string> = {
@@ -64,8 +105,7 @@ async function fetchPlugins(offset: number, org?: string) {
 
   if (org) {
     params.org = org;
-  } else {
-    const config = configStore.get();
+  } else if (!aksMode) {
     const onlyOfficialPlugins = config?.displayOnlyOfficialPlugins ?? true;
     const onlyVerifiedPlugins = config?.displayOnlyVerifiedPlugins ?? true;
 
@@ -76,7 +116,7 @@ async function fetchPlugins(offset: number, org?: string) {
   const queryString = new URLSearchParams(params).toString();
   const finalUrl = `${url}?${queryString}`;
 
-  const response = await fetch(`http://localhost:4466/externalproxy`, {
+  const response = await fetch(getExternalProxyEndpoint(), {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -86,40 +126,35 @@ async function fetchPlugins(offset: number, org?: string) {
 
   if (response.ok) {
     const data = await response.json();
-    return { packages: data.packages, total: data?.metadata?.total ?? 0 };
+    const total = data?.metadata?.total;
+
+    return {
+      packages: data.packages,
+      total: Number.isFinite(total) && total > 0 ? total : undefined,
+    };
   } else {
     throw new Error('Request failed');
   }
 }
 
-async function fetchAllPlugins() {
-  let allPlugins: PluginPackage[] = [];
-  let offset = 0;
-  let total = Infinity;
-
-  while (offset < total) {
-    const { packages, total: newTotal } = await fetchPlugins(offset);
-    allPlugins = [...allPlugins, ...packages];
-    total = newTotal;
-    offset += PAGE_SIZE;
-
-    if (packages.length < PAGE_SIZE) {
-      break;
-    }
-  }
-
-  return allPlugins;
+async function fetchAllPlugins(config: PluginCatalogConfig, aksMode: boolean) {
+  return fetchAllPages(offset => fetchPlugins(offset, config, aksMode), PAGE_SIZE);
 }
 
-async function fetchOrgPlugins(org: string) {
-  const { packages } = await fetchPlugins(0, org);
+async function fetchOrgPlugins(org: string, config: PluginCatalogConfig, aksMode: boolean) {
+  if (aksMode) {
+    return fetchAllPages(offset => fetchPlugins(offset, config, aksMode, org), PAGE_SIZE);
+  }
+  const { packages } = await fetchPlugins(0, config, aksMode, org);
   return packages;
 }
 
-async function processPlugins() {
+async function processPlugins(config: PluginCatalogConfig, aksMode: boolean) {
   const [allPlugins, orgPlugins] = await Promise.all([
-    fetchAllPlugins(),
-    fetchOrgPlugins(ORGANIZATION_NAME),
+    aksMode && config.displayOnlyAksOptimizedPlugins === false
+      ? Promise.resolve([])
+      : fetchAllPlugins(config, aksMode),
+    fetchOrgPlugins(ORGANIZATION_NAME, config, aksMode),
   ]);
 
   let pluginData: Record<string, any>[] = [];
@@ -164,12 +199,20 @@ async function processPlugins() {
     // Reorder so plugins with logos show first.
     .sort((a, b) => (!!b.logo_image_id ? 1 : 0) - (!!a.logo_image_id ? 1 : 0));
 
-  const totalPages = Math.ceil(pluginsWithInstallStatus.length / PAGE_SIZE);
-
-  return { plugins: pluginsWithInstallStatus, totalPages };
+  if (!aksMode) {
+    return { plugins: pluginsWithInstallStatus };
+  }
+  return {
+    plugins: pluginsWithInstallStatus.filter(plugin =>
+      config.displayOnlyAksOptimizedPlugins !== false
+        ? isAksOptimizedPlugin(plugin)
+        : plugin.repository?.organization_name === ORGANIZATION_NAME
+    ),
+  };
 }
 
 export interface PurePluginListProps {
+  aksMode?: boolean;
   plugins: PluginPackage[] | null;
   totalPages: number;
   page: number;
@@ -177,39 +220,209 @@ export interface PurePluginListProps {
   onSearchChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onPageChange: (event: React.ChangeEvent<unknown>, page: number) => void;
   isOfficialSwitchChecked: boolean;
+  isOfficialSwitchHidden?: boolean;
+  isOfficialSwitchDisabled?: boolean;
   onOfficialSwitchChange: (isChecked: boolean) => void;
+  isVerifiedSwitchChecked: boolean;
+  isVerifiedSwitchHidden?: boolean;
+  isVerifiedSwitchDisabled?: boolean;
+  onVerifiedSwitchChange: (isChecked: boolean) => void;
 }
 
-interface OfficialSwitchProps {
+interface CatalogFilterSwitchProps {
+  aksMode?: boolean;
   isChecked: boolean;
+  disabled?: boolean;
   onChange: (isChecked: boolean) => void;
 }
 
-function OfficialSwitch(props: OfficialSwitchProps) {
-  const { onChange: onOfficialSwitchChange, isChecked } = props;
+function CatalogFilterSwitch({
+  onChange,
+  isChecked,
+  disabled = false,
+  aksMode = false,
+}: CatalogFilterSwitchProps) {
+  const { t } = useTranslation();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const label = aksMode ? t('AKS optimized') : t('Only Official');
   return (
     <>
       <FormControlLabel
-        control={<Switch defaultChecked size="small" />}
-        label={<Typography>Only Official</Typography>}
-        checked={isChecked}
-        onChange={() => {
-          if (isChecked) {
-            setIsConfirmOpen(true);
-          } else {
-            onOfficialSwitchChange(true);
-          }
-        }}
+        control={
+          <Switch
+            checked={isChecked}
+            disabled={disabled}
+            size="small"
+            inputProps={{ 'aria-label': label }}
+            onChange={() => {
+              if (isChecked) {
+                setIsConfirmOpen(true);
+              } else {
+                onChange(true);
+              }
+            }}
+          />
+        }
+        sx={{ gap: 1 }}
+        label={<Typography>{label}</Typography>}
       />
       <ConfirmDialog
         // @ts-ignore
         open={isConfirmOpen}
-        title="Do you want to show non-official plugins?"
-        description="Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
+        title={
+          aksMode
+            ? t('Do you want to show plugins that are not AKS optimized?')
+            : t('Do you want to show non-official plugins?')
+        }
+        description={
+          aksMode
+            ? t(
+                'Important: Plugins that are not AKS optimized are published by third parties and have not been validated for use with AKS Desktop. Are you sure you want to show them?'
+              )
+            : t(
+                "Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
+              )
+        }
         handleClose={() => setIsConfirmOpen(false)}
         onConfirm={() => {
-          onOfficialSwitchChange(false);
+          onChange(false);
+        }}
+      />
+    </>
+  );
+}
+
+interface CatalogFiltersProps {
+  isOfficialChecked: boolean;
+  isOfficialHidden?: boolean;
+  isOfficialDisabled?: boolean;
+  onOfficialChange: (isChecked: boolean) => void;
+  isVerifiedChecked: boolean;
+  isVerifiedHidden?: boolean;
+  isVerifiedDisabled?: boolean;
+  onVerifiedChange: (isChecked: boolean) => void;
+}
+
+interface CatalogFilterOption {
+  key: 'official' | 'verified';
+  label: string;
+  isChecked: boolean;
+  onChange: (isChecked: boolean) => void;
+  disabled: boolean;
+  confirmationTitle: string;
+  confirmationDescription: string;
+}
+
+function CatalogFilters({
+  isOfficialChecked,
+  isOfficialHidden = false,
+  isOfficialDisabled = false,
+  onOfficialChange,
+  isVerifiedChecked,
+  isVerifiedHidden = false,
+  isVerifiedDisabled = false,
+  onVerifiedChange,
+}: CatalogFiltersProps) {
+  const { t } = useTranslation();
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [pendingFilter, setPendingFilter] = useState<CatalogFilterOption | null>(null);
+  const filters = (
+    [
+      {
+        key: 'official',
+        label: t('Only official plugins'),
+        isChecked: isOfficialChecked,
+        onChange: onOfficialChange,
+        disabled: isOfficialDisabled,
+        confirmationTitle: t('Do you want to show non-official plugins?'),
+        confirmationDescription: t(
+          "Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
+        ),
+      },
+      {
+        key: 'verified',
+        label: t('Only verified publishers'),
+        isChecked: isVerifiedChecked,
+        onChange: onVerifiedChange,
+        disabled: isVerifiedDisabled,
+        confirmationTitle: t('Do you want to show plugins from unverified publishers?'),
+        confirmationDescription: t(
+          'Important: Plugins from unverified publishers have not had their publisher identity confirmed on Artifact Hub. Are you sure you want to show them?'
+        ),
+      },
+    ] as CatalogFilterOption[]
+  ).filter(filter => !(filter.key === 'official' ? isOfficialHidden : isVerifiedHidden));
+  if (filters.length === 0) return null;
+  const activeFilterCount = filters.filter(filter => filter.isChecked).length;
+  const filterLabel = `${t('Filters')} (${activeFilterCount})`;
+  const activeFilterLabel =
+    filters
+      .filter(filter => filter.isChecked)
+      .map(filter => filter.label)
+      .join(', ') || t('Filters');
+
+  return (
+    <>
+      <Tooltip title={`${activeFilterLabel} (${activeFilterCount})`}>
+        <Badge badgeContent={activeFilterCount} color="primary">
+          <IconButton
+            aria-label={`${activeFilterLabel}, ${filterLabel}`}
+            color={activeFilterCount > 0 ? 'primary' : 'default'}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(anchorEl)}
+            aria-controls={anchorEl ? 'plugin-catalog-filters' : undefined}
+            onClick={event => setAnchorEl(event.currentTarget)}
+          >
+            <Icon icon="mdi:filter-variant" width={24} height={24} />
+          </IconButton>
+        </Badge>
+      </Tooltip>
+      <Popover
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        PaperProps={{
+          id: 'plugin-catalog-filters',
+          role: 'dialog',
+          'aria-label': t('Filters'),
+        }}
+      >
+        <List aria-label={t('Filters')} dense disablePadding>
+          {filters.map(filter => (
+            <ListItem key={filter.key}>
+              <FormControlLabel
+                label={filter.label}
+                control={
+                  <Checkbox
+                    checked={filter.isChecked}
+                    disabled={filter.disabled}
+                    size="small"
+                    disableRipple
+                    onChange={() => {
+                      if (filter.isChecked) {
+                        setAnchorEl(null);
+                        setPendingFilter(filter);
+                      } else {
+                        filter.onChange(true);
+                      }
+                    }}
+                  />
+                }
+              />
+            </ListItem>
+          ))}
+        </List>
+      </Popover>
+      <ConfirmDialog
+        // @ts-ignore
+        open={!!pendingFilter}
+        title={pendingFilter?.confirmationTitle}
+        description={pendingFilter?.confirmationDescription}
+        handleClose={() => setPendingFilter(null)}
+        onConfirm={() => {
+          pendingFilter?.onChange(false);
+          setPendingFilter(null);
         }}
       />
     </>
@@ -217,6 +430,7 @@ function OfficialSwitch(props: OfficialSwitchProps) {
 }
 
 export function PurePluginList({
+  aksMode = false,
   plugins,
   totalPages,
   page,
@@ -224,26 +438,72 @@ export function PurePluginList({
   onSearchChange,
   onPageChange,
   isOfficialSwitchChecked,
+  isOfficialSwitchHidden = false,
+  isOfficialSwitchDisabled = false,
   onOfficialSwitchChange,
+  isVerifiedSwitchChecked,
+  isVerifiedSwitchHidden = false,
+  isVerifiedSwitchDisabled = false,
+  onVerifiedSwitchChange,
 }: PurePluginListProps) {
+  const { t } = useTranslation();
   return (
     <>
       <SectionHeader
-        title="Plugins"
-        titleSideActions={[
-          <Box pl={2}>
-            <OfficialSwitch isChecked={isOfficialSwitchChecked} onChange={onOfficialSwitchChange} />
-          </Box>,
-        ]}
+        title={t('Plugins')}
+        titleSideActions={
+          aksMode && !isOfficialSwitchHidden
+            ? [
+                <Box key="aks-filter" pl={2}>
+                  <CatalogFilterSwitch
+                    aksMode
+                    isChecked={isOfficialSwitchChecked}
+                    disabled={isOfficialSwitchDisabled}
+                    onChange={onOfficialSwitchChange}
+                  />
+                </Box>,
+              ]
+            : []
+        }
         actions={[
-          <TextField
-            key="search"
-            sx={{ width: '20vw', margin: '0 1rem' }}
-            id="outlined-basic"
-            label="Search"
-            value={search}
-            onChange={onSearchChange}
-          />,
+          <Box
+            key="catalog-actions"
+            display="flex"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={2}
+            sx={{ margin: { xs: 0, sm: '0 1rem' } }}
+          >
+            <TextField
+              size="small"
+              sx={{ width: { xs: '100%', sm: '200px', md: '250px' } }}
+              id="outlined-basic"
+              label={t('Search')}
+              value={search}
+              onChange={onSearchChange}
+            />
+            {!aksMode && (
+              <CatalogFilters
+                isOfficialChecked={isOfficialSwitchChecked}
+                isOfficialHidden={isOfficialSwitchHidden}
+                isOfficialDisabled={isOfficialSwitchDisabled}
+                onOfficialChange={onOfficialSwitchChange}
+                isVerifiedChecked={isVerifiedSwitchChecked}
+                isVerifiedHidden={isVerifiedSwitchHidden}
+                isVerifiedDisabled={isVerifiedSwitchDisabled}
+                onVerifiedChange={onVerifiedSwitchChange}
+              />
+            )}
+            <Tooltip title={t('Plugin Settings')}>
+              <IconButton
+                component={RouterLink}
+                to="/settings/plugins"
+                aria-label={t('Plugin Settings')}
+              >
+                <Icon icon="mdi:cog" />
+              </IconButton>
+            </Tooltip>
+          </Box>,
         ]}
       />
       <Box
@@ -258,12 +518,12 @@ export function PurePluginList({
             plugins.map(plugin => <PluginCard key={plugin.package_id} plugin={plugin} />)
           ) : (
             <Box textAlign="center" paddingTop={2} sx={{ width: '100%' }}>
-              <Typography align="center">No plugins found</Typography>
+              <Typography align="center">{t('No plugins found')}</Typography>
             </Box>
           )
         ) : (
           <Box mt={2} mx="auto" maxWidth="max-content">
-            <Loader title="Loading" />
+            <Loader title={t('Loading')} />
           </Box>
         )}
       </Box>
@@ -285,43 +545,55 @@ export function PurePluginList({
 
 export function PluginList() {
   const [search, setSearch] = useState('');
-  const [allPlugins, setAllPlugins] = useState<PluginPackage[] | null>(null);
+  const [result, setResult] = useState<{ key: string; plugins: PluginPackage[] } | null>(null);
+  const [error, setError] = useState<{ key: string } | null>(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
-  const conf = configStore.useConfig()();
-  const [fetchSettings, setFetchSettings] = useState<conf | null>({
-    displayOnlyOfficialPlugins: true,
-    displayOnlyVerifiedPlugins: true,
-  });
+  const conf = usePluginCatalogConfig();
+  const mode = useCatalogMode();
+  const aksMode = mode === 'aks';
+  const onlyOfficial = conf?.displayOnlyOfficialPlugins ?? true;
+  const onlyVerified = conf?.displayOnlyVerifiedPlugins ?? true;
+  const onlyAksOptimized = conf?.displayOnlyAksOptimizedPlugins ?? true;
+  const officialSetting: keyof PluginCatalogConfig = aksMode
+    ? 'displayOnlyAksOptimizedPlugins'
+    : 'displayOnlyOfficialPlugins';
+  const officialHidden = isPluginCatalogSettingHidden(officialSetting);
+  const officialDisabled = isPluginCatalogSettingDisabled(officialSetting);
+  const verifiedHidden = isPluginCatalogSettingHidden('displayOnlyVerifiedPlugins');
+  const verifiedDisabled = isPluginCatalogSettingDisabled('displayOnlyVerifiedPlugins');
+  const key = aksMode ? `aks:${onlyAksOptimized}` : `${mode}:${onlyOfficial}:${onlyVerified}`;
+  const { t } = useTranslation();
 
   useEffect(() => {
+    if (mode === 'loading') return;
+    let active = true;
+    setPage(1);
     const fetchAndProcessPlugins = async () => {
-      const { plugins, totalPages } = await processPlugins();
-      setAllPlugins(plugins);
-      setTotalPages(totalPages);
-      console.log(plugins, totalPages);
+      try {
+        const { plugins } = await processPlugins(
+          {
+            displayOnlyOfficialPlugins: onlyOfficial,
+            displayOnlyVerifiedPlugins: onlyVerified,
+            displayOnlyAksOptimizedPlugins: onlyAksOptimized,
+          },
+          aksMode
+        );
+        if (active) {
+          setResult({ key, plugins });
+          setError(null);
+        }
+      } catch (error) {
+        console.error('plugin-catalog: Failed to fetch plugins', error);
+        if (active) setError({ key });
+      }
     };
     fetchAndProcessPlugins();
-  }, [fetchSettings]);
+    return () => {
+      active = false;
+    };
+  }, [mode, aksMode, onlyOfficial, onlyVerified, onlyAksOptimized, key]);
 
-  useEffect(() => {
-    if (!conf) {
-      return;
-    }
-
-    setFetchSettings(oldSettings => {
-      const newSettings = {
-        ...oldSettings,
-        ...conf,
-      };
-
-      if (!isEqual(oldSettings, newSettings)) {
-        return newSettings;
-      }
-
-      return oldSettings;
-    });
-  }, [conf]);
+  const allPlugins = result?.key === key ? result.plugins : null;
 
   const filteredPlugins = useMemo(() => {
     if (!allPlugins) return null;
@@ -338,6 +610,11 @@ export function PluginList() {
     return filteredPlugins.slice(startIndex, startIndex + PAGE_SIZE);
   }, [filteredPlugins, page]);
 
+  const totalPages = useMemo(() => {
+    if (!filteredPlugins) return 0;
+    return Math.ceil(filteredPlugins.length / PAGE_SIZE);
+  }, [filteredPlugins]);
+
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(event.target.value);
     setPage(1);
@@ -348,17 +625,35 @@ export function PluginList() {
   };
 
   return (
-    <PurePluginList
-      plugins={paginatedPlugins}
-      totalPages={totalPages}
-      page={page}
-      search={search}
-      onSearchChange={handleSearchChange}
-      onPageChange={handlePageChange}
-      isOfficialSwitchChecked={conf?.displayOnlyOfficialPlugins ?? true}
-      onOfficialSwitchChange={(isChecked: boolean) => {
-        configStore.update({ displayOnlyOfficialPlugins: isChecked });
-      }}
-    />
+    <>
+      {error?.key === key && <Alert severity="error">{t('Failed to fetch plugins')}</Alert>}
+      <PurePluginList
+        aksMode={aksMode}
+        plugins={paginatedPlugins}
+        totalPages={totalPages}
+        page={page}
+        search={search}
+        onSearchChange={handleSearchChange}
+        onPageChange={handlePageChange}
+        isOfficialSwitchChecked={aksMode ? onlyAksOptimized : onlyOfficial}
+        isOfficialSwitchHidden={officialHidden}
+        isOfficialSwitchDisabled={officialDisabled}
+        onOfficialSwitchChange={(isChecked: boolean) => {
+          if (officialHidden || officialDisabled) return;
+          configStore.update(
+            aksMode
+              ? { displayOnlyAksOptimizedPlugins: isChecked }
+              : { displayOnlyOfficialPlugins: isChecked }
+          );
+        }}
+        isVerifiedSwitchChecked={onlyVerified}
+        isVerifiedSwitchHidden={verifiedHidden}
+        isVerifiedSwitchDisabled={verifiedDisabled}
+        onVerifiedSwitchChange={(isChecked: boolean) => {
+          if (verifiedHidden || verifiedDisabled) return;
+          configStore.update({ displayOnlyVerifiedPlugins: isChecked });
+        }}
+      />
+    </>
   );
 }

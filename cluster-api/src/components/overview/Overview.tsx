@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import {
   DateLabel,
   EmptyContent,
@@ -864,6 +880,7 @@ export default function ClusterApiOverview() {
         <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
           <Select
             size="small"
+            inputProps={{ 'aria-label': 'Filter conditions by cluster' }}
             value={clusterErrorFilter}
             onChange={e => setClusterErrorFilter(e.target.value)}
             sx={{ minWidth: 200 }}
@@ -876,6 +893,7 @@ export default function ClusterApiOverview() {
           </Select>
           <Select
             size="small"
+            inputProps={{ 'aria-label': 'Filter conditions by resource' }}
             value={errorResourceFilter}
             onChange={e => setErrorResourceFilter(e.target.value)}
             sx={{ minWidth: 220 }}
@@ -889,6 +907,7 @@ export default function ClusterApiOverview() {
           </Select>
           <Select
             size="small"
+            inputProps={{ 'aria-label': 'Filter conditions by severity' }}
             value={severityFilter}
             onChange={e => setSeverityFilter(e.target.value as 'All' | ErrorSeverity)}
             sx={{ minWidth: 160 }}

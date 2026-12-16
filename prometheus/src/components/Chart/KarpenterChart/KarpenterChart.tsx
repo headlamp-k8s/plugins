@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Icon } from '@iconify/react';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
@@ -127,6 +143,23 @@ export function KarpenterChart(props: KarpenterChartProps) {
     return null;
   };
 
+  const translateChartLabel = (config: ChartConfig) => {
+    switch (config.key) {
+      case 'usage':
+        return t('Resource Usage');
+      case 'nodes':
+        return t('Allowed Disruptions');
+      case 'pending-pods':
+        return t('Pending Pods');
+      case 'creation-rate':
+        return t('Creation Rate');
+      case 'provisioning-duration':
+        return t('Provisioning Duration');
+      default:
+        return config.label;
+    }
+  };
+
   const currentChartConfig = props.chartConfigs.find(config => config.key === selectedChart);
 
   return (
@@ -139,14 +172,14 @@ export function KarpenterChart(props: KarpenterChartProps) {
                 <ToggleButtonGroup
                   onChange={handleChartVariantChange}
                   size="small"
-                  aria-label="metric chooser"
+                  aria-label={t('metric chooser')}
                   value={selectedChart}
                   exclusive
                 >
                   {props.chartConfigs.map(config => (
                     <CustomToggleButton
                       key={config.key}
-                      label={config.label}
+                      label={translateChartLabel(config)}
                       value={config.key}
                       icon={config.icon}
                     />
@@ -167,6 +200,7 @@ export function KarpenterChart(props: KarpenterChartProps) {
                 </Button>
                 <Box>
                   <Select
+                    inputProps={{ 'aria-label': t('Timespan') }}
                     variant="outlined"
                     size="small"
                     name="Time"
@@ -191,6 +225,7 @@ export function KarpenterChart(props: KarpenterChartProps) {
                 </Box>
                 <Box>
                   <Select
+                    inputProps={{ 'aria-label': t('Resolution') }}
                     variant="outlined"
                     size="small"
                     name="Time"

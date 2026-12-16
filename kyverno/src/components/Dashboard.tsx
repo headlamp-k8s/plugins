@@ -16,7 +16,7 @@
 
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { SectionBox } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { Box, Card, CardContent, Grid, Typography } from '@mui/material';
+import { Box, Grid, Typography } from '@mui/material';
 import { useMemo } from 'react';
 import {
   Bar,
@@ -30,8 +30,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useKyvernoConfig } from '../config';
 import { KyvernoClusterPolicy, KyvernoPolicy } from '../resources/kyvernoPolicy';
 import { ClusterPolicyReport, PolicyReport, PolicyResultStatus } from '../resources/policyReport';
+import { MetricCard } from './common';
+import { PolicyEngineHealth } from './PolicyEngineHealth';
 
 const STATUS_COLORS: Record<PolicyResultStatus, string> = {
   pass: '#4caf50',
@@ -49,31 +52,9 @@ const SEVERITY_COLORS: Record<string, string> = {
   info: '#9e9e9e',
 };
 
-function MetricCard({
-  title,
-  value,
-  color,
-}: {
-  title: string;
-  value: string | number;
-  color?: string;
-}) {
-  return (
-    <Card variant="outlined">
-      <CardContent sx={{ textAlign: 'center', py: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Typography variant="body2" color="text.secondary">
-          {title}
-        </Typography>
-        <Typography variant="h4" sx={{ color: color || 'text.primary', fontWeight: 'bold' }}>
-          {value}
-        </Typography>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function Dashboard() {
   const { t } = useTranslation();
+  const config = useKyvernoConfig();
   const [clusterPolicies] = KyvernoClusterPolicy.useList();
   const [policies] = KyvernoPolicy.useList();
   const { items: policyReports } = PolicyReport.useList();
@@ -235,30 +216,39 @@ export function Dashboard() {
         </Grid>
       </SectionBox>
 
+      {config?.policyEngineHealthEnabled === true && <PolicyEngineHealth />}
+
       <Grid container spacing={2}>
         {statusData.length > 0 && (
           <Grid item xs={12} md={6}>
             <SectionBox title={t('Results by Status')}>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={statusData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={100}
-                    dataKey="value"
-                    nameKey="name"
-                    label={({ name, value }) => `${name}: ${value}`}
-                  >
-                    {statusData.map((entry, index) => (
-                      <Cell key={index} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+              <Box
+                role="img"
+                aria-label={`${t('Results by Status')}: ${statusData
+                  .map(d => `${d.value} ${t(d.name)}`)
+                  .join(', ')}`}
+              >
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={statusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      dataKey="value"
+                      nameKey="name"
+                      label={({ name, value }) => `${name}: ${value}`}
+                    >
+                      {statusData.map((entry, index) => (
+                        <Cell key={index} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Box>
             </SectionBox>
           </Grid>
         )}
@@ -266,26 +256,33 @@ export function Dashboard() {
         {severityData.length > 0 && (
           <Grid item xs={12} md={6}>
             <SectionBox title={t('Results by Severity')}>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={severityData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={100}
-                    dataKey="value"
-                    nameKey="name"
-                    label={({ name, value }) => `${name}: ${value}`}
-                  >
-                    {severityData.map((entry, index) => (
-                      <Cell key={index} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+              <Box
+                role="img"
+                aria-label={`${t('Results by Severity')}: ${severityData
+                  .map(d => `${d.value} ${t(d.name)}`)
+                  .join(', ')}`}
+              >
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={severityData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      dataKey="value"
+                      nameKey="name"
+                      label={({ name, value }) => `${name}: ${value}`}
+                    >
+                      {severityData.map((entry, index) => (
+                        <Cell key={index} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Box>
             </SectionBox>
           </Grid>
         )}
@@ -338,21 +335,33 @@ export function Dashboard() {
         {namespaceData.length > 0 && (
           <Grid item xs={12}>
             <SectionBox title={t('Compliance by Namespace (Top 10)')}>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={namespaceData} margin={{ top: 8, right: 16, left: 16, bottom: 8 }}>
-                  <XAxis dataKey="name" />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="pass" fill={STATUS_COLORS.pass} name={t('Pass')} stackId="a" />
-                  <Bar
-                    dataKey="failAndError"
-                    fill={STATUS_COLORS.fail}
-                    name={t('Fail/Error')}
-                    stackId="a"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+              <Box
+                role="img"
+                aria-label={`${t('Compliance by Namespace (Top 10)')}: ${namespaceData
+                  .map(
+                    d => `${d.name}: ${d.pass} ${t('Pass')}, ${d.failAndError} ${t('Fail/Error')}`
+                  )
+                  .join('; ')}`}
+              >
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart
+                    data={namespaceData}
+                    margin={{ top: 8, right: 16, left: 16, bottom: 8 }}
+                  >
+                    <XAxis dataKey="name" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="pass" fill={STATUS_COLORS.pass} name={t('Pass')} stackId="a" />
+                    <Bar
+                      dataKey="failAndError"
+                      fill={STATUS_COLORS.fail}
+                      name={t('Fail/Error')}
+                      stackId="a"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Box>
             </SectionBox>
           </Grid>
         )}

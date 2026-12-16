@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 /**
  * useDaemonRequest — generic React hook for fetching data from the Kmesh
  * daemon admin API via the Kubernetes pod-proxy tunnel.
@@ -34,6 +50,9 @@ import type {
   LoggerInfo,
   WorkloadBpfDump,
   WorkloadDump,
+  XdsCluster,
+  XdsListener,
+  XdsRouteConfiguration,
 } from '../types/daemonApi';
 import { DAEMON_ENDPOINTS, type DaemonEndpoint } from '../utils/kmeshDaemonApi';
 import {
@@ -183,4 +202,83 @@ export function useKmeshLoggerLevel(namespace: string, podName: string | null, l
   return useDaemonRequest<LoggerInfo>(namespace, podName, DAEMON_ENDPOINTS.LOGGERS, {
     queryParams: { name: loggerName },
   });
+}
+
+// ---------------------------------------------------------------------------
+// xDS Config Dump convenience hooks (kernel-native / ADS mode)
+//
+// The full ADS config dump (`useAdsConfigDump`) is a large payload. These
+// three specialised hooks slice out the resource type callers actually need,
+// avoiding prop-drilling `data?.dynamicResources?.clusterConfigs` everywhere.
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetches the full ADS config dump and returns only the dynamic cluster list.
+ *
+ * Returns 400 (error state) if the daemon is in dual-engine / workload mode
+ * — the component should show a graceful fallback in that case.
+ *
+ * @example
+ * ```tsx
+ * const { readyPod } = useKmeshDaemonPods();
+ * const { status, data: clusters, error } = useXdsClusters('kmesh-system', readyPod?.name ?? null);
+ * ```
+ */
+export function useXdsClusters(
+  namespace: string,
+  podName: string | null
+): DaemonRequestState<XdsCluster[]> {
+  const raw = useDaemonRequest<ConfigDump>(namespace, podName, DAEMON_ENDPOINTS.CONFIG_DUMP_ADS);
+
+  return {
+    status: raw.status,
+    error: raw.error,
+    data: raw.status === 'success' ? raw.data?.dynamicResources?.clusterConfigs ?? [] : null,
+  };
+}
+
+/**
+ * Fetches the full ADS config dump and returns only the dynamic listener list.
+ *
+ * Returns 400 (error state) if the daemon is in dual-engine / workload mode.
+ *
+ * @example
+ * ```tsx
+ * const { status, data: listeners } = useXdsListeners('kmesh-system', readyPod?.name ?? null);
+ * ```
+ */
+export function useXdsListeners(
+  namespace: string,
+  podName: string | null
+): DaemonRequestState<XdsListener[]> {
+  const raw = useDaemonRequest<ConfigDump>(namespace, podName, DAEMON_ENDPOINTS.CONFIG_DUMP_ADS);
+
+  return {
+    status: raw.status,
+    error: raw.error,
+    data: raw.status === 'success' ? raw.data?.dynamicResources?.listenerConfigs ?? [] : null,
+  };
+}
+
+/**
+ * Fetches the full ADS config dump and returns only the dynamic route list.
+ *
+ * Returns 400 (error state) if the daemon is in dual-engine / workload mode.
+ *
+ * @example
+ * ```tsx
+ * const { status, data: routes } = useXdsRoutes('kmesh-system', readyPod?.name ?? null);
+ * ```
+ */
+export function useXdsRoutes(
+  namespace: string,
+  podName: string | null
+): DaemonRequestState<XdsRouteConfiguration[]> {
+  const raw = useDaemonRequest<ConfigDump>(namespace, podName, DAEMON_ENDPOINTS.CONFIG_DUMP_ADS);
+
+  return {
+    status: raw.status,
+    error: raw.error,
+    data: raw.status === 'success' ? raw.data?.dynamicResources?.routeConfigs ?? [] : null,
+  };
 }

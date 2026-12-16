@@ -14,13 +14,85 @@
  * limitations under the License.
  */
 
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import { DEFAULT_UCP_API_VERSION, PLUGIN_NAME } from './constants';
 
 /**
  * Interface for plugin settings stored in localStorage
  */
-interface RadiusPluginSettings {
+export interface RadiusPluginSettings {
   ucpApiVersion?: string;
+}
+
+type PluginSettingsAPI = {
+  get(pluginName: string, key: string, clusterName?: string): unknown;
+  isHidden(pluginName: string, key: string): boolean;
+  isDisabled(pluginName: string, key: string): boolean;
+  validateForPlugin?<T>(
+    pluginName: string,
+    value: unknown
+  ):
+    | { valid: true; settings: T; errors: [] }
+    | { valid: false; settings?: unknown; errors: unknown[] };
+};
+
+function getSettingsAPI(): PluginSettingsAPI | undefined {
+  try {
+    const api = (HeadlampPlugin as typeof HeadlampPlugin & { Settings?: PluginSettingsAPI })
+      .Settings;
+    return api && typeof api.get === 'function' ? api : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const settingsAPI = getSettingsAPI();
+const legacySettingsKey = `plugin.settings.${PLUGIN_NAME}`;
+
+/** True when the host can generate the package-declared settings form. */
+export function hasSchemaSettingsAPI(): boolean {
+  return typeof settingsAPI?.validateForPlugin === 'function';
+}
+
+/** Return only syntactically safe Radius API-version values. */
+export function isValidUCPApiVersion(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (settingsAPI?.validateForPlugin
+      ? settingsAPI.validateForPlugin(PLUGIN_NAME, { ucpApiVersion: value }).valid === true
+      : /^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[A-Za-z0-9.-]+)?$/.test(value))
+  );
+}
+
+function getStoredConfig(): RadiusPluginSettings | undefined {
+  try {
+    return new HeadlampPlugin.ConfigStore<RadiusPluginSettings>(PLUGIN_NAME).get();
+  } catch {
+    return undefined;
+  }
+}
+
+function migrateLegacyConfig(): RadiusPluginSettings | undefined {
+  try {
+    const settingsJson = localStorage.getItem(legacySettingsKey);
+    if (!settingsJson) {
+      return undefined;
+    }
+    const settings: RadiusPluginSettings = JSON.parse(settingsJson);
+    if (!isValidUCPApiVersion(settings.ucpApiVersion)) {
+      return undefined;
+    }
+    if (hasSchemaSettingsAPI()) {
+      new HeadlampPlugin.ConfigStore<RadiusPluginSettings>(PLUGIN_NAME).set({
+        ucpApiVersion: settings.ucpApiVersion,
+      });
+      localStorage.removeItem(legacySettingsKey);
+    }
+    return settings;
+  } catch (error) {
+    console.warn('Failed to migrate Radius plugin settings, using the default API version:', error);
+    return undefined;
+  }
 }
 
 /**
@@ -30,18 +102,27 @@ interface RadiusPluginSettings {
  * @returns The UCP API version string
  */
 export function getUCPApiVersion(): string {
-  try {
-    const settingsKey = `plugin.settings.${PLUGIN_NAME}`;
-    const settingsJson = localStorage.getItem(settingsKey);
+  const activeCluster = HeadlampPlugin.Utils.getCluster() ?? undefined;
+  const effective = settingsAPI?.get(PLUGIN_NAME, 'ucpApiVersion', activeCluster);
+  if (isValidUCPApiVersion(effective)) {
+    return effective;
+  }
+  if (
+    effective !== undefined ||
+    settingsAPI?.isHidden(PLUGIN_NAME, 'ucpApiVersion') === true ||
+    settingsAPI?.isDisabled(PLUGIN_NAME, 'ucpApiVersion') === true
+  ) {
+    return DEFAULT_UCP_API_VERSION;
+  }
 
-    if (settingsJson) {
-      const settings: RadiusPluginSettings = JSON.parse(settingsJson);
-      if (settings.ucpApiVersion) {
-        return settings.ucpApiVersion;
-      }
-    }
-  } catch (error) {
-    console.warn('Failed to load Radius plugin settings, using default API version:', error);
+  const current = getStoredConfig()?.ucpApiVersion;
+  if (isValidUCPApiVersion(current)) {
+    return current;
+  }
+
+  const legacy = migrateLegacyConfig();
+  if (isValidUCPApiVersion(legacy?.ucpApiVersion)) {
+    return legacy.ucpApiVersion;
   }
 
   return DEFAULT_UCP_API_VERSION;
