@@ -352,6 +352,85 @@ describe('ApplicationList', () => {
     );
   });
 
+  it('filters by sync status when dropdown changes', async () => {
+    setupConfigured();
+    mockListSuccess();
+
+    renderList();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.mouseDown(screen.getByLabelText('Sync Status'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Out of Sync' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('frontend-prod')).toBeNull();
+    });
+    expect(screen.queryByText('api-service-prod')).toBeNull();
+    expect(screen.getByText(appTerraformOutOfSync.name)).toBeTruthy();
+  });
+
+  it('matches applications without syncState under Unknown sync status filter', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.listApplications).mockResolvedValue({
+      applications: [appKubernetesSynced, { ...appTerraformOutOfSync, syncState: undefined }],
+      cursor: '',
+    });
+
+    renderList();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.mouseDown(screen.getByLabelText('Sync Status'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Unknown' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('frontend-prod')).toBeNull();
+    });
+    expect(screen.getByText(appTerraformOutOfSync.name)).toBeTruthy();
+  });
+
+  it('fetches disabled applications when Show disabled is toggled', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.listApplications)
+      .mockResolvedValueOnce(mockListResponse)
+      .mockResolvedValueOnce({
+        applications: [
+          { ...appKubernetesSynced, id: 'app-disabled-1', name: 'legacy-app', disabled: true },
+        ],
+        cursor: '',
+      });
+
+    renderList();
+    await screen.findByText('frontend-prod');
+
+    expect(vi.mocked(pipecdApi.listApplications)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ disabled: false })
+    );
+
+    fireEvent.click(screen.getByLabelText('Show disabled'));
+
+    expect(await screen.findByText('legacy-app')).toBeTruthy();
+    expect(screen.getByText('Disabled')).toBeTruthy();
+    expect(vi.mocked(pipecdApi.listApplications)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ disabled: true })
+    );
+  });
+
+  it('shows disabled empty state when no disabled applications exist', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.listApplications)
+      .mockResolvedValueOnce(mockListResponse)
+      .mockResolvedValueOnce({ applications: [], cursor: '' });
+
+    renderList();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.click(screen.getByLabelText('Show disabled'));
+
+    expect(await screen.findByText(/No disabled PipeCD applications found/i)).toBeTruthy();
+  });
+
   it('shows error alert when API call fails', async () => {
     setupConfigured();
     mockListFailure('PipeCD server is unavailable');

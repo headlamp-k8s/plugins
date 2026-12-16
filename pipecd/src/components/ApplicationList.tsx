@@ -19,15 +19,18 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   CircularProgress,
   Divider,
   FormControl,
+  FormControlLabel,
   InputLabel,
   Link,
   MenuItem,
   Select,
   Skeleton,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -40,13 +43,13 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { isConfigured, loadConfig, PipeCDApiError } from '../api/pipecd';
-import type { Application, ApplicationKind } from '../types/pipecd';
+import type { Application, ApplicationKind, SyncStatus } from '../types/pipecd';
 import { listAllApplications } from '../utils/applications';
 import { formatTimestamp, relativeTime } from '../utils/time';
 import { consoleURL, pluginURL } from '../utils/url';
 import { KindBadge, useKindLabels } from './KindBadge';
 import { NotConfigured } from './NotConfigured';
-import { SyncStatusLabel } from './SyncStatusLabel';
+import { SyncStatusLabel, useSyncStatusLabels } from './SyncStatusLabel';
 
 const MAX_DESCRIPTION_LENGTH = 90;
 
@@ -111,9 +114,18 @@ const ALL_KINDS: ApplicationKind[] = [
   'UNKNOWN',
 ];
 
+const ALL_SYNC_STATUSES: SyncStatus[] = [
+  'SYNCED',
+  'DEPLOYING',
+  'OUT_OF_SYNC',
+  'INVALID_CONFIG',
+  'UNKNOWN',
+];
+
 export function ApplicationList(): JSX.Element {
   const { t } = useTranslation();
   const kindLabels = useKindLabels();
+  const syncStatusLabels = useSyncStatusLabels();
   const config = loadConfig();
 
   const [apps, setApps] = useState<Application[]>([]);
@@ -122,6 +134,8 @@ export function ApplicationList(): JSX.Element {
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
 
   const [kindFilter, setKindFilter] = useState<ApplicationKind | 'ALL'>('ALL');
+  const [syncFilter, setSyncFilter] = useState<SyncStatus | 'ALL'>('ALL');
+  const [showDisabled, setShowDisabled] = useState(false);
   const [search, setSearch] = useState('');
 
   const inFlight = useRef<AbortController | null>(null);
@@ -135,6 +149,7 @@ export function ApplicationList(): JSX.Element {
         // PipeCD returns a page at a time. Without following the cursor only
         // the newest page is listed, and search and filtering only see that.
         const collected = await listAllApplications(config, {
+          disabled: showDisabled,
           signal,
           timedOut: t('The request timed out.'),
           tooManyPages: t('The server sent too many pages of applications.'),
@@ -158,7 +173,7 @@ export function ApplicationList(): JSX.Element {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.baseURL, config.apiKey]
+    [config.baseURL, config.apiKey, showDisabled]
   );
 
   /** Starts a fetch, cancelling whatever was already running. */
@@ -190,6 +205,8 @@ export function ApplicationList(): JSX.Element {
   // match. app.kind is already resolved from the deploy targets.
   const filtered = apps.filter(app => {
     if (kindFilter !== 'ALL' && app.kind !== kindFilter) return false;
+    const appSyncStatus = app.syncState?.status ?? 'UNKNOWN';
+    if (syncFilter !== 'ALL' && appSyncStatus !== syncFilter) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -220,7 +237,7 @@ export function ApplicationList(): JSX.Element {
           )}
         </Box>
 
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
           <FormControl size="small" variant="outlined" sx={{ minWidth: 140 }}>
             <InputLabel id="kind-filter-label">{t('Platform')}</InputLabel>
             <Select
@@ -239,6 +256,24 @@ export function ApplicationList(): JSX.Element {
             </Select>
           </FormControl>
 
+          <FormControl size="small" variant="outlined" sx={{ minWidth: 150 }}>
+            <InputLabel id="sync-status-filter-label">{t('Sync Status')}</InputLabel>
+            <Select
+              labelId="sync-status-filter-label"
+              id="sync-status-filter"
+              value={syncFilter}
+              label={t('Sync Status')}
+              onChange={e => setSyncFilter(e.target.value as SyncStatus | 'ALL')}
+            >
+              <MenuItem value="ALL">{t('All')}</MenuItem>
+              {ALL_SYNC_STATUSES.map(s => (
+                <MenuItem key={s} value={s}>
+                  {syncStatusLabels[s]}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
           <TextField
             id="app-search"
             size="small"
@@ -248,6 +283,19 @@ export function ApplicationList(): JSX.Element {
             value={search}
             onChange={e => setSearch(e.target.value)}
             sx={{ minWidth: 240 }}
+          />
+
+          <FormControlLabel
+            control={
+              <Switch
+                id="show-disabled-toggle"
+                size="small"
+                checked={showDisabled}
+                onChange={e => setShowDisabled(e.target.checked)}
+              />
+            }
+            label={t('Show disabled')}
+            sx={{ whiteSpace: 'nowrap', ml: 0 }}
           />
 
           <Tooltip title={t('Refresh')}>
@@ -284,10 +332,12 @@ export function ApplicationList(): JSX.Element {
         <Box textAlign="center" py={8}>
           <Typography color="text.secondary" mb={1}>
             {apps.length === 0
-              ? t('No PipeCD applications found.')
+              ? showDisabled
+                ? t('No disabled PipeCD applications found.')
+                : t('No PipeCD applications found.')
               : t('No applications match the current filter.')}
           </Typography>
-          {apps.length === 0 && (
+          {apps.length === 0 && !showDisabled && (
             <Typography variant="caption" color="text.secondary">
               {t('Make sure your PipeCD project has at least one application registered.')}
             </Typography>
@@ -311,14 +361,17 @@ export function ApplicationList(): JSX.Element {
             {filtered.map(app => (
               <TableRow key={app.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                 <TableCell>
-                  <Link
-                    component={RouterLink}
-                    to={pluginURL(`/pipecd/applications/${app.id}`)}
-                    variant="body2"
-                    fontWeight={600}
-                  >
-                    {app.name}
-                  </Link>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Link
+                      component={RouterLink}
+                      to={pluginURL(`/pipecd/applications/${app.id}`)}
+                      variant="body2"
+                      fontWeight={600}
+                    >
+                      {app.name}
+                    </Link>
+                    {app.disabled && <Chip label={t('Disabled')} size="small" variant="outlined" />}
+                  </Stack>
                   {app.description && (
                     <Tooltip title={app.description.replace(/\\\s*\n/g, ' ')} arrow>
                       <Typography
