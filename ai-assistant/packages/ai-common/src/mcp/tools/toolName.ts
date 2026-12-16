@@ -38,3 +38,14 @@ export function parseMCPToolName(fullToolName: string): {
     toolName: fullToolName,
   };
 }
+
+/**
+ * Builds a server-qualified MCP tool name, the inverse of `parseMCPToolName`.
+ *
+ * @param serverName - MCP server that provides the tool.
+ * @param toolName - Tool name within the server.
+ * @returns Qualified `server__tool` name.
+ */
+export function buildMCPToolName(serverName: string, toolName: string): string {
+  return `${serverName}__${toolName}`;
+}
