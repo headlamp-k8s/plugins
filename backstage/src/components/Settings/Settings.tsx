@@ -37,18 +37,17 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   // Clusters whose URL the user edited on this page, so a cleared field stays empty while editing.
   const [editedClusters, setEditedClusters] = useState<Record<string, boolean>>({});
   const adminSettings = useSelector((state: any) => state.adminSettings);
-  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
-  const draft = Object.prototype.hasOwnProperty.call(data, selectedCluster)
-    ? data[selectedCluster]
-    : undefined;
-  const hasDraft = draft?.backstageUrl !== undefined || editedClusters[selectedCluster] === true;
+  /** The configuration shown for a cluster: the user's draft once it has one, else the effective one. */
+  const shownClusterConfig = (cluster: string) => {
+    const effective = resolveClusterConfig(data, cluster) || {};
+    if (isClusterSettingHidden(cluster) || isClusterSettingDisabled(cluster)) return effective;
+    const draft = Object.prototype.hasOwnProperty.call(data, cluster) ? data[cluster] : undefined;
+    const hasDraft = draft?.backstageUrl !== undefined || editedClusters[cluster] === true;
+    return hasDraft ? draft || {} : effective;
+  };
   const adminControlled =
     isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
-  const displayedClusterConfig = adminControlled
-    ? effectiveClusterConfig || {}
-    : hasDraft
-    ? draft || {}
-    : effectiveClusterConfig || {};
+  const displayedClusterConfig = shownClusterConfig(selectedCluster);
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -81,12 +80,12 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
     },
     [adminControlled, data, onDataChange, selectedCluster]
   );
-  const displayData: SettingsData = { ...data };
-  if (selectedCluster) {
-    if (displayedClusterConfig.backstageUrl) {
-      displayData[selectedCluster] = displayedClusterConfig;
-    } else {
-      delete displayData[selectedCluster];
+  // Every cluster is resolved the same way, so the ✓ marks do not depend on the selection.
+  const displayData: SettingsData = {};
+  for (const cluster of Object.keys(clusters)) {
+    const config = shownClusterConfig(cluster);
+    if (config.backstageUrl) {
+      displayData[cluster] = config;
     }
   }
 

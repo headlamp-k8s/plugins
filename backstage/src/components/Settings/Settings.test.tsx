@@ -16,13 +16,14 @@ const admin = vi.hoisted(() => ({
   disabled: false,
   hiddenKeys: new Set<string>(),
   disabledKeys: new Set<string>(),
+  clusters: { production: {} } as Record<string, object>,
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
   const actual = await importOriginal<typeof import('@kinvolk/headlamp-plugin/lib')>();
   return {
     ...actual,
-    K8s: { ...actual.K8s, useClustersConf: () => ({ production: {} }) },
+    K8s: { ...actual.K8s, useClustersConf: () => admin.clusters },
     Settings: {
       get: () => admin.value,
       isHidden: (_plugin: string, key: string, ...nested: string[]) =>
@@ -59,6 +60,7 @@ describe('Backstage managed settings UI', () => {
     admin.disabled = false;
     admin.hiddenKeys.clear();
     admin.disabledKeys.clear();
+    admin.clusters = { production: {} };
   });
 
   it('shows an effective administrator URL as disabled', async () => {
@@ -204,6 +206,30 @@ describe('Backstage managed settings UI', () => {
 
     fireEvent.mouseDown(await screen.findByRole('combobox'));
     expect((await screen.findByRole('option')).textContent).toBe('production');
+  });
+
+  it.each([
+    ['an inherited administrator URL', {}, ['✓ production', '✓ staging']],
+    [
+      'a user URL on the second cluster only',
+      { staging: { backstageUrl: 'https://staging.example.com' } },
+      ['production', '✓ staging'],
+    ],
+  ])('marks clusters the same whichever one is selected, with %s', async (_label, data, marks) => {
+    admin.clusters = { production: {}, staging: {} };
+    if (Object.keys(data).length === 0) {
+      admin.value = { backstageUrl: 'https://default.example.com' };
+    }
+    renderSettings(data);
+
+    fireEvent.mouseDown(await screen.findByRole('combobox'));
+    let options = await screen.findAllByRole('option');
+    expect(options.map(option => option.textContent)).toEqual(marks);
+
+    fireEvent.click(options[1]);
+    fireEvent.mouseDown(await screen.findByRole('combobox'));
+    options = await screen.findAllByRole('option');
+    expect(options.map(option => option.textContent)).toEqual(marks);
   });
 
   it('marks a cluster with a URL as configured', async () => {
