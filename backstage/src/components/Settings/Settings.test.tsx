@@ -134,8 +134,9 @@ describe('Backstage managed settings UI', () => {
   });
 
   it('keeps an explicit cleared draft instead of reviving the persisted URL', () => {
+    admin.value = { backstageUrl: 'https://default.example.com' };
     const onDataChange = vi.fn();
-    render(
+    const view = render(
       <Provider store={hostStore}>
         <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
           <Settings
@@ -147,8 +148,68 @@ describe('Backstage managed settings UI', () => {
     );
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
-    expect(onDataChange).toHaveBeenCalledWith({
-      production: { backstageUrl: '' },
+    expect(onDataChange).toHaveBeenCalledWith({ production: {} });
+
+    view.rerender(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings data={onDataChange.mock.calls.at(-1)?.[0]} onDataChange={onDataChange} />
+        </ThemeProvider>
+      </Provider>
+    );
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  });
+
+  it('does not save an empty URL, so the administrator default applies again', () => {
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings
+            data={{
+              production: { backstageUrl: 'https://user.example.com' },
+              staging: { backstageUrl: 'https://staging.example.com' },
+            }}
+            onDataChange={onDataChange}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+    const saved = onDataChange.mock.calls.at(-1)?.[0];
+    expect(saved).toEqual({
+      production: {},
+      staging: { backstageUrl: 'https://staging.example.com' },
     });
+    expect(Object.values(saved).some(config => (config as any).backstageUrl === '')).toBe(false);
+  });
+
+  it('shows the administrator default after a cleared URL was saved', async () => {
+    admin.value = { backstageUrl: 'https://default.example.com' };
+    renderSettings({ production: {} });
+
+    expect(await screen.findByRole('textbox')).toHaveProperty(
+      'value',
+      'https://default.example.com'
+    );
+  });
+
+  it.each([
+    ['an empty URL', { production: { backstageUrl: '' } }],
+    ['an empty entry', { production: {} }],
+    ['no entry', {}],
+  ])('does not mark a cluster with %s as configured', async (_label, data) => {
+    renderSettings(data);
+
+    fireEvent.mouseDown(await screen.findByRole('combobox'));
+    expect((await screen.findByRole('option')).textContent).toBe('production');
+  });
+
+  it('marks a cluster with a URL as configured', async () => {
+    renderSettings();
+
+    fireEvent.mouseDown(await screen.findByRole('combobox'));
+    expect((await screen.findByRole('option')).textContent).toBe('✓ production');
   });
 });

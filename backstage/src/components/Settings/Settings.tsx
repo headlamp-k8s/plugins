@@ -34,15 +34,20 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   const clusters = K8s.useClustersConf() || {};
   const [selectedCluster, setSelectedCluster] = useState('');
   const [validUrl, setValidUrl] = useState(false);
+  // Clusters whose URL the user edited on this page, so a cleared field stays empty while editing.
+  const [editedClusters, setEditedClusters] = useState<Record<string, boolean>>({});
   const adminSettings = useSelector((state: any) => state.adminSettings);
   const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
-  const hasDraft = Object.prototype.hasOwnProperty.call(data, selectedCluster);
+  const draft = Object.prototype.hasOwnProperty.call(data, selectedCluster)
+    ? data[selectedCluster]
+    : undefined;
+  const hasDraft = draft?.backstageUrl !== undefined || editedClusters[selectedCluster] === true;
   const adminControlled =
     isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
   const displayedClusterConfig = adminControlled
     ? effectiveClusterConfig || {}
     : hasDraft
-    ? data?.[selectedCluster] || {}
+    ? draft || {}
     : effectiveClusterConfig || {};
 
   useEffect(() => {
@@ -62,24 +67,28 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   const handleUrlChange = useCallback(
     (newURL: string) => {
       if (adminControlled) return;
-      const newData = {
-        ...data,
-        [selectedCluster]: {
-          ...data?.[selectedCluster],
-          backstageUrl: newURL,
-        },
-      };
-      onDataChange?.(newData);
+      const clusterConfig = { ...data?.[selectedCluster] };
+      // An empty URL is not schema-valid, so a cleared field removes the user's URL
+      // instead of saving "". The administrator default, if any, then applies again.
+      if (newURL === '') {
+        delete clusterConfig.backstageUrl;
+      } else {
+        clusterConfig.backstageUrl = newURL;
+      }
+      onDataChange?.({ ...data, [selectedCluster]: clusterConfig });
+      setEditedClusters(edited => ({ ...edited, [selectedCluster]: true }));
       setValidUrl(isValidBackstageBaseUrl(newURL));
     },
     [adminControlled, data, onDataChange, selectedCluster]
   );
-  const displayData =
-    adminControlled || !hasDraft
-      ? selectedCluster
-        ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
-        : data
-      : data;
+  const displayData: SettingsData = { ...data };
+  if (selectedCluster) {
+    if (displayedClusterConfig.backstageUrl) {
+      displayData[selectedCluster] = displayedClusterConfig;
+    } else {
+      delete displayData[selectedCluster];
+    }
+  }
 
   return (
     <SettingsPure

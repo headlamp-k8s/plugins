@@ -89,7 +89,7 @@ export const SettingsPure: React.FC<SettingsPureProps> = ({
         >
           {Object.keys(clusters).map(clusterName => (
             <MenuItem key={clusterName} value={clusterName}>
-              {data?.[clusterName] ? `✓ ${clusterName}` : clusterName}
+              {data?.[clusterName]?.backstageUrl ? `✓ ${clusterName}` : clusterName}
             </MenuItem>
           ))}
         </Select>
