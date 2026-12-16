@@ -182,7 +182,7 @@ describe('Prometheus managed settings UI', () => {
     expect(onDataChange).not.toHaveBeenCalled();
   });
 
-  it('initializes an editable cluster from administrator defaults', async () => {
+  it('does not save administrator defaults for an editable cluster', async () => {
     admin.value = {
       isMetricsEnabled: true,
       autoDetect: false,
@@ -199,14 +199,13 @@ describe('Prometheus managed settings UI', () => {
       </Provider>
     );
 
-    await waitFor(() =>
-      expect(onDataChange).toHaveBeenCalledWith({
-        production: admin.value,
-      })
-    );
+    expect(
+      await screen.findByRole('textbox', { name: 'Prometheus Service Address' })
+    ).toHaveProperty('value', 'managed/prometheus:9090');
+    expect(onDataChange).not.toHaveBeenCalled();
   });
 
-  it('preserves an editable administrator false metrics default', async () => {
+  it('shows an editable administrator false metrics default without saving it', async () => {
     admin.value = {
       isMetricsEnabled: false,
       autoDetect: false,
@@ -223,11 +222,54 @@ describe('Prometheus managed settings UI', () => {
     );
 
     await waitFor(() =>
-      expect(onDataChange).toHaveBeenCalledWith({
-        production: expect.objectContaining({ isMetricsEnabled: false }),
-      })
+      expect(screen.getByLabelText('Enable Metrics')).toHaveProperty('checked', false)
     );
-    expect(screen.getByLabelText('Enable Metrics')).toHaveProperty('checked', false);
+    expect(onDataChange).not.toHaveBeenCalled();
+  });
+
+  it('saves only the changed field, not administrator defaults', async () => {
+    admin.value = {
+      isMetricsEnabled: true,
+      autoDetect: false,
+      address: 'managed/prometheus:9090',
+      defaultTimespan: '6h',
+    };
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings data={{}} onDataChange={onDataChange} />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Prometheus Service Subpath' }), {
+      target: { value: 'prometheus' },
+    });
+    expect(onDataChange).toHaveBeenCalledTimes(1);
+    expect(onDataChange).toHaveBeenCalledWith({ production: { subPath: 'prometheus' } });
+  });
+
+  it.each([
+    ['-user/prometheus:9090', true],
+    ['monitoring/prometheus-', true],
+    ['monitoring/prometheus.svc:9090', false],
+  ])('checks the address %s with the package schema pattern', async (value, invalid) => {
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings
+            data={{ production: { autoDetect: false, address: value } }}
+            onDataChange={vi.fn()}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    await screen.findByRole('textbox', { name: 'Prometheus Service Address' });
+    expect(screen.queryByText('Invalid format. Use: namespace/service-name:port') !== null).toBe(
+      invalid
+    );
   });
 
   it('keeps an unmanaged draft authoritative before save', async () => {

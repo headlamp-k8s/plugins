@@ -33,25 +33,15 @@ import { useSelector } from 'react-redux';
 import {
   type ClusterData,
   getEffectiveClusterConfig,
+  hasPluginSettingsAPI,
   isPrometheusClusterDisabled,
   isPrometheusClusterHidden,
   isPrometheusSettingDisabled,
   isPrometheusSettingHidden,
+  isValidAddress,
   isValidSubPath,
 } from '../../util';
 import { DiscoveryIntrospectionDialog } from './DiscoveryIntrospectionDialog';
-
-/**
- * Validates if the given address string is in the correct format.
- * The format should be: namespace/service:port
- *
- * @param {string} address - The address string to validate.
- * @returns {boolean} True if the address is valid, false otherwise.
- */
-function isValidAddress(address: string): boolean {
-  const regex = /^[a-z0-9-]+\/[a-z0-9-]+:[0-9]+$/;
-  return regex.test(address);
-}
 
 /**
  * Props for the Settings component.
@@ -134,8 +124,18 @@ export function Settings(props: SettingsProps) {
     }
   }, [clusters, selectedCluster]);
 
+  // Older Headlamp versions have no schema defaults, so the plugin seeds them into the
+  // draft. With the settings API, effective values are shown without saving them, so
+  // hidden or disabled values and administrator defaults stay out of user storage.
+  const seedsDefaults = !hasPluginSettingsAPI();
   useEffect(() => {
-    if (selectedCluster && !data?.[selectedCluster] && !clusterHidden && !clusterDisabled) {
+    if (
+      seedsDefaults &&
+      selectedCluster &&
+      !data?.[selectedCluster] &&
+      !clusterHidden &&
+      !clusterDisabled
+    ) {
       const initialConfig = effectiveClusterData;
       onDataChange({
         ...data,
@@ -148,7 +148,15 @@ export function Settings(props: SettingsProps) {
         },
       });
     }
-  }, [clusterDisabled, clusterHidden, data, effectiveClusterData, onDataChange, selectedCluster]);
+  }, [
+    clusterDisabled,
+    clusterHidden,
+    data,
+    effectiveClusterData,
+    onDataChange,
+    seedsDefaults,
+    selectedCluster,
+  ]);
   const isMetricsEnabled = selectedClusterData.isMetricsEnabled ?? true;
   const isAutoDetectEnabled = isMetricsEnabled && (selectedClusterData.autoDetect ?? true);
   const isAddressFieldEnabled = isMetricsEnabled && !isAutoDetectEnabled;
