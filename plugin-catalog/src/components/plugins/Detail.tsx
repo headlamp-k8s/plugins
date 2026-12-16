@@ -415,50 +415,11 @@ export function PluginDetail() {
   const url = `https://artifacthub.io/packages/headlamp/${repoName}/${pluginName}`;
   const { t } = useTranslation();
 
-  const fetchStatus = async () => {
-    try {
-      let status = await PluginManager.getStatus(identifier);
-      if (status.type === 'error' && status.message === 'No such operation in progress') {
-        setCurrentActionState(null);
-        setCurrentActionProgress(0);
-        setCurrentAction(null);
-        return;
-      }
-      while (status && currentAction) {
-        if (status.type === 'error' || status.type === 'success') {
-          const enrichedPluginData = await checkIfPluginIsInstalled(pluginDetail!);
-          setPluginDetail(enrichedPluginData);
-          setCurrentActionState(null);
-          setCurrentActionMessage(null);
-          setCurrentActionProgress(0);
-          setCurrentAction(null);
-
-          // Set alert message
-          setAlertMessage(
-            status.type === 'success'
-              ? t('{{action}} completed successfully.', { action: t(currentAction ?? '') })
-              : t('Error: {{message}}', { message: status.message })
-          );
-
-          break;
-        }
-        // @todo: PluginManager ProgressResp doesn't have a percentage.
-        // if (status.percentage !== undefined) {
-        //   setCurrentActionProgress(status.percentage);
-        // }
-        setCurrentActionState(status.type);
-        setCurrentActionMessage(status.message);
-
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        status = await PluginManager.getStatus(identifier);
-      }
-    } catch (error) {
-      setCurrentActionState(null);
-      setCurrentActionMessage(null);
-      setCurrentActionProgress(0);
-      setAlertMessage(t('An unexpected error occurred: {{error}}', { error: String(error) }));
-      console.error('Error:', error);
-    }
+  const resetActionState = () => {
+    setCurrentActionState(null);
+    setCurrentActionMessage(null);
+    setCurrentActionProgress(0);
+    setCurrentAction(null);
   };
 
   useEffect(() => {
@@ -483,10 +444,88 @@ export function PluginDetail() {
   }, [repoName, pluginName, currentAction]);
 
   useEffect(() => {
-    if (currentAction) {
-      fetchStatus();
+    if (!currentAction) {
+      return;
     }
-  }, [currentAction]);
+
+    let cancelled = false;
+    let cancelSleep: (() => void) | null = null;
+    const action = currentAction;
+
+    const fetchStatus = async () => {
+      try {
+        let status = await PluginManager.getStatus(identifier);
+        if (cancelled) {
+          return;
+        }
+        if (
+          !status ||
+          (status.type === 'error' && status.message === 'No such operation in progress')
+        ) {
+          resetActionState();
+          return;
+        }
+        while (!cancelled && status) {
+          if (status.type === 'error' || status.type === 'success') {
+            const enrichedPluginData = await checkIfPluginIsInstalled(pluginDetail!);
+            if (cancelled) {
+              return;
+            }
+            setPluginDetail(enrichedPluginData);
+            resetActionState();
+
+            // Set alert message
+            setAlertMessage(
+              status.type === 'success'
+                ? t('{{action}} completed successfully.', { action: t(action) })
+                : t('Error: {{message}}', { message: status.message })
+            );
+
+            return;
+          }
+          // @todo: PluginManager ProgressResp doesn't have a percentage.
+          // if (status.percentage !== undefined) {
+          //   setCurrentActionProgress(status.percentage);
+          // }
+          setCurrentActionState(status.type);
+          setCurrentActionMessage(status.message);
+
+          await new Promise<void>(resolve => {
+            const timeout = setTimeout(() => {
+              cancelSleep = null;
+              resolve();
+            }, 1000);
+            cancelSleep = () => {
+              clearTimeout(timeout);
+              cancelSleep = null;
+              resolve();
+            };
+          });
+          if (cancelled) {
+            return;
+          }
+          status = await PluginManager.getStatus(identifier);
+        }
+        if (!cancelled) {
+          resetActionState();
+        }
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        resetActionState();
+        setAlertMessage(t('An unexpected error occurred: {{error}}', { error: String(error) }));
+        console.error('Error:', error);
+      }
+    };
+
+    fetchStatus();
+
+    return () => {
+      cancelled = true;
+      cancelSleep?.();
+    };
+  }, [currentAction, identifier]);
 
   const handleInstall = (pluginName: string, version?: string) => {
     setCurrentAction('Install');
@@ -526,7 +565,7 @@ export function PluginDetail() {
 
   const handleCancel = () => {
     PluginManager.cancel(identifier);
-    setCurrentAction(null);
+    resetActionState();
   };
 
   const handleAlertClose = () => {

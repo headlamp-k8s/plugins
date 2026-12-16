@@ -19,18 +19,24 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PluginDetail } from './Detail';
 
-const { mockFetch, mockGetStatus, mockInstall, mockList } = vi.hoisted(() => ({
-  mockFetch: vi.fn(),
-  mockGetStatus: vi.fn(),
-  mockInstall: vi.fn(),
-  mockList: vi.fn(),
-}));
+const { mockCancel, mockFetch, mockGetStatus, mockInstall, mockList, mockUninstall } = vi.hoisted(
+  () => ({
+    mockCancel: vi.fn(),
+    mockFetch: vi.fn(),
+    mockGetStatus: vi.fn(),
+    mockInstall: vi.fn(),
+    mockList: vi.fn(),
+    mockUninstall: vi.fn(),
+  })
+);
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   PluginManager: {
+    cancel: mockCancel,
     getStatus: mockGetStatus,
     install: mockInstall,
     list: mockList,
+    uninstall: mockUninstall,
   },
   Router: {
     createRouteURL: (routeName: string) => `/${routeName}`,
@@ -141,7 +147,9 @@ describe('PluginDetail', () => {
       json: async () => ({ ...pluginDetail }),
     });
     mockGetStatus.mockResolvedValue({ type: 'success', message: 'Installed' });
+    mockCancel.mockResolvedValue(undefined);
     mockInstall.mockResolvedValue(undefined);
+    mockUninstall.mockResolvedValue(undefined);
     mockList.mockResolvedValue([]);
     vi.stubGlobal('fetch', mockFetch);
   });
@@ -166,5 +174,113 @@ describe('PluginDetail', () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
       expect(mockGetStatus).toHaveBeenCalledTimes(1);
     });
+  });
+
+  const installedPlugin = {
+    folderName: 'test-plugin',
+    pluginName: 'test-plugin-pkg',
+    artifacthubVersion: '1.0.0',
+  };
+
+  it('resets the uninstall action and shows an error when status polling rejects', async () => {
+    mockList.mockResolvedValue([installedPlugin]);
+    mockGetStatus.mockRejectedValue(new Error('Timeout exceeded without a matching response'));
+
+    render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+
+    await waitFor(() => {
+      expect(mockUninstall).toHaveBeenCalledWith('test-repo_test-plugin', 'test-plugin-pkg');
+    });
+
+    // The spinner (mocked as a Cancel button) must go away and the Uninstall button must return.
+    expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(await screen.findByText(/An unexpected error occurred/)).toBeTruthy();
+  });
+
+  it('resets the uninstall action when status polling stops on a falsy response', async () => {
+    mockList.mockResolvedValue([installedPlugin]);
+    mockGetStatus
+      .mockResolvedValueOnce({ type: 'progress', message: 'Uninstalling' })
+      .mockResolvedValue(undefined);
+
+    render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('resets the uninstall action cleanly when the first status response is falsy', async () => {
+    mockList.mockResolvedValue([installedPlugin]);
+    mockGetStatus.mockResolvedValueOnce(undefined);
+
+    render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+
+    await waitFor(() => {
+      expect(mockGetStatus).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
+    });
+    expect(screen.queryByText(/An unexpected error occurred/)).toBeNull();
+  });
+
+  it('stops polling when cancelled so a stale poll cannot clobber a restarted action', async () => {
+    mockList.mockResolvedValue([installedPlugin]);
+    let resolveFirstPoll!: (value: unknown) => void;
+    mockGetStatus
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveFirstPoll = resolve;
+          })
+      )
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+    const cancelButton = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(mockGetStatus).toHaveBeenCalledTimes(1));
+
+    // Cancel the first action and immediately start a second one while the first poll is still in flight.
+    fireEvent.click(cancelButton);
+    expect(mockCancel).toHaveBeenCalledWith('test-repo_test-plugin');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await waitFor(() => expect(mockGetStatus).toHaveBeenCalledTimes(2));
+
+    // Resolving the stale first poll with undefined must not clear the newly started second action.
+    resolveFirstPoll(undefined);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull();
+  });
+
+  it('stops background polling when the component unmounts', async () => {
+    mockList.mockResolvedValue([installedPlugin]);
+    mockGetStatus.mockResolvedValue({ type: 'progress', message: 'Uninstalling' });
+
+    const { unmount } = render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+    await waitFor(() => expect(mockGetStatus).toHaveBeenCalledTimes(1));
+
+    unmount();
+    await new Promise(resolve => setTimeout(resolve, 1200));
+
+    expect(mockGetStatus).toHaveBeenCalledTimes(1);
   });
 });
