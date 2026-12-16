@@ -6,15 +6,21 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Box, CircularProgress, Grid, Link as MuiLink, Typography } from '@mui/material';
 import { ReactNode } from 'react';
+import { Trans } from 'react-i18next';
 import { useESOInstalled } from '../../hooks/useESOInstalled';
-import { ExternalSecretData, ExternalSecretDataFrom } from '../../resources/externalSecretTypes';
+import { ConditionStatus } from '../../resources/conditions';
+import {
+  ExternalSecretData,
+  ExternalSecretDataFrom,
+  formatDataFromRemoteRef,
+} from '../../resources/externalSecretTypes';
 
 interface NotInstalledBannerProps {
   isLoading?: boolean;
 }
 
 export function NotInstalledBanner({ isLoading = false }: NotInstalledBannerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   if (isLoading) {
     return (
@@ -36,15 +42,18 @@ export function NotInstalledBanner({ isLoading = false }: NotInstalledBannerProp
         </Grid>
         <Grid item>
           <Typography>
-            {t('Learn how to')}{' '}
-            <MuiLink
-              href="https://external-secrets.io/latest/introduction/getting-started/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('install')}
-            </MuiLink>{' '}
-            {t('External Secrets Operator')}
+            {/* Keep the sentence in one i18n unit so translators can place the link
+                anywhere in the translated string. <1> matches the Link child. */}
+            <Trans t={t} i18n={i18n ?? undefined} i18nKey="external-secrets.learnHowToInstall">
+              Learn how to{' '}
+              <MuiLink
+                href="https://external-secrets.io/latest/introduction/getting-started/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                install External Secrets Operator
+              </MuiLink>
+            </Trans>
           </Typography>
         </Grid>
       </Grid>
@@ -71,18 +80,23 @@ export function ESOInstallCheck({ children }: ESOInstallCheckProps) {
 }
 
 interface ReadyStatusLabelProps {
-  ready: boolean;
+  /** Undefined when the Ready condition has not been written yet. */
+  status?: ConditionStatus;
   reason?: string;
 }
 
-export function ReadyStatusLabel({ ready, reason }: ReadyStatusLabelProps) {
+export function ReadyStatusLabel({ status, reason }: ReadyStatusLabelProps) {
   const { t } = useTranslation();
 
-  return (
-    <StatusLabel status={ready ? 'success' : 'error'}>
-      {ready ? t('Ready') : reason || t('Not Ready')}
-    </StatusLabel>
-  );
+  if (status === 'True') {
+    return <StatusLabel status="success">{t('Ready')}</StatusLabel>;
+  }
+
+  if (status === 'False') {
+    return <StatusLabel status="error">{reason || t('Not Ready')}</StatusLabel>;
+  }
+
+  return <StatusLabel status="warning">{reason || t('Unknown')}</StatusLabel>;
 }
 
 interface SecretDataSectionProps {
@@ -106,7 +120,9 @@ export function SecretDataSection({ data = [], dataFrom = [] }: SecretDataSectio
     })),
     ...dataFrom.map(entry => ({
       secretKey: t('(all extracted keys)'),
-      remoteRef: entry.extract?.key || entry.find?.path || entry.find?.name?.regexp || '-',
+      remoteRef: formatDataFromRemoteRef(entry, selector =>
+        t('tags: {{tags}}', { tags: selector })
+      ),
     })),
   ];
 

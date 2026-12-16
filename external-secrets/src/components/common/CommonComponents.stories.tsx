@@ -9,11 +9,17 @@ export const NotInstalled: StoryFn = () => <NotInstalledBanner />;
 
 export const NotInstalledLoading: StoryFn = () => <NotInstalledBanner isLoading />;
 
-export const ReadyLabel: StoryFn = () => <ReadyStatusLabel ready />;
+export const ReadyLabel: StoryFn = () => <ReadyStatusLabel status="True" />;
 
 export const NotReadyLabel: StoryFn = () => (
-  <ReadyStatusLabel ready={false} reason="SecretSyncedError" />
+  <ReadyStatusLabel status="False" reason="SecretSyncedError" />
 );
+
+export const UnknownLabel: StoryFn = () => (
+  <ReadyStatusLabel status="Unknown" reason="WaitForReadiness" />
+);
+
+export const MissingReadyLabel: StoryFn = () => <ReadyStatusLabel />;
 
 export const DataMappings: StoryFn = () => (
   <SecretDataSection
@@ -21,7 +27,11 @@ export const DataMappings: StoryFn = () => (
       { secretKey: 'username', remoteRef: { key: 'prod/db', property: 'user' } },
       { secretKey: 'password', remoteRef: { key: 'prod/db', property: 'pass' } },
     ]}
-    dataFrom={[{ extract: { key: 'prod/db-extras' } }]}
+    dataFrom={[
+      { extract: { key: 'prod/db-extras' } },
+      { find: { path: 'prod/', tags: { env: 'prod', app: 'db' } } },
+      { sourceRef: { generatorRef: { kind: 'Password', name: 'db-password' } } },
+    ]}
   />
 );
 

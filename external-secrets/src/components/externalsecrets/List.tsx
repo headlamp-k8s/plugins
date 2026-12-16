@@ -17,7 +17,7 @@ export function ExternalSecretsList() {
           {
             id: 'store',
             label: t('Store'),
-            getValue: item => `${item.storeKind}/${item.storeName}`,
+            getValue: item => item.storeRef,
           },
           {
             id: 'target-secret',
@@ -38,9 +38,17 @@ export function ExternalSecretsList() {
           {
             id: 'ready',
             label: t('Ready'),
-            getValue: item => (item.ready ? t('Ready') : t('Not Ready')),
+            getValue: item => {
+              if (item.readyStatus === 'True') {
+                return t('Ready');
+              }
+              if (item.readyStatus === 'False') {
+                return t('Not Ready');
+              }
+              return t('Unknown');
+            },
             render: item => (
-              <ReadyStatusLabel ready={item.ready} reason={item.readyCondition?.reason} />
+              <ReadyStatusLabel status={item.readyStatus} reason={item.readyCondition?.reason} />
             ),
           },
           {

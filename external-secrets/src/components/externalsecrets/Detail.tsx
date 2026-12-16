@@ -29,7 +29,7 @@ export function ExternalSecretDetail(props: { namespace?: string; name?: string 
             },
             {
               name: t('Store'),
-              value: `${item.storeKind}/${item.storeName}`,
+              value: item.storeRef,
             },
             {
               name: t('Target Secret'),
@@ -47,7 +47,9 @@ export function ExternalSecretDetail(props: { namespace?: string; name?: string 
             },
             {
               name: t('Ready'),
-              value: <ReadyStatusLabel ready={item.ready} reason={item.readyCondition?.reason} />,
+              value: (
+                <ReadyStatusLabel status={item.readyStatus} reason={item.readyCondition?.reason} />
+              ),
             },
             ...(item.readyCondition?.message
               ? [

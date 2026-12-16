@@ -1,8 +1,9 @@
 import { KubeObject, KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
-import { Condition, isConditionTrue } from './conditions';
+import { Condition, ConditionStatus, getConditionStatus } from './conditions';
 import {
   ExternalSecretSpec,
   ExternalSecretStatus,
+  formatStoreRef,
   getStoreKind,
   getStoreName,
   getTargetSecretName,
@@ -51,14 +52,22 @@ export class ExternalSecret extends KubeObject<KubeExternalSecret> {
     return getStoreKind(this.spec);
   }
 
+  /** kind/name when a store is set, otherwise '-'. */
+  get storeRef(): string {
+    return formatStoreRef(this.spec);
+  }
+
   /** The name of the Kubernetes Secret this resource syncs into. */
   get targetSecretName(): string {
     return getTargetSecretName(this.spec, this.metadata.name);
   }
 
-  /** True only when the 'Ready' condition status is 'True'. */
-  get ready(): boolean {
-    return isConditionTrue(this.status?.conditions, 'Ready');
+  /**
+   * Ready condition status. Undefined when the condition is absent, which is
+   * distinct from False (failed) and Unknown (not yet decided).
+   */
+  get readyStatus(): ConditionStatus | undefined {
+    return getConditionStatus(this.status?.conditions, 'Ready');
   }
 
   /** The full Ready condition, for surfacing its reason and message. */
