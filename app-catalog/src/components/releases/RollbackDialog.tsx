@@ -81,7 +81,11 @@ export function RollbackDialog({
         </Select>
       </DialogContent>
       <DialogActions>
-        <Button variant="contained" onClick={onConfirm}>
+        <Button
+          variant="contained"
+          onClick={onConfirm}
+          disabled={!releaseHistory?.releases?.length || !revertVersion}
+        >
           Revert
         </Button>
         <Button variant="outlined" onClick={onCancel}>
