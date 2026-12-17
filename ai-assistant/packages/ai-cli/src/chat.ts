@@ -33,6 +33,7 @@ import { loadSkillsFromUrls } from './skills.js';
  * @param skillSources  Git URLs for skill sources (e.g. https://github.com/microsoft/azure-skills).
  * @param mockSkills    When true, inject a built-in mock skill set (no network needed).
  * @param mockTools     When true, inject mock Kubernetes tool results (no cluster needed).
+ * @param systemPrompt  Additional instructions for the assistant.
  */
 export async function createManager(
   providerId: string,
@@ -42,15 +43,14 @@ export async function createManager(
     skillSources?: string[];
     mockSkills?: boolean;
     mockTools?: boolean;
+    systemPrompt?: string;
   } = {}
 ): Promise<LangChainAssistantSession> {
   const toolManager = options.mockTools ? createMockKubernetesToolManager() : undefined;
-  const manager = new LangChainAssistantSession(
-    providerId,
-    config,
-    [],
-    toolManager ? { toolManager } : undefined
-  );
+  const manager = new LangChainAssistantSession(providerId, config, [], {
+    toolManager,
+    customSystemPrompt: options.systemPrompt,
+  });
   const kubectlTool = createKubectlTool({ readOnly: !options.allowMutations });
   await manager.enableDirectToolCalling([kubectlTool]);
 
