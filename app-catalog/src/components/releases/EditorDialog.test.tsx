@@ -67,6 +67,44 @@ describe('release EditorDialog', () => {
     mockEnqueueSnackbar.mockReset();
   });
 
+  it('starts a fresh upgrade draft when another release is opened', async () => {
+    const secondRelease = {
+      chart: { metadata: { name: 'redis' }, values: { replicaCount: 2 } },
+      config: { primary: true },
+    };
+    const dialog = (openEditor: boolean, isSecond = false) => (
+      <EditorDialog
+        openEditor={openEditor}
+        handleEditor={() => {}}
+        releaseName={isSecond ? 'cache' : 'web'}
+        releaseNamespace="default"
+        release={isSecond ? secondRelease : release}
+        isUpdateRelease
+        handleUpdate={() => {}}
+      />
+    );
+
+    const view = render(dialog(true));
+    fireEvent.change(await screen.findByLabelText('Release Description'), {
+      target: { value: 'upgrade web' },
+    });
+    fireEvent.mouseDown(screen.getByLabelText('Versions'));
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('1.0.1'));
+
+    view.rerender(dialog(false));
+    mockFetchChart.mockResolvedValueOnce({
+      charts: [{ name: 'example/redis', version: '2.0.0' }],
+    });
+    view.rerender(dialog(true, true));
+
+    expect(await screen.findByLabelText('Release Description')).toHaveProperty('value', '');
+    expect(mockFetchChart).toHaveBeenLastCalledWith('redis');
+    fireEvent.mouseDown(screen.getByLabelText('Versions'));
+    const versions = within(screen.getByRole('listbox'));
+    expect(versions.queryByText('1.0.1')).toBeNull();
+    expect(versions.getByText('2.0.0')).toBeTruthy();
+  });
+
   it('shows the server message when the upgrade request fails', async () => {
     mockUpgradeRelease.mockRejectedValue(
       new Error('Bad Request - chart must come from a registered repository')
