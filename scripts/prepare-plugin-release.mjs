@@ -3,12 +3,30 @@ import { mkdir, readFile, realpath, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export function isValidReleaseVersion(version) {
+  return (
+    typeof version === 'string' &&
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(version) &&
+    !version
+      .split('-')
+      .slice(1)
+      .join('-')
+      .split('.')
+      .some(part => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))
+  );
+}
+
+export function archiveFilename(packageName, version) {
+  return `${packageName.replace('@', '').replace('/', '-')}-${version}.tar.gz`;
+}
+
 export function parseReleaseInfo(plugin, pkg, lock) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(plugin)) throw new Error('Invalid top-level plugin directory');
-  if (typeof pkg?.name !== 'string' || !/^(?:@headlamp-k8s\/)?[a-z0-9][a-z0-9-]*$/.test(pkg.name)
-    || typeof pkg.version !== 'string'
-    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(pkg.version)
-    || pkg.version.split('-').slice(1).join('-').split('.').some(part => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))) {
+  if (
+    typeof pkg?.name !== 'string' ||
+    !/^(?:@headlamp-k8s\/)?[a-z0-9][a-z0-9-]*$/.test(pkg.name) ||
+    !isValidReleaseVersion(pkg.version)
+  ) {
     throw new Error('Expected a plugin package name and a release version without build metadata');
   }
   if (lock?.packages?.['']?.name !== pkg.name || lock?.packages?.['']?.version !== pkg.version) {
@@ -18,9 +36,11 @@ export function parseReleaseInfo(plugin, pkg, lock) {
     throw new Error('Plugin must use the standard build and headlamp-plugin package commands');
   }
   return {
-    plugin, version: pkg.version, packageName: pkg.name,
+    plugin,
+    version: pkg.version,
+    packageName: pkg.name,
     tag: `${plugin}-${pkg.version}`,
-    archive: `${pkg.name.replace('@', '').replace('/', '-')}-${pkg.version}.tar.gz`,
+    archive: archiveFilename(pkg.name, pkg.version),
   };
 }
 

@@ -58,7 +58,19 @@ are additional release attachments, not files inside the plugin archive.
    metadata directory, such as `ai-assistant/0.4.2-alpha/`, and snapshot the
    release documentation as usual. Add release notes and the reported
    `headlamp/plugin/archive-url` and `headlamp/plugin/archive-checksum` values
-   to `artifacthub-pkg.yml`. Open a metadata PR for review.
+   to `artifacthub-pkg.yml`. Validate the metadata against the staged draft
+   release's archive checksum and expected `.sigstore.json`/`.intoto.jsonl`
+   attachment presence before opening the metadata PR (cryptographic
+   verification still uses `cosign` and `gh attestation verify` below):
+
+   ```sh
+   node scripts/validate-artifacthub-metadata.mjs --verify-release ai-assistant/0.4.2-alpha/artifacthub-pkg.yml
+   ```
+
+   Pull requests touching `artifacthub-pkg.yml` (or `artifacthub-pkg.yaml`) also
+   run this validator automatically in CI (offline checks plus checksum
+   verification against any published GitHub release). Open a metadata PR for
+   review.
 6. Publish the verified draft when metadata and release notes are approved.
    Coordinate metadata merging and publication: Artifact Hub cannot download
    draft assets, so a metadata entry merged before publication temporarily
@@ -221,7 +233,7 @@ upstream repository. Fork signatures must not be trusted as upstream signatures.
 Run the dependency-free helper tests with:
 
 ```sh
-node --test scripts/plugin-release.test.mjs
+node --test scripts/plugin-release.test.mjs scripts/validate-artifacthub-metadata.test.mjs
 ```
 
 Tests substitute the GitHub CLI and cosign boundary while exercising real
