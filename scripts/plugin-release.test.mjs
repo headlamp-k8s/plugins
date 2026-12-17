@@ -30,8 +30,20 @@ async function fixture(t) {
   await writeFile(join(directory, info.archive), 'actual packaged plugin bytes');
   await stageRelease(root, plugin, source, directory);
   await writeFile(join(directory, `${info.archive}.intoto.jsonl`), 'provenance');
+  const tagSha = 'c'.repeat(40);
   const state = {
-    releases: [], refs: [], assets: [], nextId: 1, tagSource: source, calls: [],
+    releases: [],
+    refs: [{ ref: `refs/tags/${info.tag}`, object: { type: 'tag', sha: tagSha } }],
+    tags: {
+      [tagSha]: {
+        tag: info.tag,
+        object: { type: 'commit', sha: source },
+        verification: { verified: true, reason: 'valid' },
+      },
+    },
+    assets: [],
+    nextId: 1,
+    calls: [],
     verifySignatureFailure: false, verifyProvenanceFailure: false,
     countDownloads: false,
     intercept: () => undefined,
@@ -77,11 +89,12 @@ async function fixture(t) {
     assert.equal(args[0], 'api');
     const endpoint = args.find(arg => arg.startsWith('repos/'));
     assert.ok(endpoint.startsWith(`repos/${repository}/`));
-    if (endpoint.includes('/commits/')) return json({ sha: state.tagSource });
     if (endpoint.includes('/git/matching-refs/')) return json(state.refs);
-    if (endpoint.endsWith('/git/refs')) {
-      state.refs.push({ ref: `refs/tags/${info.tag}` });
-      return json(state.refs.at(-1));
+    if (endpoint.includes('/git/tags/')) {
+      const sha = endpoint.split('/').at(-1);
+      const tagObject = state.tags[sha];
+      if (!tagObject) throw new Error(`Unknown tag object ${sha}`);
+      return json(tagObject);
     }
     if (endpoint.endsWith('/releases?per_page=100')) return json([state.releases]);
     if (endpoint.endsWith('/releases') && args.includes('POST')) {
@@ -276,10 +289,61 @@ test('published releases are never modified', async t => {
 
 test('existing tags must identify the actual producing source commit', async t => {
   const f = await fixture(t);
-  f.state.refs.push({ ref: `refs/tags/${f.info.tag}` });
-  f.state.tagSource = 'b'.repeat(40);
+  const tagSha = f.state.refs[0].object.sha;
+  f.state.tags[tagSha].object.sha = 'b'.repeat(40);
   await assert.rejects(f.publish(), /different source commit/);
   assert.equal(f.writes().length, 0);
+});
+
+test('missing release tag is rejected with signed tag instructions', async t => {
+  const f = await fixture(t);
+  f.state.refs.length = 0;
+  await assert.rejects(f.publish(), /does not exist.*git tag -s/);
+  assert.equal(f.writes().length, 0);
+});
+
+test('lightweight release tag is rejected', async t => {
+  const f = await fixture(t);
+  f.state.refs[0].object = { type: 'commit', sha: source };
+  await assert.rejects(f.publish(), /must be a signed annotated tag/);
+  assert.equal(f.writes().length, 0);
+});
+
+for (const reason of ['unsigned', 'unknown_key']) {
+  test(`unverified annotated tag (${reason}) is rejected`, async t => {
+    const f = await fixture(t);
+    const tagSha = f.state.refs[0].object.sha;
+    f.state.tags[tagSha].verification = { verified: false, reason };
+    await assert.rejects(f.publish(), new RegExp(`not verified by GitHub.*${reason}`));
+    assert.equal(f.writes().length, 0);
+  });
+}
+
+test('nested or mismatched annotated tag object is rejected', async t => {
+  const f = await fixture(t);
+  const tagSha = f.state.refs[0].object.sha;
+  f.state.tags[tagSha].object.type = 'tag';
+  await assert.rejects(f.publish(), /different source commit/);
+  f.state.tags[tagSha].object.type = 'commit';
+  f.state.tags[tagSha].tag = 'other-plugin-1.2.3';
+  await assert.rejects(f.publish(), /does not match/);
+  assert.equal(f.writes().length, 0);
+});
+
+test('tag replaced mid-preparation is rejected', async t => {
+  const f = await fixture(t);
+  const replacementSha = 'd'.repeat(40);
+  f.state.tags[replacementSha] = {
+    tag: f.info.tag,
+    object: { type: 'commit', sha: source },
+    verification: { verified: true, reason: 'valid' },
+  };
+  f.state.intercept = (_program, args) => {
+    if (args[0] === 'release') {
+      f.state.refs[0].object.sha = replacementSha;
+    }
+  };
+  await assert.rejects(f.publish(), /Release tag changed during preparation/);
 });
 
 for (const field of ['source', 'sha256', 'archive', 'version']) {
@@ -327,7 +391,6 @@ test('ambiguous release tags are rejected', async t => {
 test('unexpected draft attachments are not overwritten or ignored', async t => {
   const f = await fixture(t);
   f.state.releases.push({ id: 123, tag_name: f.info.tag, draft: true });
-  f.state.refs.push({ ref: `refs/tags/${f.info.tag}` });
   f.state.assets.push({ id: 1, name: 'unexpected.tar.gz', state: 'uploaded', contents: Buffer.from('unexpected') });
   await assert.rejects(f.publish(), /unexpected or duplicate assets/);
   assert.equal(f.writes().length, 0);
@@ -418,4 +481,6 @@ test('workflow builds its own main commit and separates publishing privileges', 
   assert.match(workflow, /cosign-release: 'v3\.0\.6'/);
   const docs = await readFile(new URL('../docs/releases.md', import.meta.url), 'utf8');
   assert.match(docs, /Use cosign v3\.0\.6 or newer/);
+  assert.match(docs, /git tag -s /);
+  assert.match(docs, /## Verifying signed Git tags/);
 });
