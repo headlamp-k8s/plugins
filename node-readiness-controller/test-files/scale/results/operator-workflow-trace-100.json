@@ -1,0 +1,99 @@
+{
+  "workerNode": "kwok-node-0",
+  "inspectedRule": "ux-scale-1",
+  "openAndExpandMs": 5941,
+  "patchIssuedAt": "2026-12-01T06:51:58.288Z",
+  "patchToUiUpdatedMs": 15117,
+  "before": {
+    "ui": {
+      "capturedAt": "2026-12-01T06:51:57.362Z",
+      "url": "http://localhost:4467/c/kind-nrc-dev/nrc/evaluations/kwok-node-0",
+      "hasAvailable": false,
+      "hasNotAvailable": true,
+      "summaryChips": [
+        "Total: 20",
+        "Satisfied: 0",
+        "Unsatisfied: 20",
+        "readiness.k8s.io/scale-rule-5:NoSchedule",
+        "readiness.k8s.io/scale-rule-9:NoSchedule",
+        "readiness.k8s.io/scale-rule-3:NoSchedule",
+        "readiness.k8s.io/scale-rule-6:NoSchedule",
+        "readiness.k8s.io/scale-rule-18:NoSchedule",
+        "+15 more",
+        "readiness.k8s.io/scale-rule-5:NoSchedule",
+        "readiness.k8s.io/scale-rule-9:NoSchedule",
+        "readiness.k8s.io/scale-rule-3:NoSchedule"
+      ],
+      "inspectedRuleExpanded": true,
+      "inspectedRuleHeaderText": "ux-scale-1EnforcementcontinuousStatusUnsatisfiedTaintreadiness.k8s.io/scale-rule-1:NoScheduleConditions0/1",
+      "inspectedRuleDrawerText": "⏳ Blocked at Last Evaluation1m 54sConditionsNotSatisfiedVisit ruleTaint \"readiness.k8s.io/scale-rule-1\" is active. Unsatisfied condition(s): network.k8s.io/CalicoReady (current=False, required=True).Lifecycle Timestamps2h2hFirst Evaluated At:2hLast Evaluated At:2hTaint Observed At:2hReadiness Conditions Breakdown (1)Condition TypeSatisfiedCurrent StatusRequired StatusDefault Statusnetwork.k8s.io/CalicoReadyUnsatisfiedFalseTrueFalse"
+    },
+    "k8sApi": {
+      "capturedAt": "2026-12-01T06:51:58.272Z",
+      "nodeConditionCalicoReady": {
+        "status": "False",
+        "reason": "CalicoNotReady",
+        "lastTransitionTime": "2026-12-01T04:06:28Z"
+      },
+      "nodeTaintsCount": 21,
+      "nreResourceVersion": "12060800",
+      "nreState": "NotAvailable",
+      "nreRuleCount": 20,
+      "inspectedRule": {
+        "ruleName": "ux-scale-1",
+        "ruleStatus": "Unsatisfied",
+        "taintStatus": "Present",
+        "taintKey": "readiness.k8s.io/scale-rule-1",
+        "reason": "ConditionsNotSatisfied",
+        "lastEvaluatedAt": "2026-12-01T04:08:08Z",
+        "conditions": [
+          {
+            "type": "network.k8s.io/CalicoReady",
+            "currentStatus": "False",
+            "requiredStatus": "True"
+          }
+        ]
+      }
+    }
+  },
+  "after": {
+    "ui": {
+      "capturedAt": "2026-12-01T06:52:13.447Z",
+      "url": "http://localhost:4467/c/kind-nrc-dev/nrc/evaluations/kwok-node-0",
+      "hasAvailable": true,
+      "hasNotAvailable": false,
+      "summaryChips": ["Total: 20", "Satisfied: 20", "Unsatisfied: 0", "2h 45m", "NodeReady"],
+      "inspectedRuleExpanded": true,
+      "inspectedRuleHeaderText": "ux-scale-1EnforcementcontinuousStatusSatisfiedTaint—Conditions1/1",
+      "inspectedRuleDrawerText": "⏱️ Unblock Duration2h 45mNodeReadyVisit ruleAll conditions satisfied and taint \"readiness.k8s.io/scale-rule-1\" is absent.Lifecycle Timestamps2h2hFirst Evaluated At:2hLast Evaluated At:0sTaint Observed At:2hTaint Removed At:0sReadiness Conditions Breakdown (1)Condition TypeSatisfiedCurrent StatusRequired StatusDefault Statusnetwork.k8s.io/CalicoReadySatisfiedTrueTrueFalse"
+    },
+    "k8sApi": {
+      "capturedAt": "2026-12-01T06:52:14.512Z",
+      "nodeConditionCalicoReady": {
+        "status": "True",
+        "reason": "CalicoReady",
+        "lastTransitionTime": "2026-12-01T06:51:58Z"
+      },
+      "nodeTaintsCount": 1,
+      "nreResourceVersion": "12064566",
+      "nreState": "Available",
+      "nreRuleCount": 20,
+      "inspectedRule": {
+        "ruleName": "ux-scale-1",
+        "ruleStatus": "Satisfied",
+        "taintStatus": "Absent",
+        "taintKey": "readiness.k8s.io/scale-rule-1",
+        "reason": "NodeReady",
+        "lastEvaluatedAt": "2026-12-01T06:52:13Z",
+        "taintRemovedAt": "2026-12-01T06:52:13Z",
+        "conditions": [
+          {
+            "type": "network.k8s.io/CalicoReady",
+            "currentStatus": "True",
+            "requiredStatus": "True"
+          }
+        ]
+      }
+    }
+  }
+}
