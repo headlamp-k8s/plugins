@@ -69,6 +69,7 @@ export interface AppliedResource {
 export interface SpecStep {
   name?: string;
   type: string;
+  forEach?: object;
   subSteps?: SpecStep[];
 }
 
@@ -190,7 +191,9 @@ export function getStepRows(app: KubeVelaApplication): StepRow[] {
   const steps = addPendingSteps(specSteps, app.status?.workflow?.steps ?? []);
 
   return steps.flatMap(({ subSteps, ...step }) => {
-    const specSubSteps = specSteps.find(specStep => specStep.name === step.name)?.subSteps ?? [];
+    const specStep = specSteps.find(({ name }) => name === step.name);
+    // A forEach group reports its sub-steps under per-item names, so the spec names never match.
+    const specSubSteps = specStep?.forEach ? [] : specStep?.subSteps ?? [];
     return [
       { ...step, isSubStep: false },
       ...addPendingSteps(specSubSteps, subSteps ?? []).map(subStep => ({

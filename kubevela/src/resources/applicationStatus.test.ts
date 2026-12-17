@@ -91,6 +91,39 @@ describe('getStepRows', () => {
     ]);
   });
 
+  it('does not add the spec sub-steps of a forEach group as pending', () => {
+    const rows = getStepRows(
+      makeApp({
+        spec: {
+          workflow: {
+            steps: [
+              {
+                name: 'rollout',
+                type: 'step-group',
+                forEach: { items: ['a'] },
+                subSteps: [{ name: 'deploy', type: 'apply-object' }],
+              },
+            ],
+          },
+        },
+        status: {
+          workflow: {
+            steps: [
+              {
+                id: 'a',
+                name: 'rollout',
+                phase: 'succeeded',
+                subSteps: [{ id: 'b', name: 'rollout-0-deploy', phase: 'succeeded' }],
+              },
+            ],
+          },
+        },
+      })
+    );
+
+    expect(rows.map(row => row.name)).toEqual(['rollout', 'rollout-0-deploy']);
+  });
+
   it('returns no rows before the workflow starts', () => {
     expect(getStepRows(makeApp({}))).toEqual([]);
   });
