@@ -26,6 +26,13 @@
 /** Kubernetes Job default for spec.backoffLimit. */
 export const DEFAULT_JOB_BACKOFF_LIMIT = 6;
 
+/**
+ * Kubernetes defaults spec.parallelism and spec.completions to 1 for a Job
+ * that sets neither. An explicit 0 is valid: parallelism 0 pauses the Job.
+ */
+export const DEFAULT_JOB_PARALLELISM = 1;
+export const DEFAULT_JOB_COMPLETIONS = 1;
+
 /** KEDA default for ScaledJob successfulJobsHistoryLimit and failedJobsHistoryLimit. */
 export const DEFAULT_JOBS_HISTORY_LIMIT = 100;
 
@@ -34,6 +41,14 @@ export const DEFAULT_COOLDOWN_PERIOD = 300;
 
 export function jobBackoffLimitOrDefault(backoffLimit?: number): number {
   return backoffLimit ?? DEFAULT_JOB_BACKOFF_LIMIT;
+}
+
+export function jobParallelismOrDefault(parallelism?: number): number {
+  return parallelism ?? DEFAULT_JOB_PARALLELISM;
+}
+
+export function jobCompletionsOrDefault(completions?: number): number {
+  return completions ?? DEFAULT_JOB_COMPLETIONS;
 }
 
 export function jobsHistoryLimitOrDefault(historyLimit?: number): number {
