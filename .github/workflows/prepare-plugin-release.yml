@@ -7,6 +7,11 @@ on:
         description: 'Top-level plugin directory; its committed package.json supplies the version'
         type: string
         required: true
+      expected_source:
+        description: 'Optional 40-character main commit SHA; rejects if main moved or the pre-created draft is missing'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
       attestations: write
     env:
       PLUGIN: ${{ inputs.plugin }}
+      EXPECTED_SOURCE: ${{ inputs.expected_source }}
     steps:
       - name: Require the trusted workflow source
         if: github.ref != 'refs/heads/main'
@@ -47,7 +53,7 @@ jobs:
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node scripts/prepare-plugin-release.mjs validate "$PLUGIN" "$RUNNER_TEMP/plugin-release"
+          node scripts/prepare-plugin-release.mjs validate "$PLUGIN" "$RUNNER_TEMP/plugin-release" "$GITHUB_SHA"
 
       - name: Build and package once
         shell: bash
@@ -119,6 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLUGIN: ${{ inputs.plugin }}
+          EXPECTED_SOURCE: ${{ inputs.expected_source }}
         run: |
           node scripts/publish-plugin-release.mjs "$RUNNER_TEMP/plugin-release" | tee "$RUNNER_TEMP/release-summary.txt"
           cat "$RUNNER_TEMP/release-summary.txt" >> "$GITHUB_STEP_SUMMARY"

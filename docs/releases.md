@@ -14,8 +14,22 @@ are additional release attachments, not files inside the plugin archive.
 1. Prepare and merge the plugin source and version bump into `main`. Update both
    the plugin's `package.json` and `package-lock.json`. Do not calculate the
    release checksum from a separate local build.
-2. Create and push a cryptographically signed annotated Git tag at that `main`
-   commit using a GPG or SSH signing key registered on GitHub:
+2. Start the release locally with the launcher script (using a GPG or SSH
+   signing key registered on GitHub):
+
+   ```sh
+   node scripts/start-plugin-release.mjs <plugin> [remote]
+   ```
+
+   `remote` defaults to `origin` (pass `upstream` if your `origin` is a fork).
+   The launcher fetches `main`, creates and pushes a signed
+   `<plugin>-<version>` annotated tag, verifies its signature on GitHub, creates
+   the draft release, and dispatches **Prepare signed plugin release** on `main`
+   with `expected_source` pinned to that commit SHA so the workflow fails closed
+   if `main` advances before dispatch.
+
+   To run those steps manually instead, create and push the signed annotated Git
+   tag at that `main` commit:
 
    ```sh
    git fetch origin main
@@ -24,28 +38,28 @@ are additional release attachments, not files inside the plugin archive.
    ```
 
    For example, `git tag -s plugin-catalog-0.5.0 origin/main -m "plugin-catalog 0.5.0"`.
-   The publishing job requires this tag to already exist, point directly to the
-   workflow's `main` commit, and verify cleanly on GitHub (`Verified`).
-3. Select **Prepare signed plugin release** in Actions, choose `main`, and enter
-   the top-level plugin directory, for example `ai-assistant`. The workflow
-   derives the version and archive name from the committed package metadata.
-4. Actions checks out the exact workflow commit, installs with `npm ci`, builds,
+   Then select **Prepare signed plugin release** in Actions, choose `main`, and
+   enter the top-level plugin directory, for example `ai-assistant`. In either
+   flow, the publishing job requires the signed tag to already exist, point
+   directly to the workflow's `main` commit, and verify cleanly on GitHub
+   (`Verified`).
+3. Actions checks out the exact workflow commit, installs with `npm ci`, builds,
    and runs the existing `npm run package` command. It attests that archive in
    the producing job, then passes the archive and provenance to a separate
    publishing job. It accepts neither arbitrary source refs nor prebuilt uploads
    as inputs.
-5. The publishing job verifies the signed release tag and the provenance's
+4. The publishing job verifies the signed release tag and the provenance's
    workflow identity and source commit, signs the archive, and attaches the
-   release assets to a **draft** release for that tag:
+   release assets to the **draft** release for that tag:
    - `<package>.tar.gz`
    - `<package>.tar.gz.sigstore.json`
    - `<package>.tar.gz.intoto.jsonl`
-6. After the run succeeds, use its summary to prepare the existing versioned
+5. After the run succeeds, use its summary to prepare the existing versioned
    metadata directory, such as `ai-assistant/0.4.2-alpha/`, and snapshot the
    release documentation as usual. Add release notes and the reported
    `headlamp/plugin/archive-url` and `headlamp/plugin/archive-checksum` values
    to `artifacthub-pkg.yml`. Open a metadata PR for review.
-7. Publish the verified draft when metadata and release notes are approved.
+6. Publish the verified draft when metadata and release notes are approved.
    Coordinate metadata merging and publication: Artifact Hub cannot download
    draft assets, so a metadata entry merged before publication temporarily
    points to an unavailable archive.

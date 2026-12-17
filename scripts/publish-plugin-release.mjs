@@ -4,16 +4,20 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { releaseInfo } from './prepare-plugin-release.mjs';
+import { assertExpectedSource, releaseInfo } from './prepare-plugin-release.mjs';
 
 export function command(program, args) {
   return execFileSync(program, args, { maxBuffer: 128 * 1024 * 1024, timeout: 300_000 });
 }
 
-export async function publishRelease({ root, directory, plugin, repository, source }, run = command) {
+export async function publishRelease(
+  { root, directory, plugin, repository, source, expectedSource = '' },
+  run = command
+) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !/^[a-f0-9]{40}$/.test(source)) {
     throw new Error('Expected GITHUB_REPOSITORY and the workflow source SHA');
   }
+  assertExpectedSource(source, expectedSource);
   const info = await releaseInfo(root, plugin);
   const recorded = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'));
   const archivePath = join(directory, info.archive);
@@ -76,6 +80,9 @@ export async function publishRelease({ root, directory, plugin, repository, sour
   };
   const tagSha = verifySignedTag();
   if (!release) {
+    if (expectedSource) {
+      throw new Error(`Expected pre-existing draft release ${info.tag} for expected_source ${expectedSource}`);
+    }
     release = api('--method', 'POST', `${endpoint}/releases`,
       '-f', `tag_name=${info.tag}`, '-f', `target_commitish=${source}`, '-f', `name=${info.tag}`,
       '-F', 'draft=true', '-f', 'make_latest=false',
@@ -171,6 +178,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await publishRelease({
       root: process.cwd(), directory: process.argv[2], plugin: process.env.PLUGIN,
       repository: process.env.GITHUB_REPOSITORY, source: process.env.GITHUB_SHA,
+      expectedSource: process.env.EXPECTED_SOURCE ?? '',
     });
   } catch (error) {
     console.error(error);
