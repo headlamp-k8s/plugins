@@ -262,7 +262,7 @@ function SyncAction(props) {
           const get = resource.constructor.apiEndpoint.get;
           let isResourceSynced = false;
           get(resource.metadata.namespace, resource.metadata.name, newResource => {
-            if (newResource.status.lastHandledReconcileAt === date && !isResourceSynced) {
+            if (newResource?.status?.lastHandledReconcileAt === date && !isResourceSynced) {
               enqueueSnackbar(t('Successfully synced {{name}}', { name: resource.metadata.name }), {
                 variant: 'success',
               });
@@ -305,7 +305,7 @@ function SyncWithSourceAction(props) {
           const get = (source.constructor as any).apiEndpoint.get;
           let isSourceSynced = false;
           get(source.metadata.namespace, source.metadata.name, newSource => {
-            if (newSource.status.lastHandledReconcileAt === date && !isSourceSynced) {
+            if (newSource?.status?.lastHandledReconcileAt === date && !isSourceSynced) {
               enqueueSnackbar(
                 t('Successfully synced source {{name}}', { name: source.metadata.name }),
                 {
@@ -323,7 +323,7 @@ function SyncWithSourceAction(props) {
                 const getResource = resource.constructor.apiEndpoint.get;
                 let isResourceSynced = false;
                 getResource(resource.metadata.namespace, resource.metadata.name, newResource => {
-                  if (newResource.status.lastHandledReconcileAt === date && !isResourceSynced) {
+                  if (newResource?.status?.lastHandledReconcileAt === date && !isResourceSynced) {
                     enqueueSnackbar(
                       t('Successfully synced {{name}}', { name: resource.metadata.name }),
                       {
@@ -362,35 +362,29 @@ function SyncWithoutSourceAction(props) {
       description={t('Sync without source')}
       onClick={() => {
         const date = new Date().toISOString();
+        enqueueSnackbar(t('Starting sync for {{name}}', { name: resource.metadata.name }), {
+          variant: 'info',
+        });
         syncRequest(resource, enqueueSnackbar, date).then(() => {
-          const date = new Date().toISOString();
-          enqueueSnackbar(t('Starting sync for {{name}}', { name: resource.metadata.name }), {
-            variant: 'info',
-          });
-          syncRequest(resource, enqueueSnackbar, date).then(() => {
-            const get = resource.constructor.apiEndpoint.get;
-            let isResourceSynced = false;
-            get(resource.metadata.namespace, resource.metadata.name, newResource => {
-              if (newResource.status.lastHandledReconcileAt === date && !isResourceSynced) {
-                enqueueSnackbar(
-                  t('Successfully synced {{name}}', { name: resource.metadata.name }),
-                  {
-                    variant: 'success',
-                  }
-                );
-                isResourceSynced = true;
+          const get = resource.constructor.apiEndpoint.get;
+          let isResourceSynced = false;
+          get(resource.metadata.namespace, resource.metadata.name, newResource => {
+            if (newResource?.status?.lastHandledReconcileAt === date && !isResourceSynced) {
+              enqueueSnackbar(t('Successfully synced {{name}}', { name: resource.metadata.name }), {
+                variant: 'success',
+              });
+              isResourceSynced = true;
+            }
+          }).catch(error => {
+            enqueueSnackbar(
+              t('Failed to sync {{name}}: {{error}}', {
+                name: resource.metadata.name,
+                error: formatError(error),
+              }),
+              {
+                variant: 'error',
               }
-            }).catch(error => {
-              enqueueSnackbar(
-                t('Failed to sync {{name}}: {{error}}', {
-                  name: resource.metadata.name,
-                  error: formatError(error),
-                }),
-                {
-                  variant: 'error',
-                }
-              );
-            });
+            );
           });
         });
       }}
