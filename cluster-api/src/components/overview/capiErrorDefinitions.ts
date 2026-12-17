@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { hasPausedAnnotation } from '../../resources/common';
+
 export interface CapiErrorDefinition {
   id: string;
   title: string;
@@ -511,10 +513,7 @@ sudo ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
     matcher: {
       kinds: ['Machine'],
       customMatcher: (resource: any) => {
-        return (
-          resource.metadata?.annotations?.['cluster.x-k8s.io/paused'] ||
-          resource.status?.deletionTimestamp !== undefined
-        );
+        return hasPausedAnnotation(resource) || resource.status?.deletionTimestamp !== undefined;
       },
     },
     solution: {
@@ -554,7 +553,7 @@ sudo ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
     matcher: {
       kinds: ['Cluster', 'MachineDeployment', 'KubeadmControlPlane'],
       customMatcher: (resource: any) => {
-        return resource.metadata?.annotations?.['cluster.x-k8s.io/paused'] === 'true';
+        return hasPausedAnnotation(resource);
       },
     },
     solution: {

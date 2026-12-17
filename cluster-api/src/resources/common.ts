@@ -227,3 +227,21 @@ export function formatDeletionTimeout(
   if (v1beta1Value !== undefined) return String(v1beta1Value);
   return undefined;
 }
+
+/** Cluster API annotation key that pauses reconciliation when present. */
+export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
+
+/**
+ * Checks whether a resource has the Cluster API paused annotation.
+ * Upstream Cluster API treats the resource as paused whenever the annotation key
+ * is present, regardless of its value (including empty string).
+ *
+ * @param resource - Kubernetes resource with optional metadata annotations.
+ * @returns True when the paused annotation key is present with a non-nullish value.
+ */
+export function hasPausedAnnotation(resource?: {
+  metadata?: { annotations?: Record<string, string | null | undefined> };
+}): boolean {
+  const value = resource?.metadata?.annotations?.[PAUSED_ANNOTATION];
+  return value !== undefined && value !== null;
+}

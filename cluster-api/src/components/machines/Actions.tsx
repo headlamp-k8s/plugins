@@ -19,6 +19,7 @@ import { ActionButton, ConfirmButton } from '@kinvolk/headlamp-plugin/lib/compon
 import { useSnackbar } from 'notistack';
 import React from 'react';
 import { useHistory } from 'react-router-dom';
+import { hasPausedAnnotation } from '../../resources/common';
 import { Machine } from '../../resources/machine';
 import { getErrorMessage, PauseReconciliationAction, ResumeReconciliationAction } from '../actions';
 
@@ -27,7 +28,7 @@ import { getErrorMessage, PauseReconciliationAction, ResumeReconciliationAction 
  * Checks the upstream annotation rather than spec.paused.
  */
 function isMachinePaused(machine: Machine): boolean {
-  return machine.metadata?.annotations?.['cluster.x-k8s.io/paused'] === 'true';
+  return hasPausedAnnotation(machine);
 }
 
 export function ViewNodeAction({
