@@ -26,8 +26,14 @@ import { Box } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { useCertManagerInstalled } from '../../hooks/useCertManagerInstalled';
 import { Certificate } from '../../resources/certificate';
-import { IssuerRef, NotInstalledBanner, StringArray } from '../common/CommonComponents';
+import {
+  ConditionsTable,
+  IssuerRef,
+  NotInstalledBanner,
+  StringArray,
+} from '../common/CommonComponents';
 import { CertificateExpiryLabel } from './CertificateExpiryLabel';
+import { failureRows } from './failureRows';
 
 export function CertificateDetail() {
   const { t } = useTranslation();
@@ -306,9 +312,16 @@ export function CertificateDetail() {
                               item.status?.nextPrivateKeySecretName || '-'
                             ),
                         },
+                        ...failureRows(item.status, t),
                       ]}
                     />
                   </SectionBox>
+                ),
+              },
+              {
+                id: 'Conditions',
+                section: !!item.status?.conditions?.length && (
+                  <ConditionsTable conditions={item.status.conditions} />
                 ),
               },
             ]
