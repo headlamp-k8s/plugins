@@ -31,6 +31,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useKyvernoConfig } from '../config';
+import { isEnforcing } from '../resources/failureAction';
 import { KyvernoClusterPolicy, KyvernoPolicy } from '../resources/kyvernoPolicy';
 import { ClusterPolicyReport, PolicyReport, PolicyResultStatus } from '../resources/policyReport';
 import { MetricCard } from './common';
@@ -97,8 +98,8 @@ export function Dashboard() {
     }
 
     const totalPolicies = (clusterPolicies?.length || 0) + (policies?.length || 0);
-    const enforceCount = [...(clusterPolicies || []), ...(policies || [])].filter(
-      p => p.validationFailureAction === 'Enforce'
+    const enforceCount = [...(clusterPolicies || []), ...(policies || [])].filter(p =>
+      isEnforcing(p.validationFailureAction)
     ).length;
     const auditCount = totalPolicies - enforceCount;
     const total = counts.pass + counts.fail + counts.warn + counts.error + counts.skip;
