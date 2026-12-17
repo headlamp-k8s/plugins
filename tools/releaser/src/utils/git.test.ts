@@ -147,11 +147,15 @@ describe('git utilities', () => {
   });
 
   describe('createReleaseTag', () => {
-    it('should create an annotated tag', () => {
+    it('should create a signed annotated tag', () => {
       vi.mocked(child_process.execFileSync).mockReturnValue('');
       const tag = createReleaseTag('my-plugin', '1.2.3');
       expect(tag).toBe('my-plugin-1.2.3');
-      expect(child_process.execFileSync).toHaveBeenCalledWith('git', ['tag', '-a', 'my-plugin-1.2.3', '-m', 'my-plugin 1.2.3'], expect.anything());
+      expect(child_process.execFileSync).toHaveBeenCalledWith(
+        'git',
+        ['tag', '-s', 'my-plugin-1.2.3', '-m', 'my-plugin 1.2.3'],
+        expect.objectContaining({ stdio: 'inherit' }),
+      );
     });
   });
 
