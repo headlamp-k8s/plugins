@@ -85,6 +85,7 @@
   "Chart": "Chart",
   "Updated": "Updated",
   "Error fetching chart versions: {{ message }}": "Error fetching chart versions: {{ message }}",
+  "Some chart versions could not be refreshed. Cached versions are still available.": "Some chart versions could not be refreshed. Cached versions are still available.",
   "Error upgrading release {{ releaseName }} {{ message }}": "Error upgrading release {{ releaseName }} {{ message }}",
   "Error upgrading release {{ releaseName }}": "Error upgrading release {{ releaseName }}",
   "Release {{ releaseName }} upgraded successfully": "Release {{ releaseName }} upgraded successfully",
