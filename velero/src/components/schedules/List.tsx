@@ -51,8 +51,13 @@ function ScheduleListContent() {
   const [namespacesList] = K8s.ResourceClasses.Namespace.useList({ cluster });
   const namespaces = namespacesList ? namespacesList.map(ns => ns.getName()) : [];
 
-  const errorMessage = schedulesError?.message ?? backupsError?.message;
-  const tableData = backupsLoading || schedules === null ? null : schedules;
+  const errorMessage = schedulesError?.message;
+  const tableData = schedules;
+  const backupsFallback = backupsError ? 'Unavailable' : backupsLoading ? 'Loading…' : null;
+  const getLatestBackup = (schedule: VeleroSchedule) =>
+    backupsError
+      ? undefined
+      : latestBackupBySchedule.get(scheduleBackupLookupKey(schedule.cluster, schedule.getName()));
 
   const handleCreateSchedule = async (values: ScheduleCreateInput) => {
     const body = {
@@ -148,9 +153,10 @@ function ScheduleListContent() {
           id: 'next-run',
           label: 'Next run',
           getValue: (schedule: VeleroSchedule) => {
-            const last = latestBackupBySchedule.get(
-              scheduleBackupLookupKey(schedule.cluster, schedule.getName())
-            );
+            if (!backupsError && backupsLoading) {
+              return 'Loading…';
+            }
+            const last = getLatestBackup(schedule);
             return schedule.isActivelyScheduling
               ? formatNextScheduledRun(
                   schedule.cronSchedule,
@@ -169,13 +175,12 @@ function ScheduleListContent() {
           id: 'last-backup',
           label: 'Last backup',
           getValue: (schedule: VeleroSchedule) =>
-            latestBackupBySchedule.get(
-              scheduleBackupLookupKey(schedule.cluster, schedule.getName())
-            )?.name ?? 'None',
+            backupsFallback ?? getLatestBackup(schedule)?.name ?? 'None',
           render: (schedule: VeleroSchedule) => {
-            const last = latestBackupBySchedule.get(
-              scheduleBackupLookupKey(schedule.cluster, schedule.getName())
-            );
+            if (backupsFallback) {
+              return backupsFallback;
+            }
+            const last = getLatestBackup(schedule);
             if (!last) {
               return 'None';
             }
@@ -194,13 +199,12 @@ function ScheduleListContent() {
           id: 'last-status',
           label: 'Last status',
           getValue: (schedule: VeleroSchedule) =>
-            latestBackupBySchedule.get(
-              scheduleBackupLookupKey(schedule.cluster, schedule.getName())
-            )?.phase ?? 'N/A',
+            backupsFallback ?? getLatestBackup(schedule)?.phase ?? 'N/A',
           render: (schedule: VeleroSchedule) => {
-            const phase = latestBackupBySchedule.get(
-              scheduleBackupLookupKey(schedule.cluster, schedule.getName())
-            )?.phase;
+            if (backupsFallback) {
+              return backupsFallback;
+            }
+            const phase = getLatestBackup(schedule)?.phase;
             if (!phase) {
               return 'N/A';
             }
