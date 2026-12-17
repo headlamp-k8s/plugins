@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { releaseInfo, stageRelease } from './prepare-plugin-release.mjs';
+import { assertExpectedSource, releaseInfo, stageRelease } from './prepare-plugin-release.mjs';
 import { publishRelease } from './publish-plugin-release.mjs';
 
 const source = 'a'.repeat(40);
@@ -478,9 +478,57 @@ test('workflow builds its own main commit and separates publishing privileges', 
   const build = workflow.split('  build:')[1].split('  publish:')[0];
   assert.ok(!build.includes('contents: write'));
   assert.match(workflow, /publish:\n\s+needs: build/);
+  assert.match(workflow, /expected_source:\n[\s\S]*required: false/);
+  assert.match(workflow, /EXPECTED_SOURCE: \$\{\{ inputs\.expected_source \}\}/);
+  assert.equal((workflow.match(/EXPECTED_SOURCE: \$\{\{ inputs\.expected_source \}\}/g) ?? []).length, 2);
+  assert.match(workflow, /prepare-plugin-release\.mjs validate "\$PLUGIN" "\$RUNNER_TEMP\/plugin-release" "\$GITHUB_SHA"/);
   assert.match(workflow, /cosign-release: 'v3\.0\.6'/);
   const docs = await readFile(new URL('../docs/releases.md', import.meta.url), 'utf8');
   assert.match(docs, /Use cosign v3\.0\.6 or newer/);
   assert.match(docs, /git tag -s /);
   assert.match(docs, /## Verifying signed Git tags/);
+});
+
+test('expected_source enforces exact main commit parity and pre-existing draft', async t => {
+  assert.doesNotThrow(() => assertExpectedSource(source, ''));
+  assert.doesNotThrow(() => assertExpectedSource(source, source));
+  assert.throws(() => assertExpectedSource(source, 'not-a-sha'), /40-character/);
+  assert.throws(() => assertExpectedSource(source, 'b'.repeat(40)), /does not match expected_source/);
+
+  const f1 = await fixture(t);
+  await assert.rejects(
+    publishRelease(
+      {
+        root: f1.root, directory: f1.directory, plugin: f1.plugin,
+        repository, source, expectedSource: 'b'.repeat(40),
+      },
+      f1.run
+    ),
+    /does not match expected_source/
+  );
+  assert.equal(f1.state.calls.length, 0);
+
+  const f2 = await fixture(t);
+  await assert.rejects(
+    publishRelease(
+      {
+        root: f2.root, directory: f2.directory, plugin: f2.plugin,
+        repository, source, expectedSource: source,
+      },
+      f2.run
+    ),
+    /Expected pre-existing draft release/
+  );
+  assert.equal(f2.state.releases.length, 0);
+
+  const f3 = await fixture(t);
+  f3.state.releases.push({ id: 123, tag_name: f3.info.tag, draft: true });
+  await publishRelease(
+    {
+      root: f3.root, directory: f3.directory, plugin: f3.plugin,
+      repository, source, expectedSource: source,
+    },
+    f3.run
+  );
+  assert.equal(f3.state.assets.length, 3);
 });
