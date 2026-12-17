@@ -69,12 +69,6 @@ export default function ObservabilityPanel() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (loggersStatus === 'error' && loggersError) {
-      setActionError(`Failed to fetch available loggers: ${loggersError}`);
-    }
-  }, [loggersStatus, loggersError]);
-
   // Local state for toggles (defaults to false)
   const [toggleStates, setToggleStates] = useState<Partial<Record<ToggleEndpoint, boolean>>>({});
 
@@ -84,6 +78,16 @@ export default function ObservabilityPanel() {
     setActionError(null);
     setActionSuccess(null);
   }, [selectedPodName]);
+
+  useEffect(() => {
+    if (loggersStatus === 'error' && loggersError) {
+      setActionError(`Failed to fetch available loggers: ${loggersError}`);
+    } else if (loggersStatus === 'success') {
+      setActionError(prev =>
+        prev?.startsWith('Failed to fetch available loggers:') ? null : prev
+      );
+    }
+  }, [loggersStatus, loggersError]);
 
   if (podError) {
     return (
