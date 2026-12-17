@@ -69,7 +69,7 @@ program.command('release')
   .action(releasePlugin);
 
 program.command('tag')
-  .description('Create an annotated git tag for a plugin version')
+  .description('Create a signed annotated git tag for a plugin version')
   .argument('<plugin>', 'Plugin name (directory name)')
   .argument('[version]', 'Tag version (e.g., 0.2.0) - if not provided, uses version from package.json')
   .action(tagPlugin);

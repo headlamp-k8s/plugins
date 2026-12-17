@@ -9,7 +9,7 @@ For releasing a plugin, please read the [Workflow for Releasing a Plugin](#workf
 - **List plugins**: Discover all plugins in the workspace
 - **Version management**: Update plugin versions with automatic npm install and git commits
 - **Package creation**: Build plugin tarballs using the plugin's package script
-- **Git tagging**: Create annotated git tags for plugin versions
+- **Git tagging**: Create signed annotated git tags for plugin versions
 - **GitHub releases**: Create draft releases and upload tarballs to GitHub
 - **ArtifactHub support**: Create and update `artifacthub-pkg.yml` files with correct URLs and checksums
 
@@ -133,10 +133,10 @@ plugin-releaser artifacthub prometheus 0.7.0         # Updates with specific ver
 ### Create git tag
 
 ```bash
-# Create an annotated git tag using version from package.json
+# Create a signed annotated git tag using version from package.json
 plugin-releaser tag <plugin-name>
 
-# Create an annotated git tag for a specific version
+# Create a signed annotated git tag for a specific version
 plugin-releaser tag <plugin-name> <version>
 
 # Examples
@@ -145,8 +145,8 @@ plugin-releaser tag prometheus 0.7.0                 # Creates tag for specific 
 ```
 
 This will:
-- Create an annotated git tag with format `<plugin-name>-<version>`
-- Add annotation message: `"Release <plugin-name> <version>"`
+- Create a signed annotated git tag (`git tag -s`) with format `<plugin-name>-<version>`
+- Add annotation message: `"<plugin-name> <version>"`
 - Validate the version format (semantic versioning)
 - Display helpful tip about pushing tags to remote
 
@@ -277,7 +277,7 @@ Here's the typical workflow for releasing a plugin:
    ```
 
    This will:
-   - Create an annotated git tag `my-plugin-1.2.0`
+   - Create a signed annotated git tag `my-plugin-1.2.0`
    - Push the tag to the remote repository
    - Publish the GitHub release for the respective tag
 
