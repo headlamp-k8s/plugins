@@ -15,6 +15,7 @@
  */
 
 import type { KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import type { KnativeListRouteName } from '../../navigation';
 import { ConditionedKnativeCustomResource, type ConditionedStatus } from './conditionedResource';
 import { getServingLabel } from './resourceData';
 import type { Container } from './revision';
@@ -44,6 +45,24 @@ export class KnativeConfiguration extends ConditionedKnativeCustomResource<Knati
   static apiName = 'configurations';
   static apiVersion = 'serving.knative.dev/v1';
   static isNamespaced = true;
+
+  /**
+   * The plugin route that shows one Configuration.
+   *
+   * @returns The route name.
+   */
+  static get detailsRoute(): string {
+    return 'knativeConfigurationDetails';
+  }
+
+  /**
+   * The plugin route that lists Configurations.
+   *
+   * @returns The route name.
+   */
+  static get listRoute(): KnativeListRouteName {
+    return 'knativeConfigurations';
+  }
 
   get parentService(): string | undefined {
     return getServingLabel(this.metadata, 'serving.knative.dev/service');

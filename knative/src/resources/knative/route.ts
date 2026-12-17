@@ -15,6 +15,7 @@
  */
 
 import type { KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import type { KnativeListRouteName } from '../../navigation';
 import { ConditionedKnativeCustomResource, type ConditionedStatus } from './conditionedResource';
 import type { Traffic } from './kservice';
 import { getServingLabel } from './resourceData';
@@ -35,6 +36,24 @@ export class KnativeRoute extends ConditionedKnativeCustomResource<KnativeRouteR
   static apiName = 'routes';
   static apiVersion = 'serving.knative.dev/v1';
   static isNamespaced = true;
+
+  /**
+   * The plugin route that shows one Route.
+   *
+   * @returns The route name.
+   */
+  static get detailsRoute(): string {
+    return 'knativeRouteDetails';
+  }
+
+  /**
+   * The plugin route that lists Routes.
+   *
+   * @returns The route name.
+   */
+  static get listRoute(): KnativeListRouteName {
+    return 'knativeRoutes';
+  }
 
   get url(): string | undefined {
     return this.status?.url || this.status?.address?.url;
