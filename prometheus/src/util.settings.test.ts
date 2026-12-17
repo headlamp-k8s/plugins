@@ -292,14 +292,40 @@ describe('Prometheus effective settings', () => {
     });
   });
 
-  it('rejects an invalid administrator endpoint instead of the user endpoint', () => {
+  it('drops an invalid administrator endpoint without falling back to the user endpoint', () => {
     admin.values.production = { address: 'javascript:alert(1)' };
     const user = {
       production: { address: 'user/prometheus:9090', defaultTimespan: '6h' },
     };
 
-    expect(getEffectiveClusterConfig(user, 'production')).toBeNull();
+    expect(getEffectiveClusterConfig(user, 'production')).not.toHaveProperty('address');
     expect(getPrometheusInterval('production')).toBe('24h');
+  });
+
+  it('keeps valid administrator-locked fields when another field is invalid', () => {
+    admin.values.production = {
+      autoDetect: false,
+      address: '-user/prometheus:9090',
+      defaultTimespan: '6h',
+      defaultResolution: 'high',
+    };
+    admin.disabled.add('production.defaultTimespan');
+    admin.disabled.add('production.defaultResolution');
+
+    expect(getEffectiveClusterConfig({}, 'production')).toEqual({
+      isMetricsEnabled: true,
+      autoDetect: false,
+      defaultTimespan: '6h',
+      defaultResolution: 'high',
+      tinkerbellJob: 'tinkerbell',
+    });
+  });
+
+  it('does not restore a schema default for an invalid managed field', () => {
+    admin.values.production = { autoDetect: false, defaultResolution: 'infinite' };
+    admin.disabled.add('production.defaultResolution');
+
+    expect(getEffectiveClusterConfig({}, 'production')).not.toHaveProperty('defaultResolution');
   });
 
   it('rejects traversal-like managed subpaths at runtime', () => {
@@ -307,21 +333,22 @@ describe('Prometheus effective settings', () => {
       address: 'managed/prometheus:9090',
       subPath: '../secrets',
     };
-    expect(
-      getEffectiveClusterConfig(
-        {
-          production: { address: 'user/prometheus:9090', subPath: '/metrics' },
-        },
-        'production'
-      )
-    ).toBeNull();
+    const effective = getEffectiveClusterConfig(
+      {
+        production: { address: 'user/prometheus:9090', subPath: '/metrics' },
+      },
+      'production'
+    );
+    expect(effective).not.toHaveProperty('subPath');
+    expect(effective?.address).toBe('managed/prometheus:9090');
   });
 
   it('rejects invalid selectors and persisted cluster objects with the package schema', () => {
     admin.values.production = { defaultResolution: 'infinite' };
     expect(
       getEffectiveClusterConfig({ production: { address: 'user/prometheus:9090' } }, 'production')
-    ).toBeNull();
+        ?.defaultResolution
+    ).toBe('medium');
 
     admin.values = {};
     expect(
@@ -344,7 +371,7 @@ describe('Prometheus effective settings', () => {
     }
   );
 
-  it('preserves effective endpoints and display defaults when toggling metrics', () => {
+  it('does not copy administrator defaults into user storage when toggling metrics', () => {
     admin.values.production = {
       isMetricsEnabled: true,
       autoDetect: false,
@@ -353,16 +380,35 @@ describe('Prometheus effective settings', () => {
       defaultResolution: 'high',
       tinkerbellJob: 'tinkerbell',
     };
-    getConfigStore().set({ production: { isMetricsEnabled: true } });
+    getConfigStore().set({ production: { isMetricsEnabled: true, defaultTimespan: '1h' } });
 
     disableMetrics('production');
     expect(getConfigStore().get().production).toEqual({
       isMetricsEnabled: false,
-      autoDetect: false,
-      address: 'managed/prometheus:9090',
-      defaultTimespan: '6h',
+      defaultTimespan: '1h',
+    });
+
+    getConfigStore().set({});
+    enableMetrics('production');
+    expect(getConfigStore().get().production).toEqual({ isMetricsEnabled: true });
+  });
+
+  it('removes hidden or disabled fields from the stored entry when toggling metrics', () => {
+    admin.hidden.add('production.address');
+    admin.disabled.add('production.defaultTimespan');
+    getConfigStore().set({
+      production: {
+        isMetricsEnabled: false,
+        address: 'user/prometheus:9090',
+        defaultTimespan: '6h',
+        defaultResolution: 'high',
+      },
+    });
+
+    enableMetrics('production');
+    expect(getConfigStore().get().production).toEqual({
+      isMetricsEnabled: true,
       defaultResolution: 'high',
-      tinkerbellJob: 'tinkerbell',
     });
   });
 
