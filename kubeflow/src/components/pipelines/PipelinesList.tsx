@@ -42,7 +42,7 @@ export function PipelinesList() {
   const latestVersionsMap = React.useMemo(() => {
     const map = new Map<string, PipelineVersionClass>();
     versions.forEach(v => {
-      const key = `${v.metadata.namespace}/${v.pipelineName}`;
+      const key = `${v.cluster}/${v.metadata.namespace}/${v.pipelineName}`;
       const existing = map.get(key);
       const vTime = Date.parse(v.metadata.creationTimestamp || '0');
       const existingTime = existing ? Date.parse(existing.metadata.creationTimestamp || '0') : 0;
@@ -67,6 +67,7 @@ export function PipelinesList() {
               <HeadlampLink
                 routeName={getPipelineDetailsPath()}
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
@@ -87,11 +88,11 @@ export function PipelinesList() {
             id: 'latest-version',
             label: t('Latest Version'),
             getValue: (item: PipelineClass) => {
-              const key = `${item.metadata.namespace}/${item.metadata.name}`;
+              const key = `${item.cluster}/${item.metadata.namespace}/${item.metadata.name}`;
               return latestVersionsMap.get(key)?.metadata?.name ?? '-';
             },
             render: (item: PipelineClass) => {
-              const key = `${item.metadata.namespace}/${item.metadata.name}`;
+              const key = `${item.cluster}/${item.metadata.namespace}/${item.metadata.name}`;
               const latestVersion = latestVersionsMap.get(key);
 
               if (!latestVersion?.metadata?.name || !latestVersion.metadata.namespace) {
@@ -105,6 +106,7 @@ export function PipelinesList() {
                     namespace: latestVersion.metadata.namespace,
                     name: latestVersion.metadata.name,
                   }}
+                  activeCluster={latestVersion.cluster}
                 >
                   {latestVersion.metadata.name}
                 </HeadlampLink>
