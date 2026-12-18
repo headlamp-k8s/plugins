@@ -72,5 +72,6 @@ describe('AdmissionCheck formatters', () => {
     expect(findUnreadyAdmissionCheckState(admissionChecks, 'manual')).toBeUndefined();
     expect(findUnreadyAdmissionCheckState(admissionChecks, 'missing')).toBeUndefined();
     expect(findUnreadyAdmissionCheckState(undefined, 'prov-req')).toBeUndefined();
+    expect(findUnreadyAdmissionCheckState(null, 'prov-req')).toBeUndefined();
   });
 });
