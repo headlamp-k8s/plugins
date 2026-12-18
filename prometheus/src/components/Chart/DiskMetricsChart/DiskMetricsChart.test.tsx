@@ -312,6 +312,15 @@ describe('DiskMetricsChart', () => {
     configStore.set({ alpha: { isMetricsEnabled: true } });
     renderChart();
     expect(await screen.findByText("Couldn't detect Prometheus in your cluster.")).toBeVisible();
+    expect(
+      screen.getByText(/Collectors that only forward metrics with remote_write/)
+    ).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Learn more about enabling advanced charts.' })
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/headlamp-k8s/plugins/tree/main/prometheus#metrics-stored-outside-the-cluster'
+    );
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 

@@ -59,6 +59,7 @@
   "No Data": "",
   "Couldn't detect Prometheus in your cluster.": "",
   "Either configure prometheus plugin or install prometheus in your cluster.": "",
+  "The plugin needs a Prometheus query API in the cluster, set as namespace/service:port. Collectors that only forward metrics with remote_write, such as Grafana Alloy, do not provide one.": "",
   "Configure Prometheus plugin.": "",
   "Learn more about enabling advanced charts.": "",
   "Dismiss": "",
