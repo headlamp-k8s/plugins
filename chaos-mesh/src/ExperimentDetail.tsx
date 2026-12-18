@@ -1,0 +1,250 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import {
+  DateLabel,
+  DetailsGrid,
+  EmptyContent,
+  Link,
+  Loader,
+  SectionBox,
+  SimpleTable,
+} from '@kinvolk/headlamp-plugin/lib/components/common';
+import { Alert, Box, Stack, Typography } from '@mui/material';
+import { useParams } from 'react-router-dom';
+import { useDiscovery } from './discovery';
+import { Phase } from './ExperimentList';
+import { ExperimentRecord } from './experiments';
+import { ExperimentResource, resources } from './resources';
+
+function TargetRecords({ item }: { item: ExperimentResource }) {
+  const { t } = useTranslation();
+  return (
+    <SectionBox title={t('Targeted pods')}>
+      <SimpleTable
+        data={item.summary.records}
+        emptyMessage={t('The controller has not reported any target records.')}
+        columns={[
+          {
+            label: t('Pod or container'),
+            gridTemplate: 2,
+            getter: ({ id, namespace, pod }: ExperimentRecord) =>
+              pod && namespace ? (
+                <Link
+                  routeName="pod"
+                  activeCluster={item.cluster}
+                  params={{ namespace, name: pod }}
+                >
+                  {id}
+                </Link>
+              ) : (
+                id
+              ),
+          },
+          { label: t('Current phase'), datum: 'phase' },
+          { label: t('Injections'), getter: (r: ExperimentRecord) => r.injectedCount ?? '—' },
+          { label: t('Recoveries'), getter: (r: ExperimentRecord) => r.recoveredCount ?? '—' },
+          {
+            label: t('Operations'),
+            gridTemplate: 2,
+            getter: (r: ExperimentRecord) =>
+              r.events?.length ? (
+                <Stack spacing={0.5}>
+                  {r.events.map((event, index) => (
+                    <Box key={index}>
+                      <Typography
+                        variant="body2"
+                        component="span"
+                        color={event.type === 'Failed' ? 'error' : 'inherit'}
+                      >
+                        {event.operation} · {event.type}
+                      </Typography>{' '}
+                      {event.timestamp && <DateLabel date={event.timestamp} />}
+                      {event.message && (
+                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                          {event.message}
+                        </Typography>
+                      )}
+                    </Box>
+                  ))}
+                </Stack>
+              ) : (
+                '—'
+              ),
+          },
+        ]}
+      />
+    </SectionBox>
+  );
+}
+
+function RelatedEvents({ item }: { item: ExperimentResource }) {
+  const { t } = useTranslation();
+  // Names are reusable. Keep the history of a deleted experiment out of its replacement.
+  const [events, error] = K8s.event.default.useList({
+    cluster: item.cluster,
+    namespace: item.metadata.namespace,
+    fieldSelector: `involvedObject.uid=${item.metadata.uid}`,
+  });
+  return (
+    <SectionBox title={t('Events')}>
+      {error ? (
+        <Alert severity="warning">
+          {t('Could not list events for this experiment. Check access to events in its namespace.')}
+        </Alert>
+      ) : (
+        <SimpleTable
+          data={events}
+          emptyMessage={t('No related events.')}
+          columns={[
+            { label: t('Type'), datum: 'type' },
+            { label: t('Reason'), datum: 'reason' },
+            { label: t('Message'), datum: 'message', gridTemplate: 3 },
+            {
+              label: t('Last seen'),
+              getter: event => <DateLabel date={event.lastOccurrence} />,
+              sort: event => event.lastOccurrence,
+            },
+          ]}
+          defaultSortingColumn={-4}
+        />
+      )}
+    </SectionBox>
+  );
+}
+
+export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[number] }) {
+  const { t } = useTranslation();
+  const { namespace, name } = useParams<{ namespace: string; name: string }>();
+  const cluster = K8s.useCluster();
+  const discovery = useDiscovery(cluster ? [cluster] : []);
+  if (discovery.loading) return <Loader title="" />;
+  if (discovery.unavailable.length) {
+    return (
+      <Alert severity="warning">
+        {t('Could not discover Chaos Mesh resources in {{clusters}}.', { clusters: cluster })}
+      </Alert>
+    );
+  }
+  if (!discovery.clustersFor(Resource.apiName).length) {
+    return (
+      <EmptyContent>
+        {t('{{kind}} is not installed in this cluster.', { kind: Resource.kind })}
+      </EmptyContent>
+    );
+  }
+  return (
+    <DetailsGrid
+      key={JSON.stringify([cluster, namespace, name])}
+      resourceType={Resource}
+      namespace={namespace}
+      name={name}
+      noDefaultActions
+      extraInfo={item => {
+        if (!item) return [];
+        const { phase, action, duration, targets } = item.summary;
+        const { spec, status } = item.jsonData;
+        return [
+          { name: t('Phase'), value: <Phase phase={phase} /> },
+          { name: spec.entry ? t('Entry template') : t('Action'), value: action },
+          { name: spec.entry ? t('Deadline') : t('Duration'), value: duration },
+          { name: t('Schedule'), value: spec.schedule, hide: !spec.schedule },
+          { name: t('Scheduled kind'), value: spec.type, hide: !spec.schedule },
+          {
+            name: t('Started'),
+            value: status?.startTime && <DateLabel date={status.startTime} />,
+            hide: !status?.startTime,
+          },
+          {
+            name: t('Finished'),
+            value: status?.endTime && <DateLabel date={status.endTime} />,
+            hide: !status?.endTime,
+          },
+          {
+            name: t('Active experiments'),
+            hide: !status?.active?.length,
+            value: (
+              <Stack alignItems="flex-start">
+                {status?.active?.map(ref => {
+                  const child = resources.find(r => r.kind === (ref.kind || spec.type));
+                  const ns = ref.namespace || namespace;
+                  if (!ref.name || !child) return ref.name;
+                  return (
+                    <Link
+                      key={ns + '/' + ref.name}
+                      routeName={child.detailsRoute}
+                      activeCluster={item.cluster}
+                      params={{ namespace: ns, name: ref.name }}
+                    >
+                      {ref.name}
+                    </Link>
+                  );
+                })}
+              </Stack>
+            ),
+          },
+          ...targets.map(target => ({
+            name: target.label,
+            value: (
+              <Box sx={{ overflowWrap: 'anywhere' }}>
+                {target.remoteCluster && `${target.remoteCluster} / `}
+                {target.summary}
+                {target.mode && (
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {' · '}
+                    {t('Mode')} {target.mode} {target.value}
+                  </Typography>
+                )}
+              </Box>
+            ),
+          })),
+        ];
+      }}
+      extraSections={item =>
+        item && [
+          {
+            id: 'chaos-mesh-records',
+            section:
+              item.kind !== 'Schedule' && item.kind !== 'Workflow' ? (
+                <TargetRecords item={item} />
+              ) : null,
+          },
+          {
+            id: 'chaos-mesh-templates',
+            section: item.jsonData.spec.templates?.length ? (
+              <SectionBox title={t('Workflow templates')}>
+                <SimpleTable
+                  data={item.jsonData.spec.templates}
+                  columns={[
+                    { label: t('Name'), datum: 'name' },
+                    { label: t('Type'), datum: 'templateType' },
+                    { label: t('Deadline'), getter: template => template.deadline || '—' },
+                    {
+                      label: t('Children'),
+                      getter: template => template.children?.join(', ') || '—',
+                    },
+                  ]}
+                />
+              </SectionBox>
+            ) : null,
+          },
+          { id: 'chaos-mesh-events', section: <RelatedEvents item={item} /> },
+        ]
+      }
+    />
+  );
+}

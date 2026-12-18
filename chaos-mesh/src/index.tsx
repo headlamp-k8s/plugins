@@ -23,10 +23,9 @@ import {
   registerSidebarEntryFilter,
   Utils,
 } from '@kinvolk/headlamp-plugin/lib';
-import { DetailsGrid, EmptyContent, Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useEffect } from 'react';
-import { useParams } from 'react-router-dom';
 import { useDiscovery } from './discovery';
+import { ExperimentDetail } from './ExperimentDetail';
 import { ExperimentList } from './ExperimentList';
 import { listPath, listRoute, resources } from './resources';
 
@@ -72,24 +71,6 @@ resources.forEach(Resource => {
     name: Resource.detailsRoute,
     sidebar: listRoute,
     exact: true,
-    component: function ExperimentDetail() {
-      const { namespace, name } = useParams<{ namespace: string; name: string }>();
-      const cluster = K8s.useCluster();
-      const discovery = useDiscovery(cluster ? [cluster] : []);
-      if (discovery.loading) return <Loader title="" />;
-      if (!discovery.clustersFor(Resource.apiName).length) {
-        return <EmptyContent>Chaos Mesh resource unavailable.</EmptyContent>;
-      }
-      return (
-        <DetailsGrid
-          key={JSON.stringify([cluster, namespace, name])}
-          resourceType={Resource}
-          namespace={namespace}
-          name={name}
-          noDefaultActions
-          withEvents
-        />
-      );
-    },
+    component: () => <ExperimentDetail Resource={Resource} />,
   });
 });
