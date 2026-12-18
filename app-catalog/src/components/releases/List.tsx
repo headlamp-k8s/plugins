@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
-// import { getCluster } from '@kinvolk/headlamp-plugin/lib/util';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   DateLabel,
   Link,
@@ -27,6 +26,7 @@ import {
 import { Box, Checkbox } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { fetchLatestAppVersion } from '../../api/charts';
 import {
   deleteRelease,
@@ -89,7 +89,44 @@ const RELEASE_KEY_DELIMITER = '|:|';
 
 /** Props for the ReleaseList component. fetchReleases can be overridden for testing. */
 interface ReleaseListProps {
-  fetchReleases?: () => Promise<ReleasesResponse>;
+  fetchReleases?: (namespace?: string) => Promise<ReleasesResponse>;
+}
+
+/**
+ * Computes the list of namespaces to query for Helm releases, or null if an
+ * unscoped cluster-wide request is permitted.
+ *
+ * Active filters (local dropdown, global top-bar filter, and cluster
+ * allowedNamespaces) are intersected so a local selection never bypasses the
+ * global filter or allowedNamespaces, and an empty intersection never falls
+ * back to a cluster-wide query.
+ */
+function resolveTargetNamespaces(
+  namespaceFilter: string,
+  globalNamespaces: string[],
+  allowedNamespaces: string[]
+): string[] | null {
+  if (!namespaceFilter && globalNamespaces.length === 0 && allowedNamespaces.length === 0) {
+    return null;
+  }
+
+  let requested = namespaceFilter
+    ? [namespaceFilter]
+    : globalNamespaces.length > 0
+    ? globalNamespaces
+    : allowedNamespaces;
+
+  if (globalNamespaces.length > 0) {
+    const globalSet = new Set(globalNamespaces);
+    requested = requested.filter(ns => globalSet.has(ns));
+  }
+
+  if (allowedNamespaces.length > 0) {
+    const allowedSet = new Set(allowedNamespaces);
+    requested = requested.filter(ns => allowedSet.has(ns));
+  }
+
+  return requested;
 }
 
 /**
@@ -160,22 +197,151 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const deleteStatusTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const bulkDeleteTimeoutsRef = React.useRef<NodeJS.Timeout[]>([]);
 
+  const cluster = K8s.useCluster();
+  const [clusterNamespaces] = K8s.ResourceClasses.Namespace.useList();
+  const globalNamespaceSet = useSelector(
+    (state: { filter?: { namespaces?: Set<string> } }) => state?.filter?.namespaces
+  );
+  const [discoveredState, setDiscoveredState] = useState<{
+    cluster: string | null;
+    namespaces: string[];
+  }>({ cluster, namespaces: [] });
+  const prevClusterRef = React.useRef(cluster);
+
   useEffect(() => {
-    fetchReleases()
-      .then(response => {
-        if (!response.releases) {
-          setReleases([]);
-          return;
+    if (prevClusterRef.current !== cluster) {
+      prevClusterRef.current = cluster;
+      setDiscoveredState({ cluster, namespaces: [] });
+      setNamespaceFilter('');
+      setReleases(null);
+      setLatestMap({});
+    }
+  }, [cluster]);
+
+  const discoveredNamespaces = useMemo(
+    () => (discoveredState.cluster === cluster ? discoveredState.namespaces : []),
+    [discoveredState, cluster]
+  );
+
+  const allowedNamespacesKey = Array.from(
+    new Set((K8s.cluster.getAllowedNamespaces(cluster) ?? []).filter(Boolean))
+  )
+    .sort()
+    .join(',');
+  const allowedNamespaces = useMemo(
+    () => (allowedNamespacesKey ? allowedNamespacesKey.split(',') : []),
+    [allowedNamespacesKey]
+  );
+
+  const globalNamespacesKey = globalNamespaceSet
+    ? Array.from(new Set(Array.from(globalNamespaceSet).filter(Boolean)))
+        .sort()
+        .join(',')
+    : '';
+  const globalNamespaces = useMemo(
+    () => (globalNamespacesKey ? globalNamespacesKey.split(',') : []),
+    [globalNamespacesKey]
+  );
+
+  const targetNamespaces = useMemo(
+    () => resolveTargetNamespaces(namespaceFilter, globalNamespaces, allowedNamespaces),
+    [namespaceFilter, globalNamespaces, allowedNamespaces]
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    function recordDiscoveredNamespaces(loadedReleases: Release[]) {
+      if (loadedReleases.length === 0) return;
+      setDiscoveredState(prev => {
+        const base = prev.cluster === cluster ? prev.namespaces : [];
+        const next = new Set(base);
+        let changed = prev.cluster !== cluster;
+        for (const release of loadedReleases) {
+          if (release.namespace && !next.has(release.namespace)) {
+            next.add(release.namespace);
+            changed = true;
+          }
         }
-        setReleases(response.releases);
-      })
-      .catch(error => {
-        console.error('Failed to fetch releases:', error);
+        if (!changed) return prev;
+        return {
+          cluster,
+          namespaces: Array.from(next).sort(),
+        };
+      });
+    }
+
+    async function loadReleases() {
+      if (targetNamespaces === null) {
+        try {
+          const response = await fetchReleases();
+          if (isCancelled) return;
+          const loadedReleases = response?.releases ?? [];
+          setReleases(loadedReleases);
+          recordDiscoveredNamespaces(loadedReleases);
+        } catch (error) {
+          if (isCancelled) return;
+          console.error('Failed to fetch releases:', error);
+          enqueueSnackbar('Failed to load releases', { variant: 'error' });
+          setReleases([]);
+          setLatestMap({});
+        }
+        return;
+      }
+
+      if (targetNamespaces.length === 0) {
+        setReleases([]);
+        setLatestMap({});
+        return;
+      }
+
+      const results = await Promise.allSettled(
+        targetNamespaces.map(namespace => fetchReleases(namespace))
+      );
+      if (isCancelled) return;
+
+      const mergedMap = new Map<string, Release>();
+      let succeededCount = 0;
+      const failedNamespaces: string[] = [];
+
+      results.forEach((result, index) => {
+        const namespace = targetNamespaces[index];
+        if (result.status === 'fulfilled') {
+          succeededCount += 1;
+          for (const release of result.value?.releases ?? []) {
+            mergedMap.set(createReleaseKey(release.namespace, release.name), release);
+          }
+        } else {
+          failedNamespaces.push(namespace);
+          console.error(`Failed to fetch releases for namespace ${namespace}:`, result.reason);
+        }
+      });
+
+      if (succeededCount === 0) {
         enqueueSnackbar('Failed to load releases', { variant: 'error' });
         setReleases([]);
         setLatestMap({});
-      });
-  }, [refetchCounter, fetchReleases, enqueueSnackbar]);
+        return;
+      }
+
+      if (failedNamespaces.length > 0) {
+        enqueueSnackbar(
+          `Failed to load releases for namespace(s): ${failedNamespaces.join(', ')}`,
+          { variant: 'warning' }
+        );
+      }
+
+      const loadedReleases = Array.from(mergedMap.values());
+      setReleases(loadedReleases);
+      recordDiscoveredNamespaces(loadedReleases);
+    }
+
+    loadReleases();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [cluster, refetchCounter, fetchReleases, enqueueSnackbar, targetNamespaces]);
 
   useEffect(() => {
     return () => {
@@ -205,21 +371,51 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
   const filteredReleases = useMemo(() => {
     if (!releases) return null;
 
+    const targetSet = targetNamespaces !== null ? new Set(targetNamespaces) : null;
+
     return releases.filter(release => {
       const matchesName =
         !nameFilter || release.name.toLowerCase().includes(nameFilter.toLowerCase());
       const matchesNamespace = !namespaceFilter || release.namespace === namespaceFilter;
+      const matchesTarget = !targetSet || targetSet.has(release.namespace);
 
-      return matchesName && matchesNamespace;
+      return matchesName && matchesNamespace && matchesTarget;
     });
-  }, [releases, nameFilter, namespaceFilter]);
+  }, [releases, nameFilter, namespaceFilter, targetNamespaces]);
 
   const availableNamespaces = useMemo(() => {
-    if (!releases) return [];
+    if (allowedNamespaces.length > 0) {
+      return allowedNamespaces;
+    }
 
-    const namespaces = new Set(releases.map(r => r.namespace));
+    const namespaces = new Set<string>();
+    if (clusterNamespaces) {
+      clusterNamespaces.forEach(ns => {
+        const name = ns?.metadata?.name;
+        if (name) {
+          namespaces.add(name);
+        }
+      });
+    }
+    if (globalNamespaces.length > 0) {
+      globalNamespaces.forEach(ns => namespaces.add(ns));
+    }
+    discoveredNamespaces.forEach(ns => namespaces.add(ns));
+    if (releases) {
+      releases.forEach(r => namespaces.add(r.namespace));
+    }
+    if (namespaceFilter) {
+      namespaces.add(namespaceFilter);
+    }
     return Array.from(namespaces).sort();
-  }, [releases]);
+  }, [
+    allowedNamespaces,
+    clusterNamespaces,
+    globalNamespaces,
+    discoveredNamespaces,
+    releases,
+    namespaceFilter,
+  ]);
 
   // Count how many of the currently visible (filtered) releases are selected
   const selectedVisibleCount = useMemo(() => {
