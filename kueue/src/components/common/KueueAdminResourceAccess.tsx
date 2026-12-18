@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { EmptyContent, Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { KubeObjectClass } from '@kinvolk/headlamp-plugin/lib/lib/k8s/KubeObject';
-import { Link } from '@mui/material';
+import { Box, Link } from '@mui/material';
 import { ReactNode, useEffect, useState } from 'react';
 import { resolveAuthNamespace } from '../../utils/authNamespace';
 import { isKueueInstalled } from '../../utils/kueueInstallation';
@@ -69,29 +69,36 @@ function useCheck(check: () => Promise<boolean>) {
 }
 
 function InstallationCheck({ cluster, children }: { cluster?: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const installed = useCheck(() => isKueueInstalled(cluster));
 
   if (installed === null) {
-    return <Loader title="Checking for Kueue" />;
+    return (
+      <Box role="status" aria-live="polite">
+        <Loader title={t('Checking for Kueue')} />
+      </Box>
+    );
   }
 
   if (!installed) {
     return (
-      <SectionBox title="Kueue is not installed">
-        <EmptyContent color="text.secondary">
-          {/* One child, so EmptyContent keeps the sentence and its link on one line. */}
-          <span>
-            Kueue custom resources are not available in the selected Kubernetes cluster.{' '}
-            <Link
-              href="https://kueue.sigs.k8s.io/docs/getting-started/installation/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Install Kueue
-            </Link>
-          </span>
-        </EmptyContent>
-      </SectionBox>
+      <Box role="alert" aria-live="assertive">
+        <SectionBox title={t('Kueue is not installed')}>
+          <EmptyContent color="text.secondary">
+            {/* One child, so EmptyContent keeps the sentence and its link on one line. */}
+            <span>
+              {t('Kueue custom resources are not available in the selected Kubernetes cluster.')}{' '}
+              <Link
+                href="https://kueue.sigs.k8s.io/docs/getting-started/installation/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('Install Kueue')}
+              </Link>
+            </span>
+          </EmptyContent>
+        </SectionBox>
+      </Box>
     );
   }
 
@@ -113,11 +120,15 @@ function AccessCheck({
   resourceLabel,
   verb,
   namespace,
-  accessDescription = `Kueue ${resourceLabel} are cluster-scoped admin resources.`,
+  accessDescription,
   cluster,
   children,
 }: KueueAdminResourceAccessProps) {
+  const { t } = useTranslation();
   const authNamespace = resolveAuthNamespace(resourceClass, namespace);
+  const description =
+    accessDescription ||
+    t('Kueue {{resourceLabel}} are cluster-scoped admin resources.', { resourceLabel });
 
   // AuthVisible only takes the cluster from an object, not from a resource class.
   const allowed = useCheck(() =>
@@ -127,18 +138,30 @@ function AccessCheck({
   );
 
   if (allowed === null) {
-    return <Loader title={`Checking access to Kueue ${resourceLabel}`} />;
+    return (
+      <Box role="status" aria-live="polite">
+        <Loader title={t('Checking access to Kueue {{resourceLabel}}', { resourceLabel })} />
+      </Box>
+    );
   }
 
   if (!allowed) {
     return (
-      <SectionBox title={`Kueue ${resourceLabel}`}>
-        <EmptyContent color="text.secondary">
-          {`${accessDescription} Your current Kubernetes credentials are not authorized to ${
-            verb === 'get' ? 'view' : 'list'
-          } this page.`}
-        </EmptyContent>
-      </SectionBox>
+      <Box role="alert" aria-live="assertive">
+        <SectionBox title={t('Kueue {{resourceLabel}}', { resourceLabel })}>
+          <EmptyContent color="text.secondary">
+            {verb === 'get'
+              ? t(
+                  '{{description}} Your current Kubernetes credentials are not authorized to view this page.',
+                  { description }
+                )
+              : t(
+                  '{{description}} Your current Kubernetes credentials are not authorized to list this page.',
+                  { description }
+                )}
+          </EmptyContent>
+        </SectionBox>
+      </Box>
     );
   }
 
