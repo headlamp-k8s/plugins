@@ -28,9 +28,16 @@ export interface HostSelector {
 }
 
 /**
+ * Operators that take no values. CAPM3 uses the operators of
+ * k8s.io/apimachinery/pkg/selection, where "exists" and "!" (does not exist)
+ * are the value-less ones. The label selector spellings are kept as well.
+ */
+const VALUE_LESS_OPERATORS = new Set(['exists', '!', 'Exists', 'DoesNotExist']);
+
+/**
  * Formats a HostSelector into a readable one-line summary, joining matchLabels as
- * `key=value` and matchExpressions as `key operator [values]`. Set-based operators
- * such as `Exists`/`DoesNotExist` carry no values, so the bracketed list is dropped
+ * `key=value` and matchExpressions as `key operator [values]`. Operators
+ * such as `exists` and `!` carry no values, so the bracketed list is dropped
  * for them. Returns `'-'` when the selector is absent or empty (a template with no
  * selector matches any host).
  *
@@ -47,10 +54,11 @@ export function formatHostSelector(hostSelector?: HostSelector): string {
         .map(([key, value]) => `${key}=${value}`)
     : [];
   const expressions = (hostSelector.matchExpressions || []).map(expr => {
-    // Exists/DoesNotExist take no values, so drop the bracketed list for them;
-    // value-taking operators (In/NotIn) keep it, even when empty, so missing
-    // values stay visible rather than reading like a value-less operator.
-    const valueLess = expr.operator === 'Exists' || expr.operator === 'DoesNotExist';
+    // "exists" and "!" (does not exist) take no values, so drop the bracketed
+    // list for them; value-taking operators (in, notin, ...) keep it, even when
+    // empty, so missing values stay visible rather than reading like a
+    // value-less operator.
+    const valueLess = VALUE_LESS_OPERATORS.has(expr.operator);
     return valueLess
       ? `${expr.key} ${expr.operator}`
       : `${expr.key} ${expr.operator} [${(expr.values || []).join(', ')}]`;
