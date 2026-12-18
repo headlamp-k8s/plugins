@@ -35,7 +35,7 @@ import { volcanoRouteNames } from '../../utils/volcanoRoutes';
 import { formatStringList, getPolicyRows, getTaskContainerRows, getTaskRows } from './detailRows';
 import JobCommandActionButton from './JobCommandActionButton';
 import { JobLogsHeaderButton } from './JobLogsViewer';
-import { getJobPodIssues, groupJobPodIssues, PodResource } from './pods';
+import { areAllJobPodsUnscheduled, getJobPodIssues, groupJobPodIssues, PodResource } from './pods';
 
 /**
  * Builds the Pod Status section for the Job details page.
@@ -122,44 +122,69 @@ function getTasksSection(job: VolcanoJob) {
 }
 
 /**
+ * Builds the informational hint that points users to the PodGroup for scheduling blockers.
+ *
+ * @param hasPods Whether any Pods have been created for the Job.
+ * @param podGroup PodGroup related to the Job, linked when available.
+ * @param podGroupNamespace Namespace used for the PodGroup link.
+ * @returns Hint content for the Pod Issues section.
+ */
+function getSchedulingHint(
+  hasPods: boolean,
+  podGroup: VolcanoPodGroup | null | undefined,
+  podGroupNamespace: string | undefined
+) {
+  const status = hasPods
+    ? 'None of the pods for this job have been scheduled yet.'
+    : 'No pods have been created for this job yet.';
+
+  if (!podGroup || !podGroupNamespace) {
+    return `${status} Check PodGroup conditions and Events for scheduling blockers.`;
+  }
+
+  return (
+    <>
+      {status} Check PodGroup{' '}
+      <Link
+        routeName={volcanoRouteNames.podGroupDetail}
+        params={{ namespace: podGroupNamespace, name: podGroup.metadata.name }}
+      >
+        {podGroup.metadata.name}
+      </Link>{' '}
+      conditions and Events for scheduling blockers.
+    </>
+  );
+}
+
+/**
  * Builds a section describing actionable pod runtime issues for the Job.
  *
- * When the Job is pending and no Pods have been created yet, this may also return
- * an informational section suggesting PodGroup conditions and Events as likely
- * places to investigate scheduling blockers.
+ * When the Job is pending and no Pods have been created or none have been scheduled,
+ * this also shows an informational hint suggesting PodGroup conditions and Events as
+ * likely places to investigate scheduling blockers.
  *
  * @param job Volcano Job shown in the details page.
  * @param pods Pods created for the Job.
+ * @param podGroup PodGroup related to the Job, used to link the scheduling hint.
+ * @param podGroupNamespace Namespace used for the PodGroup link.
  * @returns Section descriptor or `null` when there are no pod issues to show.
  */
-function getPodIssuesSection(job: VolcanoJob, pods: InstanceType<typeof PodResource>[] | null) {
+function getPodIssuesSection(
+  job: VolcanoJob,
+  pods: InstanceType<typeof PodResource>[] | null,
+  podGroup?: VolcanoPodGroup | null,
+  podGroupNamespace?: string
+) {
   if (!pods) {
     return null;
   }
 
   const podIssues = getJobPodIssues(pods);
   const groupedPodIssues = groupJobPodIssues(podIssues);
+  const showSchedulingHint =
+    job.phase === 'Pending' && (pods.length === 0 || areAllJobPodsUnscheduled(pods));
 
-  if (groupedPodIssues.length === 0) {
-    if (job.phase === 'Pending' && pods.length === 0) {
-      return {
-        id: 'pod-issues',
-        section: (
-          <SectionBox title="Pod Issues">
-            <NameValueTable
-              rows={[
-                {
-                  name: 'Info',
-                  value:
-                    'No pods have been created for this job yet. Check PodGroup conditions and Events for scheduling blockers.',
-                },
-              ]}
-            />
-          </SectionBox>
-        ),
-      };
-    }
-
+  if (groupedPodIssues.length === 0 && !showSchedulingHint) {
     return null;
   }
 
@@ -167,6 +192,16 @@ function getPodIssuesSection(job: VolcanoJob, pods: InstanceType<typeof PodResou
     id: 'pod-issues',
     section: (
       <SectionBox title="Pod Issues">
+        {showSchedulingHint && (
+          <NameValueTable
+            rows={[
+              {
+                name: 'Info',
+                value: getSchedulingHint(pods.length > 0, podGroup, podGroupNamespace),
+              },
+            ]}
+          />
+        )}
         {groupedPodIssues.map((issue, index) => (
           <NameValueTable
             key={`${issue.reason}-${issue.message || 'no-message'}-${index}`}
@@ -478,17 +513,23 @@ export default function JobDetail(props: { namespace?: string; name?: string; cl
             ]
           : []
       }
-      extraSections={(job: VolcanoJob) =>
-        job &&
-        [
-          getPodIssuesSection(job, pods),
+      extraSections={(job: VolcanoJob) => {
+        if (!job) {
+          return [];
+        }
+
+        const relatedPodGroup = getRelatedPodGroup(job, podGroups);
+        const podGroupNamespace = relatedPodGroup?.metadata.namespace || namespace;
+
+        return [
+          getPodIssuesSection(job, pods, relatedPodGroup, podGroupNamespace),
           getPodStatusSection(job),
           getPluginsSection(job),
           getPoliciesSection(job),
           getTasksSection(job),
           getConditionsSection(job),
-        ].filter(Boolean)
-      }
+        ].filter(Boolean);
+      }}
     />
   );
 }
