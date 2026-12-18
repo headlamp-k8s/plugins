@@ -1,93 +1,69 @@
 # Strimzi sample manifests for Headlamp testing
 
-YAML samples to deploy Kafka clusters, topics, and users so you can exercise the Strimzi Headlamp plugin against a **real cluster**.
+Kafka clusters, topics and users to try the plugin against a **real cluster**.
+Strimzi 1.0 and later serve only the `kafka.strimzi.io/v1` API, and 0.x only
+`v1beta2`, so each sample has a folder per Strimzi generation.
+
+The samples follow the [examples in the upstream Strimzi Headlamp plugin repository](https://github.com/cesaroangelo/strimzi-headlamp/tree/main/examples).
 
 ## Prerequisites
 
 - A Kubernetes cluster you can `kubectl apply` to
-- [Strimzi Cluster Operator](https://strimzi.io/docs/operators/latest/deploying.html) installed (version that supports `kafka.strimzi.io/v1beta2`)
-- Enough resources for ephemeral Kafka (or edit storage to use your `StorageClass`)
+- [Strimzi Cluster Operator](https://strimzi.io/docs/operators/latest/deploying.html) installed, watching the `strimzi-headlamp-test` namespace
+- About 2 GB of free memory for one Kafka cluster
 
 ## Layout
 
-| Path | Purpose |
-|------|---------|
-| `namespace.yaml` | Namespace `strimzi-headlamp-test` |
-| `kafka/kraft-ephemeral.yaml` | KRaft Kafka + `KafkaNodePool` (single broker+controller) |
-| `kafka/zookeeper-ephemeral.yaml` | Classic Kafka + ZooKeeper (ephemeral) |
-| `kafka/kafka-invalid-version.yaml` | Same shape as ZK cluster but **invalid Kafka version** → expect **Not Ready** in UI |
-| `topics/` | `KafkaTopic` CRs — label must match the Kafka **metadata.name** you deploy |
-| `users/` | `KafkaUser` CRs (SCRAM, TLS, ACLs) |
+| Folder | Strimzi version | What you get |
+|--------|-----------------|--------------|
+| `strimzi-1/kraft/` | 1.0 and later | `strimzi-demo-kraft`: one node, two topics, SCRAM, TLS and ACL users |
+| `strimzi-0/kraft/` | 0.40 to 0.51 | The same cluster, with the `v1beta2` API |
+| `strimzi-0/zookeeper/` | 0.45 and earlier | `strimzi-demo-zk`: one broker, one ZooKeeper node, topics and users |
+| `strimzi-1/invalid-version/` | 1.0 and later | `strimzi-demo-broken`: unsupported Kafka version, so it stays **Not Ready** |
 
-## Apply order
+Each folder has `kafka.yaml`, `topics.yaml` and `users.yaml`. The clusters use
+ephemeral storage, SCRAM-SHA-512 and TLS authentication, and simple
+authorization, so the sample users and their ACL rules take effect. No Kafka
+version is set, so the operator uses its default.
 
-1. **Namespace** (once):
+To find your Strimzi version, check which API it serves:
+
+```bash
+kubectl get crd kafkas.kafka.strimzi.io -o jsonpath='{.spec.versions[?(@.served==true)].name}'
+```
+
+`v1` means Strimzi 1.0 or later; `v1beta2` means 0.x.
+
+## Apply
+
+1. Create the namespace:
 
    ```bash
    kubectl apply -f namespace.yaml
    ```
 
-2. **Exactly one** full Kafka stack in the test namespace (pick one):
-
-   **KRaft** (Strimzi with node pools + KRaft; common on recent operators):
+2. Apply **one** folder that matches your Strimzi version:
 
    ```bash
-   kubectl apply -f kafka/kraft-ephemeral.yaml
+   kubectl apply -n strimzi-headlamp-test -f strimzi-1/kraft/
    ```
 
-   **ZooKeeper**:
+   The topics and users are applied together with the cluster. The operator
+   creates them once the cluster is ready.
+
+3. Wait until the cluster and its topics and users are Ready:
 
    ```bash
-   kubectl apply -f kafka/zookeeper-ephemeral.yaml
+   kubectl get kafka,kafkatopic,kafkauser -n strimzi-headlamp-test -w
    ```
 
-3. Wait until the Kafka custom resource is **Ready** (except for the invalid-version sample):
+### Failed cluster
 
-   ```bash
-   kubectl get kafka -n strimzi-headlamp-test -w
-   ```
-
-4. **Topics** — use the file whose `strimzi.io/cluster` label matches your cluster name:
-
-   - KRaft sample cluster name: **`strimzi-demo-kraft`**
-   - ZK sample cluster name: **`strimzi-demo-zk`**
-
-   ```bash
-   kubectl apply -f topics/topic-basic-kraft.yaml   # if you applied kraft-ephemeral.yaml
-   # or
-   kubectl apply -f topics/topic-basic-zk.yaml      # if you applied zookeeper-ephemeral.yaml
-   ```
-
-   Optional high-partition topic (KRaft cluster name):
-
-   ```bash
-   kubectl apply -f topics/topic-high-partitions-kraft.yaml
-   ```
-
-5. **Users** — same label rule as topics:
-
-   ```bash
-   kubectl apply -f users/user-scram-kraft.yaml
-   # or
-   kubectl apply -f users/user-scram-zk.yaml
-   ```
-
-   Optional:
-
-   ```bash
-   kubectl apply -f users/user-tls-kraft.yaml
-   kubectl apply -f users/user-with-acls-kraft.yaml
-   ```
-
-### Invalid-version cluster (Not Ready)
-
-Do **not** apply topics/users against this cluster (Entity Operator / cluster will not be healthy).
+To see how the plugin shows a cluster that is not ready, also apply:
 
 ```bash
-kubectl apply -f kafka/kafka-invalid-version.yaml
+kubectl apply -n strimzi-headlamp-test -f strimzi-1/invalid-version/
 ```
-
-In Headlamp, open **Strimzi → Kafka** and confirm the cluster shows a non-ready status.
 
 ## What to verify in Headlamp
 
@@ -98,21 +74,24 @@ In Headlamp, open **Strimzi → Kafka** and confirm the cluster shows a non-read
 
 ## Cleanup
 
+Delete the topics and users first, while the cluster still runs, so the
+operator can remove them. Then delete the folders you applied:
+
 ```bash
-kubectl delete -f users/ --ignore-not-found -n strimzi-headlamp-test
-kubectl delete -f topics/ --ignore-not-found -n strimzi-headlamp-test
-kubectl delete -f kafka/ --ignore-not-found -n strimzi-headlamp-test
-kubectl delete -f namespace.yaml
+kubectl delete -n strimzi-headlamp-test kafkatopic,kafkauser -l strimzi.io/cluster=strimzi-demo-kraft
+kubectl delete -n strimzi-headlamp-test -f strimzi-1/kraft/ --ignore-not-found
+kubectl delete -n strimzi-headlamp-test -f strimzi-1/invalid-version/ --ignore-not-found
 ```
 
-If you applied only some files, delete by resource name:
+For the ZooKeeper sample, use `strimzi.io/cluster=strimzi-demo-zk`.
+
+Delete the namespace only if the Strimzi operator is not installed in it:
 
 ```bash
-kubectl delete kafka strimzi-demo-kraft -n strimzi-headlamp-test
-kubectl delete kafkanodepool brokers -n strimzi-headlamp-test
+kubectl delete -f namespace.yaml
 ```
 
 ## Customization
 
 - **Storage**: replace `ephemeral` with `persistent-claim` and set `size` / `class` per [Strimzi docs](https://strimzi.io/docs/operators/latest/full/configuring.html).
-- **Versions**: align `spec.kafka.version` and `metadataVersion` (KRaft) with your operator’s supported images.
+- **Versions**: set `spec.kafka.version` (and `metadataVersion` for KRaft) to a version your operator supports.
