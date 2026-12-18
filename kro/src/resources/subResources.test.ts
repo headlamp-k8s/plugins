@@ -45,10 +45,47 @@ describe('getSubResourceHealth', () => {
     ).toBe('error');
   });
 
-  it('reports Job outcomes', () => {
-    expect(getSubResourceHealth('Job', { status: { succeeded: 1 } }).status).toBe('success');
-    expect(getSubResourceHealth('Job', { status: { failed: 2 } }).label).toBe('Failed (2)');
-    expect(getSubResourceHealth('Job', { status: { active: 1 } }).label).toBe('Running');
+  it('reports Job outcomes from the Complete and Failed conditions', () => {
+    const job = (status: object, conditions: object[] = []) => ({
+      status: { ...status, conditions },
+    });
+
+    expect(
+      getSubResourceHealth('Job', job({ succeeded: 1 }, [{ type: 'Complete', status: 'True' }]))
+    ).toEqual({ status: 'success', label: 'Succeeded' });
+    expect(
+      getSubResourceHealth('Job', job({ failed: 2 }, [{ type: 'Failed', status: 'True' }]))
+    ).toEqual({ status: 'error', label: 'Failed (2)' });
+    expect(getSubResourceHealth('Job', job({ active: 1 }))).toEqual({
+      status: 'warning',
+      label: 'Running',
+    });
+    expect(getSubResourceHealth('Job', job({}))).toEqual({ status: 'warning', label: 'Pending' });
+  });
+
+  it('does not report a Job as failed while it retries failed pods', () => {
+    expect(getSubResourceHealth('Job', { status: { failed: 1, active: 1 } })).toEqual({
+      status: 'warning',
+      label: 'Running (1 failed)',
+    });
+    expect(getSubResourceHealth('Job', { status: { failed: 2 } })).toEqual({
+      status: 'warning',
+      label: 'Retrying (2 failed)',
+    });
+  });
+
+  it('does not report a Job as succeeded before all completions succeed', () => {
+    expect(
+      getSubResourceHealth('Job', { spec: { completions: 3 }, status: { succeeded: 1, active: 1 } })
+    ).toEqual({ status: 'warning', label: 'Running' });
+  });
+
+  it('reports a Job that failed after some pods succeeded as failed', () => {
+    expect(
+      getSubResourceHealth('Job', {
+        status: { succeeded: 1, failed: 4, conditions: [{ type: 'Failed', status: 'True' }] },
+      })
+    ).toEqual({ status: 'error', label: 'Failed (4)' });
   });
 
   it('maps each state of a Ready condition separately', () => {
