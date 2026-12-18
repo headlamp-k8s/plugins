@@ -23,10 +23,19 @@ vi.mock('../clusterqueues/Detail', () => ({ default: () => null }));
 vi.mock('../cohorts/Detail', () => ({ default: () => null }));
 vi.mock('../localqueues/Detail', () => ({ default: () => null }));
 vi.mock('../resourceflavors/Detail', () => ({ default: () => null }));
+vi.mock('../topologies/Detail', () => ({ default: () => null }));
 vi.mock('../workloads/Detail', () => ({ default: () => null }));
 vi.mock('../../map/kueueMapSource', () => ({ kueueIconName: 'icon' }));
 
 describe('matchKueueDetailPath', () => {
+  it('matches Topology detail routes', () => {
+    expect(matchKueueDetailPath('/c/main/kueue/topologies/default')).toMatchObject({
+      kind: 'Topology',
+      cluster: 'main',
+      name: 'default',
+    });
+  });
+
   it('matches namespaced Kueue detail routes', () => {
     expect(matchKueueDetailPath('/c/main/kueue/workloads/team-a/job-a-1234')).toMatchObject({
       kind: 'Workload',

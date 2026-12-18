@@ -26,6 +26,7 @@ import ClusterQueueDetail from '../clusterqueues/Detail';
 import CohortDetail from '../cohorts/Detail';
 import LocalQueueDetail from '../localqueues/Detail';
 import ResourceFlavorDetail from '../resourceflavors/Detail';
+import TopologyDetail from '../topologies/Detail';
 import WorkloadDetail from '../workloads/Detail';
 
 type DetailProps = { name?: string; namespace?: string; cluster?: string };
@@ -45,6 +46,7 @@ const panelDetails: { kind: string; path: string; Detail: ComponentType<DetailPr
     path: kueueRoutePaths.resourceFlavorDetail,
     Detail: ResourceFlavorDetail,
   },
+  { kind: 'Topology', path: kueueRoutePaths.topologyDetail, Detail: TopologyDetail },
   { kind: 'Workload', path: kueueRoutePaths.workloadDetail, Detail: WorkloadDetail },
 ];
 
