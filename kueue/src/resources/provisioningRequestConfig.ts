@@ -18,8 +18,11 @@ import { KubeObject, KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8
 import { kueueApiVersions } from '../utils/kueueApi';
 import { kueueRoutePaths } from '../utils/kueueRoutes';
 import {
+  type PodSetUpdatesLike,
   renderManagedResources,
+  renderParameters,
   renderPodSetMergePolicy,
+  renderPodSetUpdates,
   renderProvisioningClassName,
   renderRetryStrategy,
   type RetryStrategyLike,
@@ -71,6 +74,12 @@ export interface ProvisioningRequestConfigSpec {
    */
   provisioningClassName: string;
   /**
+   * Parameters passed to the ProvisioningRequest, as defined by its ProvisioningClass.
+   *
+   * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta2/#provisioningrequestconfigspec
+   */
+  parameters?: Record<string, string>;
+  /**
    * Resources managed by the autoscaling; if empty, all resources are managed.
    *
    * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta2/#provisioningrequestconfigspec
@@ -88,6 +97,12 @@ export interface ProvisioningRequestConfigSpec {
    * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta2/#provisioningrequestconfigspec
    */
   podSetMergePolicy?: PodSetMergePolicy;
+  /**
+   * Updates applied to pod sets once the ProvisioningRequest succeeds, such as node selectors.
+   *
+   * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta2/#provisioningrequestpodsetupdates
+   */
+  podSetUpdates?: PodSetUpdatesLike;
 }
 
 /**
@@ -128,6 +143,10 @@ export class ProvisioningRequestConfig extends KubeObject<KubeProvisioningReques
     return renderProvisioningClassName(this.spec.provisioningClassName);
   }
 
+  get parametersDisplay() {
+    return renderParameters(this.spec.parameters);
+  }
+
   get managedResources() {
     return this.spec.managedResources || [];
   }
@@ -142,5 +161,9 @@ export class ProvisioningRequestConfig extends KubeObject<KubeProvisioningReques
 
   get podSetMergePolicyDisplay() {
     return renderPodSetMergePolicy(this.spec.podSetMergePolicy);
+  }
+
+  get podSetUpdatesDisplay() {
+    return renderPodSetUpdates(this.spec.podSetUpdates);
   }
 }
