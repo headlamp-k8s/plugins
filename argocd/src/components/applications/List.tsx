@@ -135,7 +135,11 @@ function ApplicationFlow(props: { app: ArgoApplication }) {
           <Box component="span" color="text.secondary">
             App:
           </Box>{' '}
-          <Link routeName="namespace" params={{ name: app.metadata.namespace }}>
+          <Link
+            routeName="namespace"
+            params={{ name: app.metadata.namespace }}
+            activeCluster={app.cluster}
+          >
             {app.metadata.namespace}
           </Link>
         </Typography>
@@ -144,7 +148,11 @@ function ApplicationFlow(props: { app: ArgoApplication }) {
             Dest:
           </Box>{' '}
           {shouldLinkDestination ? (
-            <Link routeName="namespace" params={{ name: app.destinationNamespace }}>
+            <Link
+              routeName="namespace"
+              params={{ name: app.destinationNamespace }}
+              activeCluster={app.cluster}
+            >
               {app.destinationNamespace}
             </Link>
           ) : (
