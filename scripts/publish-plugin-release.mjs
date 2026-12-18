@@ -4,16 +4,20 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { releaseInfo } from './prepare-plugin-release.mjs';
+import { assertExpectedSource, releaseInfo } from './prepare-plugin-release.mjs';
 
 export function command(program, args) {
   return execFileSync(program, args, { maxBuffer: 128 * 1024 * 1024, timeout: 300_000 });
 }
 
-export async function publishRelease({ root, directory, plugin, repository, source }, run = command) {
+export async function publishRelease(
+  { root, directory, plugin, repository, source, expectedSource = '' },
+  run = command
+) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !/^[a-f0-9]{40}$/.test(source)) {
     throw new Error('Expected GITHUB_REPOSITORY and the workflow source SHA');
   }
+  assertExpectedSource(source, expectedSource);
   const info = await releaseInfo(root, plugin);
   const recorded = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'));
   const archivePath = join(directory, info.archive);
@@ -41,16 +45,44 @@ export async function publishRelease({ root, directory, plugin, repository, sour
   if (matches.length > 1) throw new Error('Multiple releases have the requested tag');
   let release = matches[0];
   if (release && !release.draft) throw new Error('Refusing to modify a published release');
-  const refs = api(`${endpoint}/git/matching-refs/tags/${info.tag}`);
-  const tagExists = refs.some(ref => ref.ref === `refs/tags/${info.tag}`);
-  if (tagExists) {
-    if (api(`${endpoint}/commits/${info.tag}`).sha !== source) {
+  const refsMatch = () => api(`${endpoint}/git/matching-refs/tags/${info.tag}`);
+  const verifySignedTag = (expectedTagSha = null) => {
+    const refs = refsMatch();
+    const tagRef = refs.find(ref => ref.ref === `refs/tags/${info.tag}`);
+    if (!tagRef) {
+      throw new Error(
+        `Release tag ${info.tag} does not exist; create and push a signed tag `
+        + `(git tag -s ${info.tag} ${source} -m "${info.plugin} ${info.version}" `
+        + `&& git push origin refs/tags/${info.tag}) before running this workflow`,
+      );
+    }
+    if (tagRef.object?.type !== 'tag' || !/^[a-f0-9]{40}$/.test(tagRef.object?.sha ?? '')) {
+      throw new Error(
+        `Release tag ${info.tag} must be a signed annotated tag (found ${tagRef.object?.type ?? 'unknown'})`,
+      );
+    }
+    if (expectedTagSha && tagRef.object.sha !== expectedTagSha) {
+      throw new Error('Release tag changed during preparation');
+    }
+    const tagObject = api(`${endpoint}/git/tags/${tagRef.object.sha}`);
+    if (tagObject.tag !== info.tag) {
+      throw new Error(`Release tag object name ${tagObject.tag} does not match ${info.tag}`);
+    }
+    if (tagObject.object?.type !== 'commit' || tagObject.object?.sha !== source) {
       throw new Error('Existing release tag points to a different source commit');
     }
-  } else {
-    api('--method', 'POST', `${endpoint}/git/refs`, '-f', `ref=refs/tags/${info.tag}`, '-f', `sha=${source}`);
-  }
+    if (tagObject.verification?.verified !== true) {
+      throw new Error(
+        `Release tag ${info.tag} signature is not verified by GitHub (reason: ${tagObject.verification?.reason ?? 'unknown'})`,
+      );
+    }
+    return tagRef.object.sha;
+  };
+  const tagSha = verifySignedTag();
   if (!release) {
+    if (expectedSource) {
+      throw new Error(`Expected pre-existing draft release ${info.tag} for expected_source ${expectedSource}`);
+    }
     release = api('--method', 'POST', `${endpoint}/releases`,
       '-f', `tag_name=${info.tag}`, '-f', `target_commitish=${source}`, '-f', `name=${info.tag}`,
       '-F', 'draft=true', '-f', 'make_latest=false',
@@ -97,10 +129,10 @@ export async function publishRelease({ root, directory, plugin, repository, sour
       const current = getRelease();
       const attached = listAssets().find(asset => asset.id === starter.id);
       if (!current.draft || current.tag_name !== info.tag
-        || api(`${endpoint}/commits/${info.tag}`).sha !== source
         || !attached || attached.name !== starter.name || attached.state !== 'starter' || attached.size !== 0) {
         throw new Error('Release or incomplete asset changed during recovery; inspect the draft before rerunning');
       }
+      verifySignedTag(tagSha);
       run('gh', ['api', '--method', 'DELETE', `${endpoint}/releases/assets/${starter.id}`]);
     }
     const snapshot = entries => JSON.stringify(entries
@@ -126,10 +158,10 @@ export async function publishRelease({ root, directory, plugin, repository, sour
     if (!finalRelease.draft || finalRelease.tag_name !== info.tag
       || finalAssets.length !== expectedNames.length
       || expectedNames.some(name => finalAssets.filter(asset => asset.name === name).length !== 1)
-      || snapshot(finalAssets.filter(asset => assets.some(previous => previous.name === asset.name))) !== snapshot(assets)
-      || api(`${endpoint}/commits/${info.tag}`).sha !== source) {
+      || snapshot(finalAssets.filter(asset => assets.some(previous => previous.name === asset.name))) !== snapshot(assets)) {
       throw new Error('Release changed during preparation or an attachment is missing');
     }
+    verifySignedTag(tagSha);
     for (const asset of finalAssets) await download(asset);
     if (!(await readFile(join(temp, info.archive))).equals(bytes)) throw new Error('Uploaded archive differs from the build');
     verifySignature(join(temp, info.archive), join(temp, `${info.archive}.sigstore.json`));
@@ -146,6 +178,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await publishRelease({
       root: process.cwd(), directory: process.argv[2], plugin: process.env.PLUGIN,
       repository: process.env.GITHUB_REPOSITORY, source: process.env.GITHUB_SHA,
+      expectedSource: process.env.EXPECTED_SOURCE ?? '',
     });
   } catch (error) {
     console.error(error);

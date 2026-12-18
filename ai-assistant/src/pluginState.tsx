@@ -29,16 +29,18 @@ import {
 } from '@headlamp-k8s/ai-common/tools/catalog/discoverTools';
 import type { DeveloperOptionsConfig } from '@headlamp-k8s/ai-ui/components/settings/DeveloperSettings';
 import type { MCPConfig } from '@headlamp-k8s/ai-ui/components/settings/MCPSettings';
-import { ConfigStore } from '@kinvolk/headlamp-plugin/lib';
+import { ConfigStore, K8s } from '@kinvolk/headlamp-plugin/lib';
 import type {
   EventListEvent,
   ResourceDetailsViewLoadedEvent,
   ResourceListViewLoadedEvent,
 } from '@kinvolk/headlamp-plugin/lib/plugin/registry';
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { useBetween } from 'use-between';
+import { getEffectivePluginConfig, hasSchemaSettingsAPI, PLUGIN_NAME } from './settings';
 
-export const PLUGIN_NAME = '@headlamp-k8s/ai-assistant';
+export { PLUGIN_NAME } from './settings';
 export const getSettingsURL = () => `/settings/plugins/${encodeURIComponent(PLUGIN_NAME)}`;
 
 const loadMCPToolsConfig: MCPToolCatalogLoader = async () => {
@@ -261,7 +263,18 @@ export interface PluginConfig extends SavedConfigurations {
 }
 
 export const pluginStore = new ConfigStore<PluginConfig>(PLUGIN_NAME);
-export const usePluginConfig = pluginStore.useConfig();
+export const useStoredPluginConfig = pluginStore.useConfig();
+
+/** Read persisted state with schema-validated administrator and cluster values overlaid. */
+export const usePluginConfig = () => {
+  const config = useStoredPluginConfig();
+  const cluster = K8s.useCluster();
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  return React.useMemo(
+    () => getEffectivePluginConfig(config, cluster),
+    [adminSettings, cluster, config]
+  );
+};
 
 function usePluginSettings() {
   const [event, setEvent] = React.useState<HeadlampEventPayload | null>(null);
@@ -282,13 +295,14 @@ function usePluginSettings() {
   // Initialize tools state properly on first load
   React.useEffect(() => {
     if (!toolsInitialized) {
-      initializeToolsState(conf)
+      const effectiveConf = getEffectivePluginConfig(conf);
+      initializeToolsState(effectiveConf)
         .then(initializedTools => {
           setEnabledToolsState(initializedTools);
           setToolsInitialized(true);
 
           // If this is the first time and we have tools to save, save them
-          if (!conf?.enabledTools && initializedTools.length > 0) {
+          if (!hasSchemaSettingsAPI() && !conf?.enabledTools && initializedTools.length > 0) {
             const currentConf = pluginStore.get() || {};
             pluginStore.update({
               ...currentConf,

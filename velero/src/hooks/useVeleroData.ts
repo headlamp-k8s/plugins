@@ -16,7 +16,11 @@
 
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { useMemo } from 'react';
-import { useVeleroNamespace } from '../config';
+import {
+  getVeleroNamespaceListOptions,
+  useVeleroNamespace,
+  useVeleroNamespaceRequests,
+} from '../config';
 import {
   type BackupCoverageInput,
   buildLatestBackupBySchedule,
@@ -46,6 +50,7 @@ function toScheduleInput(schedule: VeleroSchedule): ScheduleCoverageInput {
 function toBackupInput(backup: VeleroBackup): BackupCoverageInput {
   return {
     name: backup.metadata.name,
+    namespace: backup.getNamespace(),
     cluster: backup.cluster,
     scheduleName: backup.scheduleName,
     phase: backup.phase,
@@ -96,6 +101,7 @@ export function useVeleroData(
   clusterOverride?: string
 ): VeleroDataState {
   const configuredNamespace = useVeleroNamespace();
+  const namespaceRequests = useVeleroNamespaceRequests();
   const veleroNamespace = namespaceOverride || configuredNamespace;
   // Detail pages pass namespaceOverride — pin to that page's cluster as well.
   const detailCluster = namespaceOverride
@@ -103,7 +109,7 @@ export function useVeleroData(
     : undefined;
   const listOpts = detailCluster
     ? { namespace: veleroNamespace, cluster: detailCluster }
-    : { namespace: veleroNamespace };
+    : getVeleroNamespaceListOptions(namespaceRequests);
 
   const [schedules, schedulesError] = VeleroSchedule.useList(listOpts);
 

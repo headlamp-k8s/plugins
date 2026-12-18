@@ -17,6 +17,7 @@
 import { Icon } from '@iconify/react';
 import Deployment from '@kinvolk/headlamp-plugin/lib/K8s/deployment';
 import { useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import {
   GitRepository,
   HelmRelease,
@@ -27,7 +28,7 @@ import {
 import { FluxHelmReleaseDetailView } from './helm-releases/HelmReleaseSingle';
 import { useFluxCheck, useNamespaces } from './helpers';
 import { FluxKustomizationDetailView } from './kustomizations/KustomizationSingle';
-import { store } from './settings';
+import { getFluxSetting, store } from './settings';
 import { FluxSourceDetailView } from './sources/SourceSingle';
 
 export const makeKubeToKubeEdge = (from: any, to: any): any => ({
@@ -108,6 +109,8 @@ const helmRepositorySource: any = {
 
     const useConf = store.useConfig();
     const config = useConf();
+    useSelector((state: any) => state.adminSettings);
+    const linkHRelToKs = getFluxSetting('linkHRelToKs', config) ?? false;
 
     return useMemo(() => {
       if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
@@ -121,7 +124,7 @@ const helmRepositorySource: any = {
       }));
       const edges: any[] = [];
 
-      if (!config?.linkHRelToKs) {
+      if (!linkHRelToKs) {
         repositories?.forEach(repo => {
           const { name } = repo.metadata;
 
@@ -141,7 +144,7 @@ const helmRepositorySource: any = {
         nodes,
         edges,
       };
-    }, [repositories, releases, config, hasFluxCRDs, isFluxCheckLoaded]);
+    }, [repositories, releases, linkHRelToKs, hasFluxCRDs, isFluxCheckLoaded]);
   },
 };
 
@@ -202,6 +205,8 @@ const kustomizationSource = {
 
     const useConf = store.useConfig();
     const config = useConf();
+    useSelector((state: any) => state.adminSettings);
+    const linkHRelToKs = getFluxSetting('linkHRelToKs', config) ?? false;
 
     return useMemo(() => {
       if (isFluxCheckLoaded && !hasFluxCRDs) return { nodes: [], edges: [] };
@@ -257,7 +262,7 @@ const kustomizationSource = {
             }
           });
 
-        if (config?.linkHRelToKs) {
+        if (linkHRelToKs) {
           helmReleases
             ?.filter(
               it =>
@@ -315,7 +320,7 @@ const kustomizationSource = {
       helmRepositories,
       kustomizations,
       ociRepositories,
-      config,
+      linkHRelToKs,
       hasFluxCRDs,
       isFluxCheckLoaded,
     ]);

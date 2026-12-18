@@ -22,9 +22,24 @@ import { getConfigStore } from '../../util';
 import type { EventingResource } from '../Chart/KnativeEventingChart/eventingTarget';
 import { VisibilityButton } from './VisibilityButton';
 
+const policy = vi.hoisted(() => ({
+  hidden: new Set<string>(),
+  disabled: new Set<string>(),
+}));
+
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
   const actual = await importOriginal<typeof import('@kinvolk/headlamp-plugin/lib')>();
-  return { ...actual, K8s: { ...actual.K8s, useCluster: () => 'alpha' } };
+  return {
+    ...actual,
+    K8s: { ...actual.K8s, useCluster: () => 'alpha' },
+    Settings: {
+      get: () => undefined,
+      isHidden: (_plugin: string, cluster: string, ...nested: string[]) =>
+        policy.hidden.has([cluster, ...nested].join('.')),
+      isDisabled: (_plugin: string, cluster: string, ...nested: string[]) =>
+        policy.disabled.has([cluster, ...nested].join('.')),
+    },
+  };
 });
 
 const broker = {
@@ -54,6 +69,8 @@ function renderButton(cluster?: string) {
 
 describe('VisibilityButton', () => {
   beforeEach(() => {
+    policy.hidden.clear();
+    policy.disabled.clear();
     configStore.set({ alpha: { isMetricsEnabled: true }, beta: { isMetricsEnabled: false } });
   });
 
@@ -77,6 +94,29 @@ describe('VisibilityButton', () => {
     expect(await screen.findByRole('button', { name: 'Show Prometheus metrics' })).toBeTruthy();
     expect(configStore.get()).toMatchObject({
       alpha: { isMetricsEnabled: false },
+      beta: { isMetricsEnabled: false },
+    });
+  });
+
+  test('hides the control for a hidden cluster policy', async () => {
+    policy.hidden.add('beta.isMetricsEnabled');
+
+    renderButton('beta');
+
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test('disables the control for a disabled cluster policy', async () => {
+    policy.disabled.add('beta.isMetricsEnabled');
+
+    renderButton('beta');
+    const button = await screen.findByRole('button', {
+      name: 'Show Prometheus metrics',
+    });
+    expect(button).toHaveProperty('disabled', true);
+
+    fireEvent.click(button);
+    expect(configStore.get()).toMatchObject({
       beta: { isMetricsEnabled: false },
     });
   });

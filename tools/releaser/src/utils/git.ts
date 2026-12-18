@@ -162,10 +162,13 @@ export function createReleaseTag(pluginName: string, version: string): string {
   try {
     const repoRoot = getRepoRoot();
     const tagName = `${pluginName}-${version}`;
-    execFileSync('git', ['tag', '-a', tagName, '-m', `${pluginName} ${version}`], { cwd: repoRoot });
+    execFileSync('git', ['tag', '-s', tagName, '-m', `${pluginName} ${version}`], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    });
     return tagName;
   } catch (error) {
-    console.error(chalk.red(`Error: Failed to create tag for ${pluginName}-${version}`));
+    console.error(chalk.red(`Error: Failed to create signed tag for ${pluginName}-${version}`));
     console.error(error);
     process.exit(1);
   }

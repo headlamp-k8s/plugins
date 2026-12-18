@@ -1,0 +1,81 @@
+name: Validate Artifact Hub metadata
+
+on:
+  pull_request:
+    paths:
+      - '**/artifacthub-pkg.yml'
+      - '**/artifacthub-pkg.yaml'
+      - '*/*/README.md'
+      - 'scripts/*artifacthub*'
+      - 'scripts/prepare-plugin-release.mjs'
+      - '.github/workflows/validate-artifacthub-metadata.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/artifacthub-pkg.yml'
+      - '**/artifacthub-pkg.yaml'
+      - '*/*/README.md'
+      - 'scripts/*artifacthub*'
+      - 'scripts/prepare-plugin-release.mjs'
+      - '.github/workflows/validate-artifacthub-metadata.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Run Artifact Hub metadata validator tests
+        run: node --test scripts/validate-artifacthub-metadata.test.mjs
+
+      - name: Validate changed Artifact Hub metadata
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          diff_args=()
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            diff_args=("${BASE_SHA}...HEAD")
+          elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "No previous commit to diff for initial push; validator unit tests passed."
+            exit 0
+          else
+            if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              echo "::error::Previous commit ${BEFORE_SHA} is not available in checkout; cannot determine changed files."
+              exit 1
+            fi
+            diff_args=("$BEFORE_SHA" "$HEAD_SHA")
+          fi
+
+          {
+            git diff -z --name-only --diff-filter=ACMRT "${diff_args[@]}" -- \
+              ':(glob)**/artifacthub-pkg.yml' ':(glob)**/artifacthub-pkg.yaml'
+            while IFS= read -r -d '' readme; do
+              dir="$(dirname "$readme")"
+              for candidate in "${dir}/artifacthub-pkg.yml" "${dir}/artifacthub-pkg.yaml"; do
+                if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+                  printf '%s\0' "$candidate"
+                fi
+              done
+            done < <(git diff -z --name-only --diff-filter=ACMRTD "${diff_args[@]}" -- ':(glob)*/*/README.md')
+          } | sort -zu \
+            | node scripts/validate-artifacthub-metadata.mjs --from-stdin-nul --verify-published-release

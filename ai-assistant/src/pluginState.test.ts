@@ -36,8 +36,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockStoreUpdate = vi.fn();
 const mockStoreData: Record<string, unknown> = {};
+const mockCluster = { current: 'alpha' };
+const mockAdminSettings = vi.hoisted(() => ({}));
+const aiTools = vi.hoisted(() => ({
+  effective: undefined as unknown,
+  initialize: vi.fn(async (settings: any) => settings?.enabledTools ?? []),
+}));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  K8s: { useCluster: () => mockCluster.current },
+  Utils: { getCluster: () => mockCluster.current },
   ConfigStore: class {
     get() {
       return mockStoreData;
@@ -49,11 +57,26 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
       return () => mockStoreData;
     }
   },
+  Settings: {
+    get: (_plugin: string, key: string, cluster: string) => {
+      if (key === 'previewEnabled') return cluster === 'beta';
+      if (key === 'enabledTools') return aiTools.effective;
+      return undefined;
+    },
+    getSource: () => 'disabled',
+    isHidden: () => false,
+    isDisabled: () => false,
+    validateForPlugin: (_plugin: string, settings: unknown) => ({
+      valid: true,
+      settings,
+      errors: [],
+    }),
+  },
 }));
 
 vi.mock('@headlamp-k8s/ai-common/tools/catalog/discoverTools', () => ({
   getAllAvailableToolsIncludingMCP: async () => [],
-  initializeToolsState: async () => [],
+  initializeToolsState: aiTools.initialize,
 }));
 
 vi.mock('@headlamp-k8s/ai-common/providers/savedConfigs', () => ({}));
@@ -64,8 +87,39 @@ vi.mock('use-between', () => ({
   useBetween: (fn: () => unknown) => fn(),
 }));
 
+vi.mock('react-redux', () => ({
+  useSelector: (selector: (state: unknown) => unknown) =>
+    selector({ adminSettings: mockAdminSettings }),
+}));
+
 // Import AFTER mocks are declared
-const { useGlobalState } = await import('./pluginState');
+const { useGlobalState, usePluginConfig } = await import('./pluginState');
+
+describe('usePluginConfig', () => {
+  beforeEach(() => {
+    mockCluster.current = 'alpha';
+    aiTools.effective = undefined;
+  });
+
+  it('resolves settings again when the active cluster changes', () => {
+    const { result, rerender } = renderHook(() => usePluginConfig());
+    expect(result.current.previewEnabled).toBe(false);
+
+    mockCluster.current = 'beta';
+    rerender();
+
+    expect(result.current.previewEnabled).toBe(true);
+  });
+
+  it('keeps an identical effective settings snapshot stable across rerenders', () => {
+    const { result, rerender } = renderHook(() => usePluginConfig());
+    const first = result.current;
+
+    rerender();
+
+    expect(result.current).toBe(first);
+  });
+});
 
 describe('isUIPanelOpen — always starts closed', () => {
   beforeEach(() => {
@@ -87,6 +141,26 @@ describe('isUIPanelOpen — always starts closed', () => {
     await waitFor(() => expect(result.current.toolsInitialized).toBe(true));
     expect(result.current.isUIPanelOpen).toBe(false);
   });
+});
+
+it('initializes tools from effective settings without persisting a managed default', async () => {
+  aiTools.effective = [];
+  aiTools.initialize.mockClear();
+  mockStoreUpdate.mockClear();
+  delete mockStoreData.enabledTools;
+
+  const { result } = renderHook(() => useGlobalState());
+  await waitFor(() => expect(result.current.toolsInitialized).toBe(true));
+
+  expect(aiTools.initialize.mock.calls.at(-1)?.[0]).toEqual(
+    expect.objectContaining({ enabledTools: [] })
+  );
+  expect(result.current.enabledTools).toEqual([]);
+  expect(
+    mockStoreUpdate.mock.calls.some(([patch]) =>
+      Object.prototype.hasOwnProperty.call(patch, 'enabledTools')
+    )
+  ).toBe(false);
 });
 
 describe('setIsUIPanelOpen — does not persist to store', () => {

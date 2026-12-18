@@ -1,8 +1,5 @@
-# node v20 bookworm based
-ARG BASE_IMAGE_VERSION=20@sha256:6a4de97365bb291992222c4f27cafc338773989712259e809632a873ff45a6ff
-ARG FINAL_IMAGE_VERSION=3.22.0@sha256:8a1f59ffb675680d47db6337b49d22281a139e9d709335b492be023728e11715
-ARG ENVIRONMENT=production
-FROM node:${BASE_IMAGE_VERSION} AS builder
+# node v22 bookworm based
+FROM --platform=${BUILDPLATFORM} node:22@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31 AS builder
 
 # Set the working directory inside the container
 WORKDIR /headlamp-plugins
@@ -10,57 +7,49 @@ WORKDIR /headlamp-plugins
 # Add a build argument for the desired plugin to be built
 ARG PLUGIN
 
-# Check if the PLUGIN argument is provided
-RUN if [ -z "$PLUGIN" ]; then \
-      echo "Error: PLUGIN argument is required"; \
-      exit 1; \
-    fi
+# Validate that PLUGIN is a single safe plugin directory name
+RUN case "$PLUGIN" in \
+      ''|.*|-*|*/*|*..*|*[!A-Za-z0-9._-]*) \
+        echo "Error: PLUGIN must be a valid plugin directory name" >&2; \
+        exit 1 ;; \
+    esac
 
 # Create a directory for the plugin build
-RUN mkdir -p /headlamp-plugins/build/${PLUGIN}
+RUN mkdir -p "/headlamp-plugins/build/${PLUGIN}"
 
 # Copy the plugin source code into the container
 COPY ${PLUGIN} /headlamp-plugins/${PLUGIN}
 
-# Remove any existing node_modules and package-lock.json to avoid arch-specific conflicts
-RUN echo "Cleaning arch-dependent files for plugin $PLUGIN..."; \
-    cd /headlamp-plugins/$PLUGIN; \
-    rm -rf node_modules package-lock.json
-
 # Install dependencies for the specified plugin
-RUN echo "Installing deps for plugin $PLUGIN..."; \
-    cd /headlamp-plugins/$PLUGIN; \
-    echo "Installing $ENVIRONMENT dependencies..."; \
-    if [ "$ENVIRONMENT" = "production" ]; then \
-     npm install --omit=dev; \
-    else \
-      npm install; \
-    fi
+RUN echo "Installing deps for plugin $PLUGIN..." && \
+    cd "/headlamp-plugins/$PLUGIN" && \
+    npm ci
 
 # Build the specified plugin
-RUN echo "Building plugin $PLUGIN..."; \
-    cd /headlamp-plugins/$PLUGIN; \
+RUN echo "Building plugin $PLUGIN..." && \
+    cd "/headlamp-plugins/$PLUGIN" && \
     npm run build
 
 # Extract the built plugin to the build directory
-RUN echo "Extracting plugin $PLUGIN..."; \
-    cd /headlamp-plugins/$PLUGIN; \
-    npx --no-install headlamp-plugin extract . /headlamp-plugins/build/${PLUGIN}
+RUN echo "Extracting plugin $PLUGIN..." && \
+    cd "/headlamp-plugins/$PLUGIN" && \
+    npx --no-install headlamp-plugin extract . "/headlamp-plugins/build/${PLUGIN}"
 
-FROM alpine:${FINAL_IMAGE_VERSION} AS final
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS final
 
 # Create a non-root user and group
 RUN addgroup -S headlamp && adduser -S headlamp -G headlamp
 
 # Copy the built plugin files from the builder stage to the /plugins directory in the final image
-COPY --from=builder /headlamp-plugins/build/ /plugins/
+COPY --from=builder --chown=headlamp:headlamp /headlamp-plugins/build/ /plugins/
 
-# Set appropriate permissions for the plugins directory
+# Set appropriate ownership and permissions (755 dirs, 644 files)
 RUN chown -R headlamp:headlamp /plugins && \
-    chmod -R 755 /plugins
+    find /plugins -type d -exec chmod 755 {} + && \
+    find /plugins -type f -exec chmod 644 {} +
 
 LABEL org.opencontainers.image.source=https://github.com/headlamp-k8s/plugins
-LABEL org.opencontainers.image.licenses=MIT
+LABEL org.opencontainers.image.licenses=Apache-2.0
 
 # Switch to non-root user
 USER headlamp

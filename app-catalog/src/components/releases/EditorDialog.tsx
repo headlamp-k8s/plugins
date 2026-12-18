@@ -33,7 +33,7 @@ import { useEffect, useRef, useState } from 'react';
 import semver from 'semver';
 import { fetchChart, getActionStatus, upgradeRelease } from '../../api/releases';
 import { APP_CATALOG_HELM_REPOSITORY } from '../../constants/catalog';
-import { jsonToYAML, yamlToJSON } from '../../helpers';
+import { errorMessage, jsonToYAML, yamlToJSON } from '../../helpers';
 
 /**
  * EditorDialog component for displaying and editing Helm release configurations.
@@ -247,13 +247,19 @@ export function EditorDialog(props: {
         handleEditor(false);
         checkUpgradeStatus();
       })
-      .catch(() => {
+      .catch(error => {
         setUpgradeLoading(false);
         handleEditor(false);
-        enqueueSnackbar(t('Error upgrading release {{ releaseName }}', { releaseName }), {
-          variant: 'error',
-          autoHideDuration: 5000,
-        });
+        enqueueSnackbar(
+          t('Error upgrading release {{ releaseName }} {{ message }}', {
+            releaseName,
+            message: errorMessage(error),
+          }),
+          {
+            variant: 'error',
+            autoHideDuration: 5000,
+          }
+        );
       });
   }
 

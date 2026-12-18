@@ -38,7 +38,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import semver from 'semver';
 import { isAksOptimizedPlugin, useCatalogMode } from '../../aks';
-import { configStore, PluginCatalogConfig, usePluginCatalogConfig } from '../../config';
+import {
+  configStore,
+  isPluginCatalogSettingDisabled,
+  isPluginCatalogSettingHidden,
+  PluginCatalogConfig,
+  usePluginCatalogConfig,
+} from '../../config';
 import { getExternalProxyEndpoint } from './externalProxy';
 import { fetchAllPages } from './pagination';
 import { PluginCard } from './PluginCard';
@@ -214,18 +220,28 @@ export interface PurePluginListProps {
   onSearchChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onPageChange: (event: React.ChangeEvent<unknown>, page: number) => void;
   isOfficialSwitchChecked: boolean;
+  isOfficialSwitchHidden?: boolean;
+  isOfficialSwitchDisabled?: boolean;
   onOfficialSwitchChange: (isChecked: boolean) => void;
   isVerifiedSwitchChecked: boolean;
+  isVerifiedSwitchHidden?: boolean;
+  isVerifiedSwitchDisabled?: boolean;
   onVerifiedSwitchChange: (isChecked: boolean) => void;
 }
 
 interface CatalogFilterSwitchProps {
   aksMode?: boolean;
   isChecked: boolean;
+  disabled?: boolean;
   onChange: (isChecked: boolean) => void;
 }
 
-function CatalogFilterSwitch({ onChange, isChecked, aksMode = false }: CatalogFilterSwitchProps) {
+function CatalogFilterSwitch({
+  onChange,
+  isChecked,
+  disabled = false,
+  aksMode = false,
+}: CatalogFilterSwitchProps) {
   const { t } = useTranslation();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const label = aksMode ? t('AKS optimized') : t('Only Official');
@@ -235,6 +251,7 @@ function CatalogFilterSwitch({ onChange, isChecked, aksMode = false }: CatalogFi
         control={
           <Switch
             checked={isChecked}
+            disabled={disabled}
             size="small"
             inputProps={{ 'aria-label': label }}
             onChange={() => {
@@ -277,8 +294,12 @@ function CatalogFilterSwitch({ onChange, isChecked, aksMode = false }: CatalogFi
 
 interface CatalogFiltersProps {
   isOfficialChecked: boolean;
+  isOfficialHidden?: boolean;
+  isOfficialDisabled?: boolean;
   onOfficialChange: (isChecked: boolean) => void;
   isVerifiedChecked: boolean;
+  isVerifiedHidden?: boolean;
+  isVerifiedDisabled?: boolean;
   onVerifiedChange: (isChecked: boolean) => void;
 }
 
@@ -287,41 +308,51 @@ interface CatalogFilterOption {
   label: string;
   isChecked: boolean;
   onChange: (isChecked: boolean) => void;
+  disabled: boolean;
   confirmationTitle: string;
   confirmationDescription: string;
 }
 
 function CatalogFilters({
   isOfficialChecked,
+  isOfficialHidden = false,
+  isOfficialDisabled = false,
   onOfficialChange,
   isVerifiedChecked,
+  isVerifiedHidden = false,
+  isVerifiedDisabled = false,
   onVerifiedChange,
 }: CatalogFiltersProps) {
   const { t } = useTranslation();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [pendingFilter, setPendingFilter] = useState<CatalogFilterOption | null>(null);
-  const filters: CatalogFilterOption[] = [
-    {
-      key: 'official',
-      label: t('Only official plugins'),
-      isChecked: isOfficialChecked,
-      onChange: onOfficialChange,
-      confirmationTitle: t('Do you want to show non-official plugins?'),
-      confirmationDescription: t(
-        "Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
-      ),
-    },
-    {
-      key: 'verified',
-      label: t('Only verified publishers'),
-      isChecked: isVerifiedChecked,
-      onChange: onVerifiedChange,
-      confirmationTitle: t('Do you want to show plugins from unverified publishers?'),
-      confirmationDescription: t(
-        'Important: Plugins from unverified publishers have not had their publisher identity confirmed on Artifact Hub. Are you sure you want to show them?'
-      ),
-    },
-  ];
+  const filters = (
+    [
+      {
+        key: 'official',
+        label: t('Only official plugins'),
+        isChecked: isOfficialChecked,
+        onChange: onOfficialChange,
+        disabled: isOfficialDisabled,
+        confirmationTitle: t('Do you want to show non-official plugins?'),
+        confirmationDescription: t(
+          "Important: Non-official plugins may not be published by the actual projects they are related to, nor by Headlamp's maintainers. Are you sure you want to show them?"
+        ),
+      },
+      {
+        key: 'verified',
+        label: t('Only verified publishers'),
+        isChecked: isVerifiedChecked,
+        onChange: onVerifiedChange,
+        disabled: isVerifiedDisabled,
+        confirmationTitle: t('Do you want to show plugins from unverified publishers?'),
+        confirmationDescription: t(
+          'Important: Plugins from unverified publishers have not had their publisher identity confirmed on Artifact Hub. Are you sure you want to show them?'
+        ),
+      },
+    ] as CatalogFilterOption[]
+  ).filter(filter => !(filter.key === 'official' ? isOfficialHidden : isVerifiedHidden));
+  if (filters.length === 0) return null;
   const activeFilterCount = filters.filter(filter => filter.isChecked).length;
   const filterLabel = `${t('Filters')} (${activeFilterCount})`;
   const activeFilterLabel =
@@ -365,6 +396,7 @@ function CatalogFilters({
                 control={
                   <Checkbox
                     checked={filter.isChecked}
+                    disabled={filter.disabled}
                     size="small"
                     disableRipple
                     onChange={() => {
@@ -406,8 +438,12 @@ export function PurePluginList({
   onSearchChange,
   onPageChange,
   isOfficialSwitchChecked,
+  isOfficialSwitchHidden = false,
+  isOfficialSwitchDisabled = false,
   onOfficialSwitchChange,
   isVerifiedSwitchChecked,
+  isVerifiedSwitchHidden = false,
+  isVerifiedSwitchDisabled = false,
   onVerifiedSwitchChange,
 }: PurePluginListProps) {
   const { t } = useTranslation();
@@ -416,12 +452,13 @@ export function PurePluginList({
       <SectionHeader
         title={t('Plugins')}
         titleSideActions={
-          aksMode
+          aksMode && !isOfficialSwitchHidden
             ? [
                 <Box key="aks-filter" pl={2}>
                   <CatalogFilterSwitch
                     aksMode
                     isChecked={isOfficialSwitchChecked}
+                    disabled={isOfficialSwitchDisabled}
                     onChange={onOfficialSwitchChange}
                   />
                 </Box>,
@@ -448,8 +485,12 @@ export function PurePluginList({
             {!aksMode && (
               <CatalogFilters
                 isOfficialChecked={isOfficialSwitchChecked}
+                isOfficialHidden={isOfficialSwitchHidden}
+                isOfficialDisabled={isOfficialSwitchDisabled}
                 onOfficialChange={onOfficialSwitchChange}
                 isVerifiedChecked={isVerifiedSwitchChecked}
+                isVerifiedHidden={isVerifiedSwitchHidden}
+                isVerifiedDisabled={isVerifiedSwitchDisabled}
                 onVerifiedChange={onVerifiedSwitchChange}
               />
             )}
@@ -513,6 +554,13 @@ export function PluginList() {
   const onlyOfficial = conf?.displayOnlyOfficialPlugins ?? true;
   const onlyVerified = conf?.displayOnlyVerifiedPlugins ?? true;
   const onlyAksOptimized = conf?.displayOnlyAksOptimizedPlugins ?? true;
+  const officialSetting: keyof PluginCatalogConfig = aksMode
+    ? 'displayOnlyAksOptimizedPlugins'
+    : 'displayOnlyOfficialPlugins';
+  const officialHidden = isPluginCatalogSettingHidden(officialSetting);
+  const officialDisabled = isPluginCatalogSettingDisabled(officialSetting);
+  const verifiedHidden = isPluginCatalogSettingHidden('displayOnlyVerifiedPlugins');
+  const verifiedDisabled = isPluginCatalogSettingDisabled('displayOnlyVerifiedPlugins');
   const key = aksMode ? `aks:${onlyAksOptimized}` : `${mode}:${onlyOfficial}:${onlyVerified}`;
   const { t } = useTranslation();
 
@@ -588,7 +636,10 @@ export function PluginList() {
         onSearchChange={handleSearchChange}
         onPageChange={handlePageChange}
         isOfficialSwitchChecked={aksMode ? onlyAksOptimized : onlyOfficial}
+        isOfficialSwitchHidden={officialHidden}
+        isOfficialSwitchDisabled={officialDisabled}
         onOfficialSwitchChange={(isChecked: boolean) => {
+          if (officialHidden || officialDisabled) return;
           configStore.update(
             aksMode
               ? { displayOnlyAksOptimizedPlugins: isChecked }
@@ -596,7 +647,10 @@ export function PluginList() {
           );
         }}
         isVerifiedSwitchChecked={onlyVerified}
+        isVerifiedSwitchHidden={verifiedHidden}
+        isVerifiedSwitchDisabled={verifiedDisabled}
         onVerifiedSwitchChange={(isChecked: boolean) => {
+          if (verifiedHidden || verifiedDisabled) return;
           configStore.update({ displayOnlyVerifiedPlugins: isChecked });
         }}
       />

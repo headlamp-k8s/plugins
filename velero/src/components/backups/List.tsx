@@ -20,7 +20,11 @@ import { Link, ResourceListView, StatusLabel } from '@kinvolk/headlamp-plugin/li
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { Box, Button } from '@mui/material';
 import { useState } from 'react';
-import { useVeleroNamespace } from '../../config';
+import {
+  getVeleroNamespaceListOptions,
+  useVeleroNamespace,
+  useVeleroNamespaceRequests,
+} from '../../config';
 import { useVeleroAccess } from '../../hooks/useVeleroAccess';
 import { VeleroBackupStorageLocation } from '../../resources/storage';
 import { VeleroBackup } from '../../resources/velero';
@@ -33,12 +37,13 @@ import type { BackupCreateInput } from './createTypes';
 
 function BackupListContent() {
   const veleroNamespace = useVeleroNamespace();
+  const namespaceRequests = useVeleroNamespaceRequests();
   // Pin form lookups + create POST to the same write-target cluster.
   const cluster = getCluster() || undefined;
   const { loading: accessLoading, canCreateBackup } = useVeleroAccess();
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const [backups, error] = VeleroBackup.useList({ namespace: veleroNamespace });
+  const [backups, error] = VeleroBackup.useList(getVeleroNamespaceListOptions(namespaceRequests));
   const [namespacesList] = K8s.ResourceClasses.Namespace.useList({ cluster });
   const [bslList] = VeleroBackupStorageLocation.useList({ namespace: veleroNamespace, cluster });
 

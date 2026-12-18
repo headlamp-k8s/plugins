@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import {
   EmptyContent,
   Loader,
@@ -25,6 +26,7 @@ import { Box, Grid, Link, Paper, Typography } from '@mui/material';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import {
   Area,
   AreaChart,
@@ -83,39 +85,62 @@ function TimespanDropDown(props: { default; onChange(event): void }) {
 const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/opencost#readme';
 
 export function OpencostDetailSection({ resource, type }) {
+  const cluster = K8s.useCluster() ?? undefined;
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  const resourceName = resource.jsonData?.metadata?.name;
   const [accumulatedData, setAccumulatedData] = useState(null);
   const [tsData, setTsData] = useState(null);
   const [installed, setInstalled] = useState(true);
-  const [displayTimespan, setDisplayTimespan] = useState(getDisplayTimespan());
+  const [displayTimespanOverride, setDisplayTimespanOverride] = useState<string>();
+  const effectiveDisplayTimespan = getDisplayTimespan(cluster);
+  const displayTimespan = displayTimespanOverride ?? effectiveDisplayTimespan;
 
   useEffect(() => {
+    let cancelled = false;
     const fetchData = async () => {
-      const [isInstalled] = await isOpenCostInstalled();
-      setInstalled(isInstalled);
+      const [isInstalled] = await isOpenCostInstalled(cluster);
+      if (!cancelled) {
+        setInstalled(isInstalled);
+      }
     };
 
-    fetchData();
-  }, []);
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
+  }, [cluster]);
 
   useEffect(() => {
     if (!installed) {
       return;
     }
+    let cancelled = false;
     const fetchData = async () => {
-      const [namespace, serviceName] = await getServiceDetails();
+      const [namespace, serviceName] = await getServiceDetails(cluster);
+      if (cancelled) return;
       const accumulatedData = await fetchOpencostData(
         namespace,
         serviceName,
         displayTimespan,
         type,
-        true
+        true,
+        cluster
       );
-      if (accumulatedData?.data[0]?.[resource.jsonData?.metadata?.name]) {
-        setAccumulatedData(accumulatedData?.data[0]?.[resource.jsonData?.metadata?.name]);
+      if (cancelled) return;
+      if (accumulatedData?.data[0]?.[resourceName]) {
+        setAccumulatedData(accumulatedData?.data[0]?.[resourceName]);
       } else {
         setAccumulatedData({});
       }
-      const tsData = await fetchOpencostData(namespace, serviceName, displayTimespan, type, false);
+      const tsData = await fetchOpencostData(
+        namespace,
+        serviceName,
+        displayTimespan,
+        type,
+        false,
+        cluster
+      );
+      if (cancelled) return;
       const processedData = [];
       const currentDate = new Date();
       let startDate = new Date(currentDate);
@@ -129,13 +154,13 @@ export function OpencostDetailSection({ resource, type }) {
 
       startDate.setDate(currentDate.getDate() - tsData.data.length + 1);
       tsData.data.forEach(day => {
-        if (day.hasOwnProperty(resource.jsonData?.metadata?.name)) {
+        if (day.hasOwnProperty(resourceName)) {
           processedData.push({
             date: new Date(startDate.getTime()),
-            cpuCost: day[resource.jsonData?.metadata?.name].cpuCost,
-            ramCost: day[resource.jsonData?.metadata?.name].ramCost,
-            pvCost: day[resource.jsonData?.metadata?.name].pvCost,
-            gpuCost: day[resource.jsonData?.metadata?.name].gpuCost,
+            cpuCost: day[resourceName].cpuCost,
+            ramCost: day[resourceName].ramCost,
+            pvCost: day[resourceName].pvCost,
+            gpuCost: day[resourceName].gpuCost,
           });
         } else if (Object.keys(day).length === 0) {
           processedData.push({
@@ -151,11 +176,14 @@ export function OpencostDetailSection({ resource, type }) {
       setTsData(processedData);
     };
 
-    fetchData();
-  }, [displayTimespan]);
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminSettings, cluster, displayTimespan, installed, resourceName, type]);
 
   const handleDisplayTimespanChange = timespan => {
-    setDisplayTimespan(timespan);
+    setDisplayTimespanOverride(timespan);
     setTsData(null);
     setAccumulatedData(null);
   };
@@ -167,7 +195,7 @@ export function OpencostDetailSection({ resource, type }) {
       tsData={tsData}
       accumulatedData={accumulatedData}
       learnMoreLink={learnMoreLink}
-      displayCurrency={getDisplayCurrency()}
+      displayCurrency={getDisplayCurrency(cluster)}
       handleDisplayTimespanChange={handleDisplayTimespanChange}
     />
   );

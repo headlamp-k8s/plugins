@@ -20,7 +20,11 @@ import { Link, ResourceListView, StatusLabel } from '@kinvolk/headlamp-plugin/li
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { Box, Button } from '@mui/material';
 import { useState } from 'react';
-import { useVeleroNamespace } from '../../config';
+import {
+  getVeleroNamespaceListOptions,
+  useVeleroNamespace,
+  useVeleroNamespaceRequests,
+} from '../../config';
 import { useVeleroAccess } from '../../hooks/useVeleroAccess';
 import { VeleroBackup, VeleroRestore } from '../../resources/velero';
 import { getRestoreStatusColor } from '../../utils/status';
@@ -58,12 +62,13 @@ function RestoreSourceCell({ restore }: { restore: VeleroRestore }) {
 
 function RestoreListContent() {
   const veleroNamespace = useVeleroNamespace();
+  const namespaceRequests = useVeleroNamespaceRequests();
   // Pin form lookups + create POST to the same write-target cluster.
   const cluster = getCluster() || undefined;
   const { loading: accessLoading, canCreateRestore } = useVeleroAccess();
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const [restores, error] = VeleroRestore.useList({ namespace: veleroNamespace });
+  const [restores, error] = VeleroRestore.useList(getVeleroNamespaceListOptions(namespaceRequests));
   const [backupsList, backupsError] = VeleroBackup.useList({
     namespace: veleroNamespace,
     cluster,

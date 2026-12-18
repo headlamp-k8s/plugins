@@ -220,6 +220,27 @@ it('forwards asynchronous tool-change callbacks through the dialog slot', async 
   await expect(onToolsChange.mock.results[0].value).resolves.toBeUndefined();
 });
 
+it('closes an open tools dialog when administrator policy hides the setting', () => {
+  const props = {
+    ...baseInputArgs,
+    setPromptVal: vi.fn(),
+    onSend: vi.fn(),
+    onStop: vi.fn(),
+    onClearHistory: vi.fn(),
+    onConfigChange: vi.fn(),
+    onToggleAgentMode: vi.fn(),
+    onToolsChange: vi.fn(),
+    ToolsDialogSlot: ToolsDialog,
+    ActionButtonSlot: ActionButton,
+  };
+  const view = render(<AIInputSection {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage Tools' }));
+  expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy();
+
+  view.rerender(<AIInputSection {...props} toolsHidden />);
+  expect(screen.queryByRole('dialog', { name: 'Tools' })).toBeNull();
+});
+
 it('renders test and agent modes without irrelevant controls', () => {
   renderInput({ isTestMode: true });
   expect(screen.getByText('Test controls')).toBeTruthy();

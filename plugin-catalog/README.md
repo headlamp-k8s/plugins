@@ -14,6 +14,11 @@ With the `aks-desktop` plugin enabled and compatible, the catalog defaults to
 organization plugins after confirmation. Disabling the AKS plugin restores
 the stock filters; each mode keeps its saved preferences.
 
+These filters are declared in `headlamp.settingsSchema`. The custom page is
+retained because it selects only the controls relevant to Headlamp or AKS
+Desktop, while consuming effective experimental/preview administrator and
+cluster values. Hidden filters are omitted and disabled filters are read-only.
+
 ## Developing Headlamp Plugins
 
 ### Setting up the Environment

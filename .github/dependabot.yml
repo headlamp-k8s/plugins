@@ -1,0 +1,43 @@
+# Dependabot updates for GitHub Actions and the base images in the root
+# Dockerfile. npm is intentionally omitted so npm security updates keep their
+# existing behavior without opening weekly version-update PRs across all
+# plugins, and .github/workflows/semgrep-requirements.txt is regenerated via
+# `uv pip compile --generate-hashes`.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      actions-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+      actions-major:
+        applies-to: version-updates
+        update-types: ["major"]
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "Dockerfile"
+    allow:
+      - dependency-name: "node"
+      - dependency-name: "alpine"
+    # Node major upgrades are coordinated with CI, so only take minor/patch
+    # and digest updates here.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker:
+        patterns: ["*"]

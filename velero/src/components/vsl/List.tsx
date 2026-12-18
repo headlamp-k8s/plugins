@@ -15,14 +15,16 @@
  */
 
 import { ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useVeleroNamespace } from '../../config';
+import { getVeleroNamespaceListOptions, useVeleroNamespaceRequests } from '../../config';
 import { VeleroVolumeSnapshotLocation } from '../../resources/storage';
 import { veleroListFilterFunction } from '../../utils/veleroListFilter';
 import { VeleroInstallCheck } from '../common/VeleroInstallCheck';
 
 function VslListContent() {
-  const veleroNamespace = useVeleroNamespace();
-  const [locations, error] = VeleroVolumeSnapshotLocation.useList({ namespace: veleroNamespace });
+  const namespaceRequests = useVeleroNamespaceRequests();
+  const [locations, error] = VeleroVolumeSnapshotLocation.useList(
+    getVeleroNamespaceListOptions(namespaceRequests)
+  );
 
   return (
     <ResourceListView

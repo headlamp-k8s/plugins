@@ -14,9 +14,15 @@
  * limitations under the License.
  */
 
-import { useClustersConf } from '@kinvolk/headlamp-plugin/lib/k8s';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import React, { useCallback, useEffect, useState } from 'react';
-import { isValidBackstageBaseUrl } from '../../utils';
+import { useSelector } from 'react-redux';
+import {
+  isClusterSettingDisabled,
+  isClusterSettingHidden,
+  isValidBackstageBaseUrl,
+  resolveClusterConfig,
+} from '../../utils';
 import { SettingsData, SettingsPure } from './SettingsPure';
 
 interface SettingsProps {
@@ -25,9 +31,19 @@ interface SettingsProps {
 }
 
 export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) => {
-  const clusters = useClustersConf() || {};
+  const clusters = K8s.useClustersConf() || {};
   const [selectedCluster, setSelectedCluster] = useState('');
   const [validUrl, setValidUrl] = useState(false);
+  const adminSettings = useSelector((state: any) => state.adminSettings);
+  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
+  const hasDraft = Object.prototype.hasOwnProperty.call(data, selectedCluster);
+  const adminControlled =
+    isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
+  const displayedClusterConfig = adminControlled
+    ? effectiveClusterConfig || {}
+    : hasDraft
+    ? data?.[selectedCluster] || {}
+    : effectiveClusterConfig || {};
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -36,16 +52,16 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   }, [clusters, selectedCluster]);
 
   useEffect(() => {
-    const selectedClusterData = data?.[selectedCluster] || {};
-    if (selectedClusterData.backstageUrl) {
-      setValidUrl(isValidBackstageBaseUrl(selectedClusterData.backstageUrl));
+    if (displayedClusterConfig.backstageUrl) {
+      setValidUrl(isValidBackstageBaseUrl(displayedClusterConfig.backstageUrl));
     } else {
       setValidUrl(false);
     }
-  }, [data, selectedCluster]);
+  }, [adminSettings, displayedClusterConfig.backstageUrl, selectedCluster]);
 
   const handleUrlChange = useCallback(
     (newURL: string) => {
+      if (adminControlled) return;
       const newData = {
         ...data,
         [selectedCluster]: {
@@ -53,26 +69,26 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
           backstageUrl: newURL,
         },
       };
-
-      // Remove the config if the URLs are empty
-      for (const [clusterName, clusterData] of Object.entries(newData)) {
-        if (!clusterData.backstageUrl) {
-          delete newData[clusterName];
-        }
-      }
-
       onDataChange?.(newData);
       setValidUrl(isValidBackstageBaseUrl(newURL));
     },
-    [data, onDataChange, selectedCluster]
+    [adminControlled, data, onDataChange, selectedCluster]
   );
+  const displayData =
+    adminControlled || !hasDraft
+      ? selectedCluster
+        ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
+        : data
+      : data;
 
   return (
     <SettingsPure
-      data={data}
+      data={displayData}
       clusters={clusters}
       selectedCluster={selectedCluster}
       validUrl={validUrl}
+      hidden={isClusterSettingHidden(selectedCluster)}
+      disabled={isClusterSettingDisabled(selectedCluster)}
       onClusterChange={setSelectedCluster}
       onUrlChange={handleUrlChange}
     />

@@ -21,7 +21,13 @@ import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import { useId } from 'react';
 import { useCatalogMode } from '../../aks';
-import { configStore, PluginCatalogConfig, usePluginCatalogConfig } from '../../config';
+import {
+  configStore,
+  isPluginCatalogSettingDisabled,
+  isPluginCatalogSettingHidden,
+  PluginCatalogConfig,
+  usePluginCatalogConfig,
+} from '../../config';
 
 type SettingsRow = {
   key: keyof PluginCatalogConfig;
@@ -35,7 +41,7 @@ export function Settings() {
   const id = useId();
   const aksMode = useCatalogMode() === 'aks';
 
-  const settingsRows: SettingsRow[] = aksMode
+  const allRows: SettingsRow[] = aksMode
     ? [
         {
           key: 'displayOnlyAksOptimizedPlugins',
@@ -54,6 +60,7 @@ export function Settings() {
           description: t('Show only packages from verified publishers on Artifact Hub.'),
         },
       ];
+  const settingsRows = allRows.filter(row => !isPluginCatalogSettingHidden(row.key));
 
   return (
     <Paper variant="outlined" sx={{ mt: 2, px: 2 }}>
@@ -93,6 +100,7 @@ export function Settings() {
           </Box>
           <Switch
             checked={data?.[row.key] ?? true}
+            disabled={isPluginCatalogSettingDisabled(row.key)}
             inputProps={{
               id: `${id}-${row.key}`,
               'aria-labelledby': `${id}-${row.key}-label`,

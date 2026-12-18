@@ -1,25 +1,24 @@
 // @vitest-environment jsdom
-import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
+import { createMuiTheme } from '@kinvolk/headlamp-plugin/lib/lib/themes';
+import hostStore from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
+import { ThemeProvider } from '@mui/material/styles';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { useState } from 'react';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Settings } from './Settings';
+const request = vi.hoisted(() => vi.fn());
 
-vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
-  ApiProxy: { request: vi.fn() },
-  K8s: { useClustersConf: () => ({ test: {} }) },
-  useTranslation: () => ({ t: (text: string) => text }),
-}));
-vi.mock('./DiscoveryIntrospectionDialog', () => ({ DiscoveryIntrospectionDialog: () => null }));
-vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
-  NameValueTable: ({ rows }) => (
-    <div>
-      {rows.map(row => (
-        <div key={row.name}>{row.value}</div>
-      ))}
-    </div>
-  ),
-}));
+vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
+  const actual = await importOriginal<typeof import('@kinvolk/headlamp-plugin/lib')>();
+  return {
+    ...actual,
+    ApiProxy: { ...actual.ApiProxy, request },
+    K8s: { ...actual.K8s, useClustersConf: () => ({ test: {} }) },
+    useTranslation: () => ({ t: (text: string) => text }),
+  };
+});
+
+import { Settings } from './Settings';
 
 function Configuration({ enabled = false }) {
   const [data, setData] = useState<React.ComponentProps<typeof Settings>['data']>({
@@ -30,21 +29,27 @@ function Configuration({ enabled = false }) {
       namespaceQueryParam: enabled,
     },
   });
-  return <Settings data={data} onDataChange={setData} />;
+  return (
+    <Provider store={hostStore}>
+      <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+        <Settings data={data} onDataChange={setData} />
+      </ThemeProvider>
+    </Provider>
+  );
 }
 
 afterEach(cleanup);
 beforeEach(() => {
-  vi.mocked(ApiProxy.request).mockReset();
-  vi.mocked(ApiProxy.request).mockResolvedValue({ status: 'success' });
+  request.mockReset();
+  request.mockResolvedValue({ status: 'success' });
 });
 
 describe('namespace-scoped connection test', () => {
   it('keeps existing configurations unscoped', async () => {
     render(<Configuration />);
     fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
-    await waitFor(() => expect(ApiProxy.request).toHaveBeenCalledOnce());
-    const url = new URL(vi.mocked(ApiProxy.request).mock.calls[0][0], 'http://localhost');
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    const url = new URL(request.mock.calls[0][0], 'http://localhost');
     expect(url.searchParams.has('namespace')).toBe(false);
   });
 
@@ -58,8 +63,8 @@ describe('namespace-scoped connection test', () => {
     });
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
-    await waitFor(() => expect(ApiProxy.request).toHaveBeenCalledOnce());
-    const url = new URL(vi.mocked(ApiProxy.request).mock.calls[0][0], 'http://localhost');
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    const url = new URL(request.mock.calls[0][0], 'http://localhost');
     expect(url.pathname).toContain('/namespaces/monitoring/');
     expect(url.searchParams.get('namespace')).toBe('tenant-a');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Send resource namespace' }));
@@ -72,7 +77,7 @@ it.each(['success', 'error'])(
   async outcome => {
     let resolveRequest: (value: unknown) => void;
     let rejectRequest: (reason: Error) => void;
-    vi.mocked(ApiProxy.request).mockImplementationOnce(
+    request.mockImplementationOnce(
       () =>
         new Promise((resolve, reject) => {
           resolveRequest = resolve;
@@ -98,13 +103,13 @@ it.each(['success', 'error'])(
 
 it('keeps the newer test result when an older request fails after scoping changes', async () => {
   let rejectRequest: (reason: Error) => void;
-  vi.mocked(ApiProxy.request).mockImplementationOnce(
+  request.mockImplementationOnce(
     () =>
       new Promise((_, reject) => {
         rejectRequest = reject;
       })
   );
-  vi.mocked(ApiProxy.request).mockResolvedValueOnce({ status: 'success' });
+  request.mockResolvedValueOnce({ status: 'success' });
   const view = render(<Configuration enabled />);
   fireEvent.change(screen.getByLabelText('Namespace for connection test'), {
     target: { value: 'tenant-a' },

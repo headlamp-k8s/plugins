@@ -53,6 +53,8 @@ export interface ScheduleCoverageInput {
 /** Normalized Velero Backup fields joined onto schedule coverage results. */
 export interface BackupCoverageInput {
   name: string;
+  /** Velero namespace containing the backup. */
+  namespace?: string;
   /** Headlamp cluster id — paired with scheduleName for multi-cluster lookups. */
   cluster?: string;
   scheduleName?: string;
