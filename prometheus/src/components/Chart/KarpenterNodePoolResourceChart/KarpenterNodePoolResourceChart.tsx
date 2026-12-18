@@ -44,6 +44,7 @@ export const KarpenterNodePoolResourceChart = (props: KarpenterNodePoolResourceC
       strokeColor: alpha(blue[600], 0.8),
       fillColor: alpha(blue[400], 0.1),
       dataProcessor: createDataProcessor(0),
+      stackId: null,
     },
     {
       query: props.limitQuery,
@@ -51,6 +52,7 @@ export const KarpenterNodePoolResourceChart = (props: KarpenterNodePoolResourceC
       strokeColor: alpha(red[600], 0.8),
       fillColor: alpha(red[400], 0.1),
       dataProcessor: createDataProcessor(0),
+      stackId: null,
     },
   ];
 
