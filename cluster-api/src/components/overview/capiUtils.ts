@@ -207,6 +207,58 @@ export function getClusterNameForResource(item: any): string {
   );
 }
 /**
+ * Returns a key that identifies a Cluster. Cluster names are only unique
+ * within a namespace, so the key is `namespace/name`.
+ *
+ * @param cluster - Cluster resource object.
+ * @returns The cluster key.
+ */
+export function getClusterKey(cluster: any): string {
+  return `${cluster?.metadata?.namespace ?? ''}/${cluster?.metadata?.name ?? ''}`;
+}
+
+/**
+ * Returns the key of the Cluster a resource belongs to. Cluster API keeps the
+ * objects of a Cluster in the Cluster's namespace, so the resource's own
+ * namespace is the Cluster's.
+ *
+ * @param item - Kubernetes resource object.
+ * @returns The cluster key, comparable with {@link getClusterKey}.
+ */
+export function getClusterKeyForResource(item: any): string {
+  return `${item?.metadata?.namespace ?? ''}/${getClusterNameForResource(item)}`;
+}
+
+/**
+ * Whether a resource carries the cluster-name label of this Cluster and is in
+ * its namespace.
+ *
+ * @param item - Kubernetes resource object.
+ * @param cluster - Cluster resource object.
+ * @returns True if the resource is labelled for this Cluster.
+ */
+export function isLabelledForCluster(item: any, cluster: any): boolean {
+  return (
+    item?.metadata?.namespace === cluster?.metadata?.namespace &&
+    item?.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === cluster?.metadata?.name
+  );
+}
+
+/**
+ * Returns the label to show for a Cluster in a picker: its name, plus its
+ * namespace when another Cluster has the same name.
+ *
+ * @param cluster - Cluster resource object.
+ * @param clusters - All Clusters in the picker.
+ * @returns The label.
+ */
+export function getClusterOptionLabel(cluster: any, clusters: any[]): string {
+  const name = cluster.metadata.name;
+  const shared = clusters.some(c => c !== cluster && c.metadata.name === name);
+  return shared ? `${name} (${cluster.metadata.namespace})` : name;
+}
+
+/**
  * Determines the bootstrap provider used by a Cluster.
  *
  * Checks:
@@ -220,11 +272,9 @@ export function getClusterNameForResource(item: any): string {
  * @returns Bootstrap provider name or '-' if unavailable.
  */
 export function getBootstrapKind(cluster: any, machineDeployments: any[], kcps: any[]): string {
-  const clusterName = cluster.metadata.name;
-
   const clusterKcp = kcps?.find(
     k =>
-      k.metadata.labels?.['cluster.x-k8s.io/cluster-name'] === clusterName ||
+      isLabelledForCluster(k, cluster) ||
       k.metadata.ownerReferences?.some((owner: any) => owner.uid === cluster.metadata.uid)
   );
 
@@ -234,9 +284,7 @@ export function getBootstrapKind(cluster: any, machineDeployments: any[], kcps: 
     if (kind) return kind.replace(/ConfigTemplate$/, '');
   }
 
-  const clusterMd = machineDeployments?.find(
-    md => md.metadata.labels?.['cluster.x-k8s.io/cluster-name'] === clusterName
-  );
+  const clusterMd = machineDeployments?.find(md => isLabelledForCluster(md, cluster));
   if (clusterMd) {
     const kind = clusterMd.spec?.template?.spec?.bootstrap?.configRef?.kind;
     if (kind) return kind.replace(/ConfigTemplate$/, '');

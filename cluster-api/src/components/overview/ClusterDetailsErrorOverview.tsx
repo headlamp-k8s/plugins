@@ -41,11 +41,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   copyToClipboard,
   getBootstrapKind,
+  getClusterKey,
+  getClusterOptionLabel,
   getInfrastructureProvider,
   getSeverityBgColor,
   getSeverityBorderColor,
   getSeverityColor,
   getStatusLabelStateForSeverity,
+  isLabelledForCluster,
 } from './capiUtils';
 import {
   ClusterPriorityError,
@@ -272,15 +275,9 @@ function FullWidthClusterCard({
   const theme = useTheme();
   const [solutionOpen, setSolutionOpen] = React.useState(false);
 
-  const clusterMachines = machines.filter(
-    m => m.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === cluster.metadata.name
-  );
-  const clusterMDs = machineDeployments.filter(
-    md => md.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === cluster.metadata.name
-  );
-  const clusterPools = machinePools.filter(
-    pool => pool.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === cluster.metadata.name
-  );
+  const clusterMachines = machines.filter(m => isLabelledForCluster(m, cluster));
+  const clusterMDs = machineDeployments.filter(md => isLabelledForCluster(md, cluster));
+  const clusterPools = machinePools.filter(pool => isLabelledForCluster(pool, cluster));
 
   const cpStatus = cluster.controlPlaneStatus;
   const workersStatus = cluster.workerStatus;
@@ -668,8 +665,8 @@ export default function ClusterDetailsErrorOverview({
 
   useEffect(() => {
     if (!clusters.length) return;
-    const hasSelected = clusters.some(c => c.metadata.name === clusterFilter);
-    if (!hasSelected) setClusterFilter(clusters[0].metadata.name);
+    const hasSelected = clusters.some(c => getClusterKey(c) === clusterFilter);
+    if (!hasSelected) setClusterFilter(getClusterKey(clusters[0]));
   }, [clusters, clusterFilter]);
 
   const allResourcesForMatching = useMemo(
@@ -686,7 +683,7 @@ export default function ClusterDetailsErrorOverview({
   }, [clusters, allResourcesForMatching]);
 
   const displayedClusters = useMemo(
-    () => clusters.filter(c => c.metadata.name === clusterFilter),
+    () => clusters.filter(c => getClusterKey(c) === clusterFilter),
     [clusters, clusterFilter]
   );
 
@@ -720,8 +717,8 @@ export default function ClusterDetailsErrorOverview({
             sx={{ minWidth: 220 }}
           >
             {clusters.map(cluster => (
-              <MenuItem key={cluster.metadata.uid} value={cluster.metadata.name}>
-                {cluster.metadata.name}
+              <MenuItem key={cluster.metadata.uid} value={getClusterKey(cluster)}>
+                {getClusterOptionLabel(cluster, clusters)}
               </MenuItem>
             ))}
           </Select>

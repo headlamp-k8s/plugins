@@ -56,7 +56,10 @@ import { useCapiApiVersion } from '../../utils/capiVersion';
 import { renderConditionStatus } from '../common/util';
 import {
   ErrorSeverity,
+  getClusterKey,
+  getClusterKeyForResource,
   getClusterNameForResource,
+  getClusterOptionLabel,
   getDerivedSeverity,
   getInfrastructureProvider,
   getReadinessColor,
@@ -73,6 +76,8 @@ interface CapiConditionRow {
   resourceName: string;
   namespace: string;
   clusterName?: string;
+  /** `namespace/name` of the Cluster, see getClusterKey. */
+  clusterKey?: string;
   type: string;
   status: string;
   reason?: string;
@@ -586,10 +591,10 @@ export default function ClusterApiOverview() {
   useEffect(() => {
     if (!clusters?.length) return;
     const hasSelectedCluster = clusters.some(
-      cluster => cluster.metadata.name === clusterErrorFilter
+      cluster => getClusterKey(cluster) === clusterErrorFilter
     );
     if (!hasSelectedCluster) {
-      setClusterErrorFilter(clusters[0].metadata.name);
+      setClusterErrorFilter(getClusterKey(clusters[0]));
     }
   }, [clusters, clusterErrorFilter]);
 
@@ -655,10 +660,9 @@ export default function ClusterApiOverview() {
     Object.entries(resourcesData).forEach(([className, items]) => {
       const detailRoute = detailRouteMap[className] || 'capicluster';
       items.forEach((item: any) => {
-        const clusterName =
-          className === VersionedCluster.className
-            ? item.metadata.name
-            : getClusterNameForResource(item);
+        const isCluster = className === VersionedCluster.className;
+        const clusterName = isCluster ? item.metadata.name : getClusterNameForResource(item);
+        const clusterKey = isCluster ? getClusterKey(item) : getClusterKeyForResource(item);
 
         getDisplayableErrorConditions(item).forEach((condition: any) => {
           rows.push({
@@ -667,6 +671,7 @@ export default function ClusterApiOverview() {
             resourceName: item.metadata.name,
             namespace: item.metadata.namespace || '',
             clusterName,
+            clusterKey,
             type: condition.type,
             status: condition.status,
             reason: condition.reason || undefined,
@@ -691,7 +696,7 @@ export default function ClusterApiOverview() {
       allErrors.filter(error => {
         if (errorResourceFilter !== 'All' && error.resourceKind !== errorResourceFilter)
           return false;
-        if (error.clusterName !== clusterErrorFilter) return false;
+        if (error.clusterKey !== clusterErrorFilter) return false;
         if (severityFilter !== 'All' && error.severity !== severityFilter) return false;
         return true;
       }),
@@ -886,8 +891,8 @@ export default function ClusterApiOverview() {
             sx={{ minWidth: 200 }}
           >
             {clusters.map(cluster => (
-              <MenuItem key={cluster.metadata.uid} value={cluster.metadata.name}>
-                {cluster.metadata.name}
+              <MenuItem key={cluster.metadata.uid} value={getClusterKey(cluster)}>
+                {getClusterOptionLabel(cluster, clusters)}
               </MenuItem>
             ))}
           </Select>
