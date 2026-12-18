@@ -27,8 +27,8 @@ import {
 import { Alert, Box, Stack, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { useDiscovery } from './discovery';
-import { Phase } from './ExperimentList';
 import { ExperimentRecord } from './experiments';
+import { Phase } from './Phase';
 import { ExperimentResource, resources } from './resources';
 
 function TargetRecords({ item }: { item: ExperimentResource }) {

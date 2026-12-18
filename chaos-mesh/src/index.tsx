@@ -16,8 +16,10 @@
 
 import flaskOutline from '@iconify/icons-mdi/flask-outline';
 import {
+  DefaultDetailsViewSection,
   K8s,
   registerAppBarAction,
+  registerDetailsViewSectionsProcessor,
   registerRoute,
   registerSidebarEntry,
   registerSidebarEntryFilter,
@@ -27,7 +29,9 @@ import { useEffect } from 'react';
 import { useDiscovery } from './discovery';
 import { ExperimentDetail } from './ExperimentDetail';
 import { ExperimentList } from './ExperimentList';
+import { workloadKinds } from './matching';
 import { listPath, listRoute, resources } from './resources';
+import { WorkloadExperiments } from './WorkloadExperiments';
 
 const root = {
   parent: null,
@@ -73,4 +77,22 @@ resources.forEach(Resource => {
     exact: true,
     component: () => <ExperimentDetail Resource={Resource} />,
   });
+});
+
+registerDetailsViewSectionsProcessor(function addChaosMeshExperiments(resource, sections) {
+  if (!resource || !workloadKinds.includes(resource.kind)) return sections;
+  const id = 'chaos-mesh-workload-experiments';
+  const index = sections.findIndex(
+    section =>
+      section &&
+      typeof section === 'object' &&
+      'id' in section &&
+      section.id === DefaultDetailsViewSection.METADATA
+  );
+  const result = [...sections];
+  result.splice(index < 0 ? result.length : index + 1, 0, {
+    id,
+    section: <WorkloadExperiments resource={resource} />,
+  });
+  return result;
 });

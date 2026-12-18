@@ -19,23 +19,12 @@ import {
   EmptyContent,
   ResourceListView,
   SectionFilterHeader,
-  StatusLabel,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Alert, Box } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { useDiscovery } from './discovery';
+import { Phase } from './Phase';
 import { ExperimentResource, listRoute, useExperiments } from './resources';
-
-export function Phase({ phase }: { phase: string }) {
-  const status = ['Recovered', 'Accomplished'].includes(phase)
-    ? 'success'
-    : phase === 'Failed'
-    ? 'error'
-    : ['Injected', 'Recovering', 'Paused'].includes(phase)
-    ? 'warning'
-    : '';
-  return <StatusLabel status={status}>{phase}</StatusLabel>;
-}
 
 export function ExperimentList() {
   const { t } = useTranslation();

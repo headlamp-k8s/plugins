@@ -26,6 +26,10 @@ interface Entry {
 
 const host = vi.hoisted(() => ({
   cluster: 'lab',
+  sections: undefined as (
+    resource: { kind: string } | null,
+    sections: { id: string }[]
+  ) => { id: string }[],
   request: vi.fn(),
   filter: undefined as (entry: Entry) => Entry | null,
   observer: undefined as ComponentType,
@@ -41,6 +45,10 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     useSelectedClusters: () => [host.cluster],
   },
   registerSidebarEntry: vi.fn(),
+  DefaultDetailsViewSection: { METADATA: 'METADATA' },
+  registerDetailsViewSectionsProcessor: (processor: typeof host.sections) => {
+    host.sections = processor;
+  },
   registerSidebarEntryFilter: (filter: typeof host.filter) => {
     host.filter = filter;
   },
@@ -108,4 +116,24 @@ it('gates sidebar and direct links on the active cluster and the exact kind', as
   await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
   expect(screen.queryByText('NetworkChaos read only')).toBeNull();
   expect(host.filter(child)).toBeNull();
+});
+
+it.each(['Pod', 'Deployment', 'StatefulSet', 'Namespace'])(
+  'places related experiments after metadata for %s without disturbing other sections',
+  kind => {
+    const original = [{ id: 'METADATA' }, { id: 'EVENTS' }];
+    const sections = host.sections({ kind }, original);
+    expect(sections.map(section => section.id)).toEqual([
+      'METADATA',
+      'chaos-mesh-workload-experiments',
+      'EVENTS',
+    ]);
+    expect(original).toHaveLength(2);
+  }
+);
+
+it('leaves unrelated resources and loading views alone', () => {
+  const sections = [{ id: 'LOADING' }];
+  expect(host.sections(null, sections)).toBe(sections);
+  expect(host.sections({ kind: 'Service' }, sections)).toBe(sections);
 });
