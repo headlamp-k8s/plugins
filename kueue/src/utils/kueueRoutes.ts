@@ -34,6 +34,8 @@ export const kueueRouteNames = {
   resourceFlavorDetail: 'Kueue ResourceFlavor',
   workloadsList: 'Kueue Workloads',
   workloadDetail: 'Kueue Workload',
+  multiKueueClustersList: 'Kueue MultiKueueClusters',
+  multiKueueClusterDetail: 'Kueue MultiKueueCluster',
   multiKueueConfigsList: 'Kueue MultiKueueConfigs',
   multiKueueConfigDetail: 'Kueue MultiKueueConfig',
 } as const;
@@ -54,6 +56,8 @@ export const kueueRoutePaths = {
   resourceFlavorDetail: '/kueue/resourceflavors/:name',
   workloadsList: '/kueue/workloads',
   workloadDetail: '/kueue/workloads/:namespace/:name',
+  multiKueueClustersList: '/kueue/multikueueclusters',
+  multiKueueClusterDetail: '/kueue/multikueueclusters/:name',
   multiKueueConfigsList: '/kueue/multikueueconfigs',
   multiKueueConfigDetail: '/kueue/multikueueconfigs/:name',
 } as const;
