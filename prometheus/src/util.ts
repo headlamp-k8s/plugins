@@ -41,6 +41,7 @@ export type ClusterData = {
   isMetricsEnabled?: boolean;
   address?: string;
   subPath?: string;
+  namespaceQueryParam?: boolean;
   defaultTimespan?: string;
   defaultResolution?: string;
   /** Exact scrape job label for the selected Tinkerbell installation. */
@@ -99,6 +100,8 @@ const validateSettings = (
   }
   const config = Object.values(value)[0] as ClusterData | undefined;
   if (!config || typeof config !== 'object') return null;
+  if (config.namespaceQueryParam !== undefined && typeof config.namespaceQueryParam !== 'boolean')
+    return null;
   if (config.autoDetect !== undefined && typeof config.autoDetect !== 'boolean') return null;
   if (config.isMetricsEnabled !== undefined && typeof config.isMetricsEnabled !== 'boolean')
     return null;

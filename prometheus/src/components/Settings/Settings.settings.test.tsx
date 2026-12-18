@@ -99,6 +99,36 @@ describe('Prometheus managed settings UI', () => {
     );
   });
 
+  it('uses the managed namespace setting without saving it in the user draft', async () => {
+    admin.value = { namespaceQueryParam: true };
+    admin.disabledKeys.add('production.namespaceQueryParam');
+    const onDataChange = vi.fn();
+    render(
+      <Provider store={hostStore}>
+        <ThemeProvider theme={createMuiTheme({ name: 'light', base: 'light' })}>
+          <Settings
+            data={{ production: { autoDetect: false, namespaceQueryParam: false } }}
+            onDataChange={onDataChange}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    const toggle = await screen.findByLabelText('Send resource namespace');
+    expect(toggle).toHaveProperty('checked', true);
+    expect(toggle).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByLabelText('Auto detect'));
+    expect(onDataChange).toHaveBeenCalledWith({ production: { autoDetect: true } });
+  });
+
+  it('omits the namespace switch when hidden by an administrator', async () => {
+    admin.hiddenKeys.add('production.namespaceQueryParam');
+    renderSettings();
+
+    await screen.findByLabelText('Enable Metrics');
+    expect(screen.queryByLabelText('Send resource namespace')).toBeNull();
+  });
+
   it('shows absent managed boolean fields as disabled', async () => {
     admin.value = {};
     admin.disabledKeys.add('production.isMetricsEnabled');
