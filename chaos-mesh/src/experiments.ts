@@ -1,0 +1,253 @@
+/*
+ * Copyright 2026 The Kubernetes Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// The v1alpha1 fields used by the read-only views. A selector describes
+// candidates, while a containerRecord is evidence of an actual selection.
+export interface Selector {
+  namespaces?: string[];
+  pods?: Record<string, string[]>;
+  labelSelectors?: Record<string, string>;
+  expressionSelectors?: { key: string; operator: string; values?: string[] }[];
+  annotationSelectors?: Record<string, string>;
+  fieldSelectors?: Record<string, string>;
+  nodeSelectors?: Record<string, string>;
+  nodes?: string[];
+  podPhaseSelectors?: string[];
+}
+
+interface PodTarget {
+  selector?: Selector;
+  mode?: string;
+  value?: string;
+}
+
+export interface Target extends PodTarget {
+  selector: Selector;
+  label: string;
+  summary: string;
+  remoteCluster?: string;
+}
+
+interface ChaosSpec extends PodTarget {
+  action?: string;
+  duration?: string;
+  remoteCluster?: string;
+  timeOffset?: string;
+  stressors?: { cpu?: unknown; memory?: unknown };
+  // NetworkChaos has a peer selector. HTTPChaos has a string target.
+  target?: PodTarget | string;
+  [field: string]: unknown;
+}
+
+const templateKeys = [
+  'podChaos',
+  'networkChaos',
+  'ioChaos',
+  'stressChaos',
+  'timeChaos',
+  'dnsChaos',
+  'httpChaos',
+] as const;
+type EmbeddedChaos = Partial<Record<(typeof templateKeys)[number], ChaosSpec>>;
+type ScheduleSpec = EmbeddedChaos & { type?: string; schedule?: string };
+interface WorkflowSpec {
+  entry?: string;
+  templates?: (EmbeddedChaos & {
+    name: string;
+    templateType: string;
+    deadline?: string;
+    children?: string[];
+    conditionalBranches?: { target: string; expression?: string }[];
+    schedule?: ScheduleSpec;
+  })[];
+}
+
+interface ContainerRecord {
+  id: string;
+  phase: string;
+  selectorKey?: string;
+  injectedCount?: number;
+  recoveredCount?: number;
+  events?: { operation: string; type: string; timestamp: string; message?: string }[];
+}
+
+export interface ExperimentRecord extends ContainerRecord {
+  namespace?: string;
+  pod?: string;
+}
+
+export interface Experiment {
+  apiVersion?: string;
+  kind: string;
+  metadata: {
+    name: string;
+    namespace: string;
+    uid?: string;
+    creationTimestamp?: string;
+    annotations?: Record<string, string>;
+  };
+  spec: ChaosSpec & ScheduleSpec & WorkflowSpec & { workflow?: WorkflowSpec };
+  status?: {
+    conditions?: { type: string; status: string; reason?: string }[];
+    experiment?: { desiredPhase?: string; containerRecords?: ContainerRecord[] };
+    active?: { name?: string; namespace?: string; kind?: string }[];
+    time?: string;
+    startTime?: string;
+    endTime?: string;
+  };
+}
+
+function summarize(selector: Selector, namespace: string): string {
+  if (selector.pods && Object.keys(selector.pods).length) {
+    return (
+      Object.entries(selector.pods)
+        .flatMap(([ns, pods]) => pods.map(pod => `${ns}/${pod}`))
+        .join(', ') || '—'
+    );
+  }
+  const scope = selector.namespaces?.length ? selector.namespaces.join(', ') : namespace;
+  const pairs = (map: Record<string, string> = {}, prefix = '') =>
+    Object.entries(map).map(([k, v]) => `${prefix}${k}=${v}`);
+  const parts = [
+    ...pairs(selector.labelSelectors),
+    ...(selector.expressionSelectors ?? []).map(
+      ({ key, operator, values }) =>
+        `${key} ${operator}${values?.length ? ` (${values.join(', ')})` : ''}`
+    ),
+    ...pairs(selector.annotationSelectors, 'annotation '),
+    ...pairs(selector.fieldSelectors, 'field '),
+    ...pairs(selector.nodeSelectors, 'node label '),
+  ];
+  if (selector.nodes?.length) parts.push(`nodes: ${selector.nodes.join(', ')}`);
+  if (selector.podPhaseSelectors?.length)
+    parts.push(`phase: ${selector.podPhaseSelectors.join(', ')}`);
+  return `${scope}: ${parts.join(', ') || 'All pods'}`;
+}
+
+function readRecord(record: ContainerRecord, remoteCluster?: string): ExperimentRecord {
+  // Pod and container IDs are namespace/name and namespace/name/container.
+  const parts = record.id?.split('/') ?? [];
+  if (
+    remoteCluster ||
+    parts.length < 2 ||
+    parts.length > 3 ||
+    !parts.every(part => /^[a-z0-9][a-z0-9.-]*$/.test(part))
+  )
+    return record;
+  return { ...record, namespace: parts[0], pod: parts[1] };
+}
+
+function observedPhase({ kind, metadata, status }: Experiment) {
+  const isTrue = (type: string) =>
+    status?.conditions?.some(c => c.type === type && c.status === 'True');
+  if (isTrue('Paused') || metadata.annotations?.['experiment.chaos-mesh.org/pause'] === 'true')
+    return 'Paused';
+  if (kind === 'Schedule') return status?.active?.length ? 'Active' : 'Scheduled';
+  if (kind === 'Workflow') {
+    if (isTrue('Accomplished') || status?.endTime) return 'Accomplished';
+    if (status?.startTime) return 'Running';
+    if (isTrue('Scheduled')) return 'Scheduled';
+  }
+  const records = status?.experiment?.containerRecords ?? [];
+  if (records.some(({ events }) => events?.[events.length - 1]?.type === 'Failed')) return 'Failed';
+  // Chaos Mesh also sets AllRecovered when every selected record is still
+  // "Not Injected" before the first successful Apply.
+  const untouched = records.length > 0 && records.every(r => r.injectedCount === 0);
+  if (isTrue('AllRecovered') && !untouched) return 'Recovered';
+  if (status?.experiment?.desiredPhase === 'Stop' && records.some(r => r.phase === 'Injected')) {
+    return 'Recovering';
+  }
+  if (isTrue('AllInjected') || (records.length && records.every(r => r.phase === 'Injected')))
+    return 'Injected';
+  if (isTrue('Selected')) return 'Selected';
+  return 'Unknown';
+}
+
+function actionFor(chaos?: ChaosSpec) {
+  if (!chaos) return;
+  if (chaos.action) return chaos.action;
+  if (chaos.timeOffset) return `Offset ${chaos.timeOffset}`;
+  if (chaos.stressors) {
+    const resources = [chaos.stressors.cpu && 'CPU', chaos.stressors.memory && 'Memory'];
+    return `${resources.filter(Boolean).join(' + ')} stress`.trim();
+  }
+  if (chaos.stressngStressors) return 'stress-ng';
+  if (typeof chaos.target === 'string') {
+    const operations = ['abort', 'delay', 'replace', 'patch'].filter(key => chaos[key]);
+    return [chaos.target, operations.join(', ')].join(' ').trim();
+  }
+}
+
+function embeddedSpec(parent: EmbeddedChaos, kind?: string) {
+  const key = templateKeys.find(k => k.toLowerCase() === kind?.toLowerCase());
+  return key ? parent[key] : undefined;
+}
+
+export function describeExperiment(experiment: Experiment) {
+  const { kind, metadata, spec, status } = experiment;
+  const targets: Target[] = [];
+
+  function addTargets(chaos: ChaosSpec | undefined, name?: string) {
+    if (!chaos) return;
+    function add(source: PodTarget, label: string) {
+      const { selector, mode, value } = source;
+      if (!selector) return;
+      const summary = summarize(selector, metadata.namespace);
+      targets.push({ label, selector, mode, value, remoteCluster: chaos.remoteCluster, summary });
+    }
+    add(chaos, name ?? 'Selector');
+    if (chaos.target && typeof chaos.target === 'object') {
+      add(chaos.target, name ? `${name} · Peer` : 'Peer');
+    }
+  }
+
+  const workflow = kind === 'Workflow' ? spec : spec.workflow;
+  const chaos = kind === 'Schedule' ? embeddedSpec(spec, spec.type) : spec;
+  let duration = chaos?.duration;
+  if (workflow) {
+    const templates = new Map(workflow.templates?.map(t => [t.name, t]));
+    duration = templates.get(workflow.entry)?.deadline;
+    // Only reachable templates can select pods. Set iteration visits newly
+    // added names once, even with shared children or a malformed cycle.
+    const names = new Set([workflow.entry]);
+    for (const name of names) {
+      const template = templates.get(name);
+      if (!template) continue;
+      template.children?.forEach(child => names.add(child));
+      template.conditionalBranches?.forEach(branch => names.add(branch.target));
+      const step = template.schedule ?? template;
+      addTargets(
+        embeddedSpec(step, template.schedule?.type ?? template.templateType),
+        template.name
+      );
+    }
+  } else {
+    addTargets(chaos);
+  }
+  const first = targets[0];
+  const scope = first?.remoteCluster ? `${first.remoteCluster} / ` : '';
+  const extra = targets.length > 1 ? ` (+${targets.length - 1})` : '';
+  return {
+    phase: observedPhase(experiment),
+    action: actionFor(chaos) ?? workflow?.entry ?? spec.type ?? '—',
+    duration: duration ?? '—',
+    targets,
+    targetSummary: first ? `${scope}${first.summary}${extra}` : '—',
+    records: (status?.experiment?.containerRecords ?? []).map(record =>
+      readRecord(record, spec.remoteCluster)
+    ),
+  };
+}
