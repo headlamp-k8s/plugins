@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { render } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { render, screen } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScaledObjectsList } from './List';
@@ -27,7 +28,13 @@ type LinkProps = {
 };
 
 /** A column as the list hands it to Headlamp's ResourceListView. */
-type Column = string | { render?: (item: unknown) => React.ReactNode };
+type Column =
+  | string
+  | {
+      id?: string;
+      getValue?: ((item: unknown) => React.ReactNode) | null;
+      render?: (item: unknown) => React.ReactNode;
+    };
 
 const links = vi.hoisted(() => [] as LinkProps[]);
 const rows = vi.hoisted(() => [] as unknown[]);
@@ -52,7 +59,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
       {rows.map((row, rowIndex) =>
         columns.map((column, colIndex) =>
           typeof column === 'string' ? null : (
-            <span key={`${rowIndex}-${colIndex}`}>{column.render?.(row)}</span>
+            <span key={`${rowIndex}-${colIndex}`} data-testid={column.id}>
+              {column.render ? column.render(row) : column.getValue?.(row)}
+            </span>
           )
         )
       )}
@@ -90,5 +99,34 @@ describe('ScaledObjectsList', () => {
 
     const targets = links.filter(link => link.routeName === 'Deployment');
     expect(targets.map(link => link.activeCluster)).toEqual(['cluster-a', 'cluster-b']);
+  });
+
+  it('renders "-" instead of "undefined" when status conditions are missing', () => {
+    rows.push(scaledObject('cluster-a'));
+
+    render(<ScaledObjectsList />);
+
+    expect(screen.getByTestId('ready-status')).toHaveTextContent('-');
+    expect(screen.getByTestId('active-status')).toHaveTextContent('-');
+    expect(screen.getByTestId('fallback-status')).toHaveTextContent('-');
+    expect(screen.getByTestId('paused-status')).toHaveTextContent('-');
+    expect(screen.queryByText('undefined')).not.toBeInTheDocument();
+  });
+
+  it('renders condition status values when present', () => {
+    rows.push({
+      ...scaledObject('cluster-a'),
+      readyStatus: 'True',
+      activeStatus: 'False',
+      fallbackStatus: 'False',
+      pausedStatus: 'Unknown',
+    });
+
+    render(<ScaledObjectsList />);
+
+    expect(screen.getByTestId('ready-status')).toHaveTextContent('True');
+    expect(screen.getByTestId('active-status')).toHaveTextContent('False');
+    expect(screen.getByTestId('fallback-status')).toHaveTextContent('False');
+    expect(screen.getByTestId('paused-status')).toHaveTextContent('Unknown');
   });
 });
