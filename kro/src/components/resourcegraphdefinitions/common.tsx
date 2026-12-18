@@ -15,11 +15,12 @@
  */
 
 import { StatusLabel } from '@kinvolk/headlamp-plugin/lib/components/common';
+import { getKroStateStatus } from '../../utils/kroState';
 
 /**
- * Map a kro state string onto a Headlamp StatusLabel: Active-ish
- * states show success, Inactive/Failed-ish states error, anything
- * else warning.
+ * Map a kro state string onto a Headlamp StatusLabel: Active
+ * states show success, Inactive, Error and Failed states error,
+ * anything else warning.
  *
  * @param props.state - The state string (any casing); "-" or empty
  *   renders as plain "-".
@@ -30,8 +31,5 @@ export function KroStateLabel(props: { state?: string }) {
   if (!state || state === '-') {
     return <>-</>;
   }
-  const normalized = state.toLowerCase();
-  const status =
-    normalized === 'active' ? 'success' : normalized === 'inactive' ? 'error' : 'warning';
-  return <StatusLabel status={status}>{state}</StatusLabel>;
+  return <StatusLabel status={getKroStateStatus(state)}>{state}</StatusLabel>;
 }

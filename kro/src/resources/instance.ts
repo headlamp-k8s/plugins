@@ -44,7 +44,7 @@ export interface KroInstance extends KubeObjectInterface {
       message?: string;
       lastTransitionTime?: string;
     }[];
-    /** Instance lifecycle state, e.g. "ACTIVE", "IN_PROGRESS", "FAILED". */
+    /** Instance lifecycle state: "ACTIVE", "IN_PROGRESS", "DELETING" or "ERROR". */
     state?: string;
     /** CEL-projected status fields declared in the RGD schema. */
     [key: string]: unknown;

@@ -22,6 +22,7 @@ import { KroInstance } from '../resources/instance';
 import { KubeResourceGraphDefinition } from '../resources/resourceGraphDefinition';
 import { getComposedResources } from '../resources/rgdGraph';
 import { getNodeId, getResolvedValues, getSubResourceHealth } from '../resources/subResources';
+import { getKroStateStatus } from '../utils/kroState';
 
 export interface EmbeddedGraphNode {
   id: string;
@@ -245,19 +246,13 @@ export function getInstanceGraph(
     }
   }
 
-  const instanceState = instance.jsonData.status?.state?.toLowerCase();
   const nodes: EmbeddedGraphNode[] = [
     {
       id: instance.metadata.uid,
       label: instance.metadata.name,
       subtitle: instance.kind,
       icon: 'mdi:graph-outline',
-      status:
-        instanceState === 'active'
-          ? 'success'
-          : instanceState === 'failed' || instanceState === 'error'
-          ? 'error'
-          : 'warning',
+      status: getKroStateStatus(instance.jsonData.status?.state),
       kubeObject: instance,
       crdName: getCrdName(instance),
     },
