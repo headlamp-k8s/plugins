@@ -1,146 +1,179 @@
 # Headlamp Node Readiness Controller Plugin
 
-A Headlamp plugin for managing and observing [Node Readiness Controller](https://github.com/kubernetes-sigs/node-readiness-controller) resources in Kubernetes clusters.
+A read-only Headlamp plugin for inspecting [Node Readiness Controller](https://github.com/kubernetes-sigs/node-readiness-controller) resources, controller health, and per-node readiness evaluations in Kubernetes clusters.
 
 > [!NOTE]
-> This plugin is under active development as part of the LFX Mentorship program. It provides an intuitive, Kubernetes-native interface for observing `NodeReadinessRule` custom resources, node evaluation states, and dry-run simulations.
+> The plugin provides a Kubernetes-native, read-only interface for observing `NodeReadinessRule` policies, dry-run simulations, `NodeReadinessEvaluation` node lifecycle records, and inline readiness status on core Kubernetes Nodes.
 
 ---
 
 ## Features
 
-- **Sidebar Navigation**: Dedicated **Node Readiness Rules** entry under the Headlamp cluster navigation.
-- **Rule Overview Table**:
-  - Rule name and link to details view.
-  - Managed taint representation (`key=value:effect`) with descriptive tooltips.
-  - Enforcement mode (`bootstrap-only` vs `continuous`).
-  - Target node selector summary chips (labels and expressions).
-  - Condition evaluation policy (`allOf` / `anyOf`) and enforcement mode.
-  - Real-time status chips (**Dry-Run Simulation**, **Healthy**, **Taint Present**, **Evaluation Errors**).
-  - Resource age.
-- **Detailed Rule Inspection**:
-  - Complete resource metadata and creation details.
-  - Target node selector configuration chips.
-  - **Conditions to Evaluate** table listing required conditions, expected status, and default fallback states.
-  - **Dry-Run Simulation** section detailing affected nodes, risky operations, and predicted taint additions/removals.
-- **Node Evaluations Overview & Inspection**:
-  - Cluster-level list view displaying all `NodeReadinessEvaluation` custom resources.
-  - Node evaluation details view with target node linkage, overall readiness state, rules progress chips, and active NRC taints.
-  - Expandable rule evaluations drawer with lifecycle timestamps (`firstEvaluatedAt`, `taintObservedAt`, `taintAddedAt`, `taintRemovedAt`), blocked/unblocked duration timers, and condition-by-condition breakdown.
-- **Node Details Lifecycle Extension**:
-  - Injects a **Node Readiness Lifecycle** section directly into Headlamp's native Node details view, positioned above the Events section.
-  - Immediate inline visibility into node readiness state, gating taints, and evaluated rules with a direct link to the full evaluation report.
+- **Sidebar Navigation**: **Node Readiness** parent entry with **Overview**, **Readiness Rules**, and **Node Evaluations** views.
+- **Overview Dashboard & Controller Health**:
+  - **Controller Health** status badge detecting active controller leader-election `Lease` renewals with automatic fallback to controller `Deployment` replica status.
+  - Summary metric cards for **Total Rules**, **Taints Present**, **Evaluation Errors**, and **Pending Rule Sync**.
+  - **Rules Requiring Attention** section surfacing rules with active taints, evaluation errors, or specs awaiting controller reconciliation.
+- **Readiness Rules List & Inspection**:
+  - Filterable rules table showing rule name (with **Dry Run** badge), **Enforcement** mode (`bootstrap-only` / `continuous` and `anyOf` policy indicator), **Status** (**OK**, **Pending**, **Dry Run**, **Failed**, **Terminating**), **Satisfied Nodes**, **Taints Present**, **Evaluation Errors**, **Selector**, **Taint** (`key=value:effect`), and resource age.
+  - Rule details page displaying target **Node Selector**, **Enforcement Mode**, **Dry-run** flag, **Condition Policy** (`allOf` / `anyOf`), **Taint Managed**, **Last Evaluated At**, **Conditions to Evaluate** table (required status and fallback behavior), and **Dry-Run Simulation** impact summaries.
+- **Node Evaluations & Condition Breakdown**:
+  - Cluster-level list view displaying all `NodeReadinessEvaluation` custom resources with **State** (**Available**, **NotAvailable**, **Pending**), **Rules Status** (**OK**, **Not Ready**, **No Rules Applicable**, **Pending**), **Active Taints**, and optional **View Node** links when permitted by RBAC.
+  - Evaluation details view showing readiness state, rules progress, active NRC taints, **Observation Conditions**, and expandable per-rule drawers with lifecycle timestamps (`firstEvaluatedAt`, `taintObservedAt`, `taintAddedAt`, `taintRemovedAt`), blocked/unblocked durations, `Visit rule` links, and condition-by-condition status breakdowns.
+- **Native Node Details Lifecycle Extension**:
+  - Injects a **Node Readiness Lifecycle** section directly into Headlamp's native Node details view above **Events** with active taints, evaluated rules, and a **View Full Evaluation** link.
+  - Silently omitted when the `NodeReadinessEvaluation` CRD is not installed, access is forbidden, or the node has no evaluation resource.
 
 ---
 
 ## Architecture & Code Structure
 
-The plugin codebase is structured following established Headlamp plugin standards:
-
-```
+```text
 src/
-|-- resources/              # Upstream CRD definitions & types
-|   |-- types.ts            # TypeScript interfaces for NRR & NRE spec/status
-|   |-- nodeReadinessRule.ts # Headlamp KubeObject for NodeReadinessRule
-|   |-- nodeReadinessEvaluation.ts # Headlamp KubeObject for NodeReadinessEvaluation
-|   `-- index.ts
-|-- components/             # Reusable UI components
-|   |-- common/             # Atomic, reusable presentation widgets
+|-- components/
+|   |-- common/                         # Shared presentation & CRD fallback components
 |   |   |-- CrdNotInstalled.tsx
-|   |   |-- TaintChip.tsx
-|   |   |-- NodeSelectorSummary.tsx
 |   |   |-- NodeSelectorDetails.tsx
+|   |   |-- NodeSelectorSummary.tsx
 |   |   |-- NodeStatusChips.tsx
+|   |   |-- TaintChip.tsx
 |   |   `-- index.ts
-|   |-- landing/            # Landing page overview cards & attention section
-|   |-- rules/              # Rule list and details inspection views
-|   |-- evaluations/        # NodeReadinessEvaluation list & detail drawer views
-|   |   |-- EvaluationList.tsx
-|   |   |-- EvaluationDetails.tsx
-|   |   |-- EvaluationRuleTable.tsx
-|   |   |-- EvaluationRuleDrawer.tsx
+|   |-- evaluations/                    # NodeReadinessEvaluation list, details, and drawers
 |   |   |-- EvaluationConditionsTable.tsx
+|   |   |-- EvaluationDetails.test.tsx
+|   |   |-- EvaluationDetails.tsx
+|   |   |-- EvaluationList.test.tsx
+|   |   |-- EvaluationList.tsx
+|   |   |-- EvaluationRuleDrawer.tsx
+|   |   |-- EvaluationRuleTable.test.tsx
+|   |   |-- EvaluationRuleTable.tsx
 |   |   `-- index.ts
-|   `-- node-extension/     # Native Node details extension
-|       |-- NodeReadinessExtension.tsx
+|   |-- landing/                        # Overview dashboard cards & attention section
+|   |   |-- AttentionRuleCard.tsx
+|   |   |-- MetricCard.tsx
+|   |   |-- MetricCardsGrid.test.tsx
+|   |   |-- MetricCardsGrid.tsx
+|   |   |-- RulesAttentionSection.test.tsx
+|   |   |-- RulesAttentionSection.tsx
+|   |   |-- StatusHeader.test.tsx
+|   |   |-- StatusHeader.tsx
+|   |   `-- index.ts
+|   |-- node-extension/                 # Native Node details lifecycle section
+|   |   |-- NodeReadinessExtension.test.tsx
+|   |   |-- NodeReadinessExtension.tsx
+|   |   `-- index.ts
+|   `-- rules/                          # NodeReadinessRule list, details, and dry-run views
+|       |-- DryRunResultsSection.tsx
+|       |-- RuleConditionsTable.tsx
+|       |-- RuleDetails.test.tsx
+|       |-- RuleDetails.tsx
+|       |-- RuleList.test.tsx
+|       |-- RuleList.tsx
 |       `-- index.ts
-|-- utils/                  # Pure utility functions & routes
-|   |-- routes.ts           # Centralized route paths and helpers
-|   |-- ruleStats.ts        # Pure status computation & failure precedence
-|   |-- evaluationStats.ts  # Rule satisfaction progress & duration formatting
-|   |-- controllerHealth.ts # Multi-tiered leader lease & deployment health detection
-|   `-- index.ts
-|-- index.tsx               # Declarative plugin entrypoint
-`-- index.test.tsx          # Registration test suite
+|-- resources/                          # CRD models and TypeScript types
+|   |-- index.ts
+|   |-- nodeReadinessEvaluation.test.ts
+|   |-- nodeReadinessEvaluation.ts
+|   |-- nodeReadinessRule.ts
+|   `-- types.ts
+|-- utils/                              # Pure helpers, routing, RBAC & controller health logic
+|   |-- controllerHealth.test.ts
+|   |-- controllerHealth.ts
+|   |-- crdErrors.ts
+|   |-- evaluationStats.test.ts
+|   |-- evaluationStats.ts
+|   |-- index.ts
+|   |-- routes.ts
+|   |-- ruleStats.test.ts
+|   |-- ruleStats.ts
+|   |-- useCanGetNodes.test.tsx
+|   `-- useCanGetNodes.ts
+|-- LandingPage.test.tsx                # Overview page tests
+|-- LandingPage.tsx                     # Overview dashboard view
+|-- headlamp-plugin.d.ts                # Ambient Headlamp module declarations
+|-- index.test.tsx                      # Plugin registration tests
+`-- index.tsx                           # Routes, sidebar entries, and Node section registration
 ```
 
 ---
 
 ## Prerequisites
 
-Requires Headlamp 0.41 or newer for the custom-resource factory, read-only detail view,
-and resource-table APIs used by this plugin.
+- **Headlamp**: Version 0.41 or newer (required for custom-resource factories, detail views, and resource-table APIs).
+- **Kubernetes Cluster & Controller**: A Kubernetes cluster (use a dedicated, disposable cluster such as Kind or Minikube for test fixtures).
+  - For **Node Evaluations** and the native **Node Readiness Lifecycle** section, install the `NodeReadinessEvaluation` CRD and run the controller with `--enable-node-readiness-evaluation`.
+- **CRDs Installed**:
 
-1. **Kubernetes Cluster**: A dedicated, disposable test cluster (Kind or Minikube recommended; Kubernetes 1.28+). Never use a production or shared cluster for test fixtures.
-2. **CRDs Installed**: The `NodeReadinessRule` and `NodeReadinessEvaluation` CRDs must be present in the cluster:
-   ```bash
-   kubectl get crd nodereadinessrules.readiness.node.x-k8s.io nodereadinessevaluations.readiness.node.x-k8s.io
-   ```
-   To apply the CRDs directly from upstream:
-   ```bash
-   kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessrules.yaml
-   kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessevaluations.yaml
-   ```
-3. **Node.js**: Node 18+ and npm installed.
+  ```bash
+  kubectl get crd nodereadinessrules.readiness.node.x-k8s.io nodereadinessevaluations.readiness.node.x-k8s.io
+  ```
+
+  To install the CRDs directly from upstream:
+
+  ```bash
+  kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessrules.yaml
+  kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessevaluations.yaml
+  ```
+
+- **Permissions (RBAC)**: Views depend on the signed-in user's read permissions:
+
+  | View                                             | Kubernetes Resources                                                                                                                                |
+  | :----------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Overview** and **Readiness Rules**             | `get`, `list`, `watch` on `nodereadinessrules.readiness.node.x-k8s.io` (cluster-scoped)                                                             |
+  | **Node Evaluations** and native **Node** details | `get`, `list`, `watch` on `nodereadinessevaluations.readiness.node.x-k8s.io` (cluster-scoped); optional `get` on core `nodes` for direct node links |
+  | **Controller Health** badge on **Overview**      | Optional `get`, `list`, `watch` on `leases.coordination.k8s.io` and `deployments.apps` across namespaces                                            |
+
+- **Node.js** (for building from source): Node 18+ and npm.
 
 ---
 
-## Developer Quickstart
+## Installation & Developer Quickstart
 
-### 1. Installation
+### Option 1: Install from Headlamp Plugin Catalog
 
-Clone the plugins repository and install dependencies:
+In Headlamp Desktop, open **Plugin Catalog**, search for **Node Readiness Controller** (`@headlamp-k8s/node-readiness-controller`), select **Install**, and reload Headlamp.
+
+> [!NOTE]
+> Check the published release version in the catalog: `0.1.0-alpha` includes the Overview, Readiness Rules, and Dry-Run views. To use newer views added after `0.1.0-alpha` (such as Node Evaluations and the native Node details section), build from `main` below.
+
+### Option 2: Build or Develop from Source
+
+1. Clone the repository and install dependencies:
+
+   ```bash
+   git clone https://github.com/headlamp-k8s/plugins.git
+   cd plugins/node-readiness-controller
+   npm install
+   ```
+
+2. Run in live development mode with Headlamp:
+
+   ```bash
+   npm start
+   ```
+
+   Or build and package the plugin archive, then extract it into your local Headlamp plugins directory and reload Headlamp:
+
+   ```bash
+   npm run build
+   npm run package
+   ```
+
+   See Headlamp's [Building & Installing Plugins guide](https://headlamp.dev/docs/latest/development/plugins/building/) for your OS plugins directory path.
+
+### Automated Tests & Code Quality
 
 ```bash
-cd plugins/node-readiness-controller
-npm install
-```
-
-### 2. Running Locally with Headlamp
-
-To develop and test live inside a running Headlamp instance:
-
-```bash
-npm start
-```
-
-Alternatively, build the plugin and copy it to your local Headlamp plugins directory:
-
-```bash
-npm run build
-# The compiled bundle will be in dist/
-```
-
-### 3. Running Automated Tests
-
-Run the Vitest test suite:
-
-```bash
+# Run Vitest unit tests
 npm test
-```
 
-### 4. Code Quality & Linting
-
-Verify TypeScript types, ESLint rules, and Prettier formatting:
-
-```bash
-# TypeScript verification
+# TypeScript type check
 npx tsc --noEmit
 
-# Linting
+# ESLint check
 npm run lint
 
-# Prettier check
+# Format check with Prettier
 npx prettier --check src test-files README.md
 ```
 
@@ -148,50 +181,49 @@ npx prettier --check src test-files README.md
 
 ## Testing with Sample Fixtures
 
-The [`test-files/`](./test-files/) directory contains pre-configured fixtures covering common rule states and error scenarios.
+The [`test-files/`](./test-files/) directory contains sample `NodeReadinessRule` and `NodeReadinessEvaluation` manifests covering healthy, tainted, dry-run, evaluation-error, pending-sync, and blocked/available node states.
 
-> [!WARNING] > **Use an explicitly selected disposable cluster (e.g., Kind or Minikube).**
+> [!WARNING]
 >
-> - Verify your active context (`kubectl config current-context`) before applying fixtures to avoid running against shared environments.
-> - Fixtures are isolated to opt-in labels (`test.readiness.k8s.io/*`) to protect standard worker nodes.
-> - For UI snapshot verification, disable controller reconciliation before applying fixtures. If testing live enforcement, only apply matching test labels to dedicated, opted-in sandbox nodes.
-> - The fixture `04-evaluation-error-rule.yaml` specifies a `NoExecute` taint, which triggers immediate pod evictions if matched against live nodes. Deleting the rule afterward clears the taint but cannot undo completed pod evictions.
+> **Use an explicitly selected disposable cluster (e.g., Kind or Minikube).**
+>
+> - Verify your active context (`kubectl config current-context`) before applying fixtures so you do not modify a shared or production cluster.
+> - Fixtures are scoped to opt-in test labels (`test.readiness.k8s.io/*`) to protect standard worker nodes.
+> - For UI snapshot verification, pause controller reconciliation before applying fixtures. If testing live enforcement, only label dedicated sandbox nodes.
+> - `04-evaluation-error-rule.yaml` uses a `NoExecute` taint, which triggers immediate pod evictions if matched against live nodes.
 
 ### Status Subresource Seeding (Snapshot Testing)
 
-Because the `NodeReadinessRule` CRD enables the `/status` subresource, standard `kubectl apply` only creates or updates `.spec` and silently ignores the embedded `.status` block.
+Because the `NodeReadinessRule` and `NodeReadinessEvaluation` CRDs use the `/status` subresource, `kubectl apply` only creates or updates `.spec` and ignores embedded `.status` fields.
 
-> [!IMPORTANT] > **Why pausing controller reconciliation is essential:**
-> If the controller is running, its reconciliation loop will continuously evaluate cluster nodes against the applied test rules and overwrite (tamper with) the pre-configured `.status` fields in your test fixtures. This will wipe out the simulated test scenarios (healthy node counts, dry-run simulation outcomes, or evaluation errors) and replace them with live evaluations from your local cluster. Disabling or pausing reconciliation is essential to keep the seeded fixture statuses intact for UI verification.
+> [!IMPORTANT]
+> If the controller is running, its reconciliation loop overwrites seeded `.status` fields with live cluster evaluations. Scale down or pause the controller first when reproducing static fixture states.
 
 ```bash
 # 1. Verify active context is a disposable cluster
 kubectl config current-context
 
-# 2. Pause controller reconciliation (if controller is running; skip if CRD-only test)
+# 2. Pause controller reconciliation (skip if only CRDs are installed)
 kubectl scale deployment -n nrr-system nrr-controller-manager --replicas=0
-# Note: Custom installations should adjust namespace/deployment name accordingly.
 
-# 3. Apply rule specifications
+# 3. Apply resource specifications
 kubectl apply -f test-files/
 
-# 4. Seed the status subresource for fixtures with predefined status (01-04, 06-08, 10-11)
-for file in test-files/0[1-4,6-8]*.yaml test-files/1[0-1]*.yaml; do
+# 4. Seed /status for fixtures with predefined status (05-pending-rule.yaml intentionally stays unreconciled)
+for file in test-files/0[1-4]*.yaml test-files/0[6-8]*.yaml test-files/1[01]*.yaml; do
   kubectl replace --subresource=status -f "$file"
 done
 ```
 
-See the [Status Seeding Guide in `test-files/README.md`](./test-files/README.md#2-apply-fixtures-and-seed-status-subresources) for PowerShell instructions, individual scenario details, and live enforcement opt-in workflows.
+See [`test-files/README.md`](./test-files/README.md#2-apply-fixtures-and-seed-status-subresources) for PowerShell instructions, individual fixture details, and live enforcement workflows.
 
 ```bash
 # Cleanup fixtures
 kubectl delete -f test-files/
 ```
 
-See [`test-files/README.md`](./test-files/README.md) for full details on each test scenario.
-
 ---
 
 ## Contributing & License
 
-This project is licensed under the Apache License 2.0. Contributions and feedback are welcome! Please refer to the [plugin development guide](https://headlamp.dev/docs/latest/development/plugins/) and [AGENTS.md](./AGENTS.md) guidelines.
+This project is licensed under the Apache License 2.0. Contributions and feedback are welcome! Please refer to Headlamp's [plugin development guide](https://headlamp.dev/docs/latest/development/plugins/) and [AGENTS.md](./AGENTS.md).
