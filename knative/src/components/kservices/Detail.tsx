@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { DetailsGrid, Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, Chip, Divider, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
-import { useClusters } from '../../hooks/useClusters';
 import { useKnativeInstalled } from '../../hooks/useKnativeInstalled';
 import { KService } from '../../resources/knative';
 import { findReadyCondition } from '../../resources/knative/resourceData';
@@ -49,8 +49,11 @@ import { TrafficSection } from './detail/sections/traffic/TrafficSection';
  */
 function KServiceDetailContents() {
   const { name, namespace } = useParams<{ namespace: string; name: string }>();
-  const clusters = useClusters();
-  const { isKnativeInstalled, isKnativeCheckLoading } = useKnativeInstalled('serving', clusters);
+  const cluster = K8s.useCluster();
+  const { isKnativeInstalled, isKnativeCheckLoading } = useKnativeInstalled(
+    'serving',
+    cluster ? [cluster] : []
+  );
   return (
     <KServiceEditContextProvider>
       {isKnativeInstalled ? (
@@ -82,6 +85,7 @@ function KServiceDetailContents() {
                 resourceType={KService}
                 name={name}
                 namespace={namespace}
+                cluster={cluster ?? undefined}
                 withEvents
                 actions={resource =>
                   resource
