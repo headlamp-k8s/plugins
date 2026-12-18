@@ -51,6 +51,116 @@ describe('getSubResourceHealth', () => {
     expect(getSubResourceHealth('Job', { status: { active: 1 } }).label).toBe('Running');
   });
 
+  it('reports a Pod by its containers and Ready condition, not only its phase', () => {
+    const running = (extra: object = {}) => ({
+      status: {
+        phase: 'Running',
+        conditions: [{ type: 'Ready', status: 'True' }],
+        containerStatuses: [{ name: 'app', state: { running: {} } }],
+        ...extra,
+      },
+    });
+
+    expect(getSubResourceHealth('Pod', running())).toEqual({ status: 'success', label: 'Running' });
+
+    // A crash-looping container keeps the pod in the Running phase.
+    expect(
+      getSubResourceHealth(
+        'Pod',
+        running({
+          conditions: [{ type: 'Ready', status: 'False' }],
+          containerStatuses: [{ name: 'app', state: { waiting: { reason: 'CrashLoopBackOff' } } }],
+        })
+      )
+    ).toEqual({ status: 'error', label: 'CrashLoopBackOff' });
+
+    // Between restarts the container is terminated with its error.
+    expect(
+      getSubResourceHealth(
+        'Pod',
+        running({
+          conditions: [{ type: 'Ready', status: 'False' }],
+          containerStatuses: [
+            { name: 'app', state: { terminated: { exitCode: 1, reason: 'Error' } } },
+          ],
+        })
+      )
+    ).toEqual({ status: 'error', label: 'Error' });
+
+    expect(
+      getSubResourceHealth('Pod', running({ conditions: [{ type: 'Ready', status: 'False' }] }))
+    ).toEqual({ status: 'warning', label: 'Not Ready' });
+
+    expect(
+      getSubResourceHealth('Pod', {
+        status: {
+          phase: 'Pending',
+          containerStatuses: [{ name: 'app', state: { waiting: { reason: 'ImagePullBackOff' } } }],
+        },
+      })
+    ).toEqual({ status: 'error', label: 'ImagePullBackOff' });
+
+    expect(
+      getSubResourceHealth('Pod', {
+        status: {
+          phase: 'Pending',
+          containerStatuses: [{ name: 'app', state: { waiting: { reason: 'ContainerCreating' } } }],
+        },
+      })
+    ).toEqual({ status: 'warning', label: 'ContainerCreating' });
+
+    expect(
+      getSubResourceHealth('Pod', {
+        status: {
+          phase: 'Pending',
+          initContainerStatuses: [{ name: 'init', state: { terminated: { exitCode: 2 } } }],
+        },
+      })
+    ).toEqual({ status: 'error', label: 'ExitCode:2' });
+
+    expect(getSubResourceHealth('Pod', { status: { phase: 'Succeeded' } })).toEqual({
+      status: 'success',
+      label: 'Succeeded',
+    });
+    expect(getSubResourceHealth('Pod', { status: { phase: 'Failed', reason: 'Evicted' } })).toEqual(
+      { status: 'error', label: 'Evicted' }
+    );
+    expect(getSubResourceHealth('Pod', { status: { phase: 'Pending' } })).toEqual({
+      status: 'warning',
+      label: 'Pending',
+    });
+    expect(getSubResourceHealth('Pod', null).status).toBe('warning');
+  });
+
+  it('reports a container error even when another container is still starting', () => {
+    const sidecar = { name: 'sidecar', state: { waiting: { reason: 'ContainerCreating' } } };
+    const app = { name: 'app', state: { waiting: { reason: 'ImagePullBackOff' } } };
+    const crashed = { name: 'app', state: { terminated: { reason: 'Error', exitCode: 1 } } };
+    const pod = (containerStatuses: object[]) => ({
+      status: { phase: 'Pending', containerStatuses },
+    });
+
+    expect(getSubResourceHealth('Pod', pod([sidecar, app]))).toEqual({
+      status: 'error',
+      label: 'ImagePullBackOff',
+    });
+    expect(getSubResourceHealth('Pod', pod([app, sidecar]))).toEqual({
+      status: 'error',
+      label: 'ImagePullBackOff',
+    });
+    expect(getSubResourceHealth('Pod', pod([sidecar, crashed]))).toEqual({
+      status: 'error',
+      label: 'Error',
+    });
+    // With only starting containers, the first startup reason is shown.
+    expect(
+      getSubResourceHealth(
+        'Pod',
+        pod([sidecar, { name: 'app', state: { waiting: { reason: 'PodInitializing' } } }])
+      )
+    ).toEqual({ status: 'warning', label: 'ContainerCreating' });
+  });
+
   it('maps each state of a Ready condition separately', () => {
     const withReady = (status?: string) => ({
       status: { conditions: [{ type: 'Ready', ...(status === undefined ? {} : { status }) }] },
