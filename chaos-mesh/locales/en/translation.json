@@ -1,0 +1,11 @@
+{
+  "Action": "Action",
+  "Chaos Mesh experiments": "Chaos Mesh experiments",
+  "Could not discover Chaos Mesh resources in {{clusters}}.": "Could not discover Chaos Mesh resources in {{clusters}}.",
+  "Duration": "Duration",
+  "Kind": "Kind",
+  "No supported Chaos Mesh resources are installed.": "No supported Chaos Mesh resources are installed.",
+  "Phase": "Phase",
+  "Some experiments could not be listed. Check access to {{resources}}.": "Some experiments could not be listed. Check access to {{resources}}.",
+  "Target": "Target"
+}
