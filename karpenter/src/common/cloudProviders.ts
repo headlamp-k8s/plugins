@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { getReadyStatus } from '../helpers/readyStatus';
 
 export const AWS_DEPLOYMENT_CONFIGS = {
   EKS_AUTOMODE: {
@@ -40,11 +41,7 @@ export const AWS_DEPLOYMENT_CONFIGS = {
       {
         id: 'nodeclass-status',
         label: 'Status',
-        getValue: nodeClass => {
-          const conditions = nodeClass.jsonData?.status?.conditions || [];
-          const readyCondition = conditions.find(c => c.type === 'Ready');
-          return readyCondition?.status === 'True' ? 'Ready' : 'Not Ready';
-        },
+        getValue: nodeClass => getReadyStatus(nodeClass),
       },
       {
         id: 'nodeclass-role',
@@ -79,11 +76,7 @@ export const AWS_DEPLOYMENT_CONFIGS = {
       {
         id: 'nodeclass-status',
         label: 'Status',
-        getValue: nodeClass => {
-          const conditions = nodeClass.jsonData?.status?.conditions || [];
-          const readyCondition = conditions.find(c => c.type === 'Ready');
-          return readyCondition?.status === 'True' ? 'Ready' : 'Not Ready';
-        },
+        getValue: nodeClass => getReadyStatus(nodeClass),
       },
       {
         id: 'nodeclass-role',
@@ -118,11 +111,7 @@ export const AWS_DEPLOYMENT_CONFIGS = {
       {
         id: 'nodeclass-status',
         label: 'Status',
-        getValue: nodeClass => {
-          const conditions = nodeClass.jsonData?.status?.conditions || [];
-          const readyCondition = conditions.find(c => c.type === 'Ready');
-          return readyCondition?.status === 'True' ? 'Ready' : 'Not Ready';
-        },
+        getValue: nodeClass => getReadyStatus(nodeClass),
       },
       {
         id: 'nodeclass-role',
@@ -162,11 +151,7 @@ export const CLOUD_PROVIDERS = {
       {
         id: 'nodeclass-status',
         label: 'Status',
-        getValue: nodeClass => {
-          const conditions = nodeClass.jsonData?.status?.conditions || [];
-          const readyCondition = conditions.find(c => c.type === 'Ready');
-          return readyCondition?.status === 'True' ? 'Ready' : 'Not Ready';
-        },
+        getValue: nodeClass => getReadyStatus(nodeClass),
       },
       {
         id: 'nodeclass-role',
@@ -198,11 +183,7 @@ export const CLOUD_PROVIDERS = {
       {
         id: 'nodeclass-status',
         label: 'Status',
-        getValue: nodeClass => {
-          const conditions = nodeClass.jsonData?.status?.conditions || [];
-          const readyCondition = conditions.find(c => c.type === 'Ready');
-          return readyCondition?.status === 'True' ? 'Ready' : 'Not Ready';
-        },
+        getValue: nodeClass => getReadyStatus(nodeClass),
       },
       {
         id: 'nodeclass-maxPods',
