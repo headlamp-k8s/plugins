@@ -20,6 +20,7 @@ import { DateLabel, Link } from '@kinvolk/headlamp-plugin/lib/components/common'
 import type { KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/lib/k8s/cluster';
 import { Base64 } from 'js-base64';
 import React from 'react';
+import { inventoryReadyStatus } from '../common/inventoryReady';
 import Table from '../common/Table';
 import { PluralName } from '../helpers/pluralName';
 
@@ -126,13 +127,10 @@ export function HelmInventory(props: Readonly<{ name: string; namespace: string 
         {
           header: t('Ready'),
           accessorFn: item => {
-            if (item.status) {
-              return item.status.conditions?.findIndex(
-                c => c.type === 'Ready' || c.type === 'Available' || c.type === 'NamesAccepted'
-              ) !== -1
-                ? t('True')
-                : t('False');
-            }
+            const ready = inventoryReadyStatus(item.status);
+            if (ready === 'True') return t('True');
+            if (ready === 'False') return t('False');
+            if (ready === 'Unknown') return t('Unknown');
             return '';
           },
         },
