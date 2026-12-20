@@ -40,10 +40,8 @@ vi.mock('./request', () => ({
 vi.mock('./utils', () => ({
   getDisplayCurrency: (cluster = registered.cluster) => registered.currency[cluster] ?? '$',
   getDisplayTimespan: () => '14d',
-  getServiceDetails: async (cluster = registered.cluster) => [
-    'opencost',
-    `${cluster}-opencost:9003`,
-  ],
+  getServiceDetails: async (cluster = registered.cluster) =>
+    cluster === 'no-opencost' ? ['', ''] : ['opencost', `${cluster}-opencost:9003`],
   hasSchemaSettingsAPI: () => true,
   isEnabledInListView: (cluster = registered.cluster) => registered.enabled[cluster] !== false,
 }));
@@ -225,5 +223,27 @@ describe('OpenCost table settings integration', () => {
 
     await waitFor(() => expect(requests.fetch).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.container.textContent).toContain('$ 9'));
+  });
+
+  it.each([
+    ['OpenCost is not found', 'no-opencost'],
+    ['the request fails', 'failing'],
+  ])('shows N/A instead of loading forever when %s', async (_, cluster) => {
+    requests.fetch.mockReset().mockRejectedValue(new Error('Service Unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    registered.cluster = cluster;
+    registered.selectedClusters = [cluster];
+    registered.enabled = { [cluster]: true };
+    const store = configureStore({ reducer: () => ({ adminSettings: {} }) });
+    const cost = registered
+      .processor?.({ id: 'headlamp-pods', columns: [{ id: 'name' }, { id: 'actions' }] })
+      .find((column: any) => column.id === 'opencost');
+    const view = render(
+      <Provider store={store}>
+        {cost.render({ cluster, jsonData: { metadata: { name: 'pod' } } })}
+      </Provider>
+    );
+
+    await waitFor(() => expect(view.container.textContent).toBe('N/A'));
   });
 });
