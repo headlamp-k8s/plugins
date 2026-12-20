@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { getBackupStatusColor, getScheduleStatusColor } from './status';
+import { getBackupStatusColor, getDataMovementStatusColor, getScheduleStatusColor } from './status';
 
 describe('getBackupStatusColor', () => {
   test('maps nonterminal phases to warning', () => {
@@ -42,5 +42,27 @@ describe('getScheduleStatusColor', () => {
   test('maps Active and FailedValidation', () => {
     expect(getScheduleStatusColor('Active')).toBe('success');
     expect(getScheduleStatusColor('FailedValidation')).toBe('error');
+  });
+});
+
+describe('getDataMovementStatusColor', () => {
+  test('maps every data mover phase', () => {
+    const want: Record<string, string> = {
+      New: 'warning',
+      Accepted: 'warning',
+      Prepared: 'warning',
+      InProgress: 'warning',
+      Canceling: 'warning',
+      Canceled: 'error',
+      Completed: 'success',
+      Failed: 'error',
+    };
+    for (const [phase, color] of Object.entries(want)) {
+      expect(getDataMovementStatusColor(phase), phase).toBe(color);
+    }
+  });
+
+  test('leaves unknown phases neutral', () => {
+    expect(getDataMovementStatusColor('')).toBe('');
   });
 });

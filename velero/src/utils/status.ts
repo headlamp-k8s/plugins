@@ -40,6 +40,24 @@ export function getBackupStatusColor(phase: string): string {
   }
 }
 
+/**
+ * Maps a data mover phase (DataUpload, DataDownload, PodVolumeBackup,
+ * PodVolumeRestore) to a Headlamp StatusLabel tone. These share the phases
+ * New, Accepted, Prepared, InProgress, Canceling, Canceled, Completed and Failed.
+ */
+export function getDataMovementStatusColor(phase: string): string {
+  switch (phase) {
+    case 'Accepted':
+    case 'Prepared':
+    case 'Canceling':
+      return 'warning';
+    case 'Canceled':
+      return 'error';
+    default:
+      return getBackupStatusColor(phase);
+  }
+}
+
 /** Alias for Restore phases (same Velero phase vocabulary as Backup). */
 export const getRestoreStatusColor = getBackupStatusColor;
 
