@@ -115,6 +115,25 @@ describe('SettingsPage connection test', () => {
     expect(button('Test Connection').disabled).toBe(false);
   });
 
+  it('gives up on a request that never finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      listApplications.mockReturnValue(new Promise(() => {}));
+      render(<SettingsPage />);
+      fillValid();
+
+      fireEvent.click(button('Test Connection'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+
+      expect(screen.getByText('Connection failed: The request timed out.')).toBeTruthy();
+      expect(button('Test Connection').disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports success when the server sends no application list', async () => {
     listApplications.mockResolvedValue({ cursor: '' });
     render(<SettingsPage />);
