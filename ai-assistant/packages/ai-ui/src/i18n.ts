@@ -52,7 +52,7 @@ export function initAiUiI18n(): Promise<void> {
     initializationPromise = i18next
       .use(initReactI18next)
       .init({
-        initImmediate: false,
+        initAsync: false,
         lng: 'en',
         fallbackLng: 'en',
         interpolation: { escapeValue: false },
