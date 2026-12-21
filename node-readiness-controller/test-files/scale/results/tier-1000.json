@@ -1,0 +1,68 @@
+{
+  "tier": 1000,
+  "totalNREsExpected": 1003,
+  "cold": {
+    "overviewColdMs": {
+      "samples": [7039, 4216, 4844],
+      "median": 4844,
+      "worst": 7039
+    },
+    "rulesColdMs": {
+      "samples": [7387, 4106, 4611],
+      "median": 4611,
+      "worst": 7387
+    },
+    "ruleListDecodedBytes": 5004778,
+    "evalColdMs": {
+      "samples": [7613, 5797, 7071],
+      "median": 7071,
+      "worst": 7613
+    },
+    "evalDecodedBytes": 24665133,
+    "mountedBodyRows": 15,
+    "evalDomNodes": 700
+  },
+  "warm": {
+    "baseHeapMiB": 53.9,
+    "afterHeapMiB": 73.4,
+    "heapDeltaMiB": 19.5,
+    "postNavHeapMiB": 219.1,
+    "postNavDeltaMiB": 165.2,
+    "searchMs": {
+      "samples": [893, 715, 765],
+      "median": 765,
+      "worst": 893
+    },
+    "clearSearchMs": {
+      "samples": [522, 581, 497],
+      "median": 522,
+      "worst": 581
+    },
+    "nextPageMs": {
+      "samples": [446, 301, 291],
+      "median": 301,
+      "worst": 446
+    },
+    "sortMs": {
+      "samples": [363, 299, 217],
+      "median": 299,
+      "worst": 363
+    },
+    "detailNavMs": {
+      "samples": [3936, 3382, 3254],
+      "median": 3382,
+      "worst": 3936
+    },
+    "expandRule20Ms": 594,
+    "detailDomNodes": 879,
+    "detailVisitLinkOk": true,
+    "detailTaintChipCapOk": true,
+    "nativeNodeMs": 5241,
+    "nativeNodeOk": true
+  },
+  "live": {
+    "mode": "seeded-cluster-ui",
+    "wsConnects": 4,
+    "singleNodeWatchToPaintMs": 2013
+  }
+}
