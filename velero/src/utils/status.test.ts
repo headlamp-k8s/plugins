@@ -77,6 +77,12 @@ describe('getDataMovementStatusColor', () => {
     expect(getDataMovementStatusColor('PartiallyFailed')).toBe('');
     expect(getDataMovementStatusColor('')).toBe('');
   });
+
+  test('leaves Unknown neutral', () => {
+    // The phase getters in resources/datamovement.ts return 'Unknown' when
+    // status.phase is unset, so this is what the tables pass in practice.
+    expect(getDataMovementStatusColor('Unknown')).toBe('');
+  });
 });
 
 describe('getScheduleStatusColor', () => {
