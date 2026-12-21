@@ -78,6 +78,29 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 }
 
 const settingsAPI = getSettingsAPI();
+
+/** Whether this Headlamp version provides the schema-aware plugin settings API. */
+export function hasPluginSettingsAPI(): boolean {
+  return settingsAPI !== undefined;
+}
+
+/** Prometheus service address, kept in sync with the address pattern in package.json. */
+const ADDRESS_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/;
+
+/** Returns whether a non-empty address has the namespace/service-name:port format. */
+export function isValidAddress(address: string): boolean {
+  return ADDRESS_PATTERN.test(address);
+}
+
+const CLUSTER_FIELDS: Array<keyof ClusterData> = [
+  'isMetricsEnabled',
+  'autoDetect',
+  'address',
+  'subPath',
+  'defaultTimespan',
+  'defaultResolution',
+  'tinkerbellJob',
+];
 const SUBPATH_PATTERN =
   /^\/?(?:(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-])(?:\/(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-]))*)?\/?$/;
 
@@ -105,10 +128,7 @@ const validateSettings = (
   if (
     config.address !== undefined &&
     (typeof config.address !== 'string' ||
-      (config.address !== '' &&
-        !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/.test(
-          config.address
-        )))
+      (config.address !== '' && !isValidAddress(config.address)))
   )
     return null;
   if (
@@ -146,6 +166,24 @@ const validateSettings = (
   return config;
 };
 
+/**
+ * Validates each known field on its own, so one invalid value does not discard the
+ * valid values next to it. Returns the accepted input fields and the validated config.
+ */
+function validateFieldsIndividually(
+  value: Record<string, unknown>,
+  cluster: string
+): { accepted: Record<string, unknown>; config: ClusterData | null } {
+  const accepted: Record<string, unknown> = {};
+  for (const field of CLUSTER_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(value, field)) continue;
+    if (validateSettings({ [cluster]: { [field]: value[field] } }, cluster, false)) {
+      accepted[field] = value[field];
+    }
+  }
+  return { accepted, config: validateSettings({ [cluster]: accepted }, cluster) };
+}
+
 const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
 const useStoredConfig = configStore.useConfig();
 
@@ -166,14 +204,28 @@ export function getEffectiveClusterConfig(
 ): ClusterData | null {
   if (!cluster) return null;
   const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
-  const normalizedEffective =
+  let normalizedEffective =
     effective === undefined ? null : validateSettings({ [cluster]: effective }, cluster);
+  let effectiveInput = effective;
+  if (
+    !normalizedEffective &&
+    effective &&
+    typeof effective === 'object' &&
+    !Array.isArray(effective)
+  ) {
+    const { accepted, config } = validateFieldsIndividually(
+      effective as Record<string, unknown>,
+      cluster
+    );
+    normalizedEffective = config;
+    effectiveInput = accepted;
+  }
   if (normalizedEffective) {
-    if (effective && typeof effective === 'object' && !Array.isArray(effective)) {
+    if (effectiveInput && typeof effectiveInput === 'object' && !Array.isArray(effectiveInput)) {
       const fields = Object.keys(normalizedEffective) as Array<keyof ClusterData>;
       for (const field of fields) {
         const isPresent = Object.prototype.hasOwnProperty.call(
-          effective as Record<string, unknown>,
+          effectiveInput as Record<string, unknown>,
           field
         );
         if (!isPresent && isManaged(cluster, field)) {
@@ -273,6 +325,35 @@ function getClusterConfig(cluster: string): ClusterData | null {
 }
 
 /**
+ * Writes isMetricsEnabled onto the user's own stored cluster entry. Effective values
+ * (administrator defaults, hidden or disabled fields) are not copied into user storage,
+ * so later administrator default changes still apply.
+ */
+function setStoredMetricsEnabled(cluster: string, isMetricsEnabled: boolean) {
+  const store = getConfigStore();
+  const config = store.get() || {};
+  const stored = config[cluster];
+  // Without the settings API there are no schema defaults, so keep the old auto-detect seed.
+  const clusterConfig: ClusterData = stored
+    ? { ...stored }
+    : settingsAPI
+    ? {}
+    : { autoDetect: true };
+  for (const field of Object.keys(clusterConfig) as Array<keyof ClusterData>) {
+    if (isManaged(cluster, field)) {
+      delete clusterConfig[field];
+    }
+  }
+  store.update({
+    ...config,
+    [cluster]: {
+      ...clusterConfig,
+      isMetricsEnabled,
+    },
+  });
+}
+
+/**
  * enableMetrics enables metrics for a specific cluster.
  * @param {string} cluster - The name of the cluster.
  */
@@ -284,18 +365,7 @@ export function enableMetrics(cluster: string) {
     isPrometheusSettingDisabled(cluster, 'isMetricsEnabled')
   )
     return;
-  const store = getConfigStore();
-  const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
-    autoDetect: true,
-  };
-  store.update({
-    ...config,
-    [cluster]: {
-      ...clusterConfig,
-      isMetricsEnabled: true,
-    },
-  });
+  setStoredMetricsEnabled(cluster, true);
 }
 
 /**
@@ -310,18 +380,7 @@ export function disableMetrics(cluster: string) {
     isPrometheusSettingDisabled(cluster, 'isMetricsEnabled')
   )
     return;
-  const store = getConfigStore();
-  const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
-    autoDetect: true,
-  };
-  store.update({
-    ...config,
-    [cluster]: {
-      ...clusterConfig,
-      isMetricsEnabled: false,
-    },
-  });
+  setStoredMetricsEnabled(cluster, false);
 }
 
 /**
