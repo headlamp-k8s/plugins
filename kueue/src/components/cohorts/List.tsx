@@ -20,6 +20,7 @@ import { ClusterQueue } from '../../resources/clusterQueue';
 import { Cohort } from '../../resources/cohort';
 import { renderRelatedCount } from '../../resources/cohortFormatters';
 import {
+  cohortRelationshipKey,
   groupChildCohortsByParent,
   groupClusterQueuesByCohort,
 } from '../../resources/cohortRelations';
@@ -44,7 +45,9 @@ export default function CohortList() {
       return 'Loading';
     }
 
-    return renderRelatedCount(clusterQueuesByCohort.get(cohort.metadata.name));
+    return renderRelatedCount(
+      clusterQueuesByCohort.get(cohortRelationshipKey(cohort.metadata.name, cohort.cluster))
+    );
   };
   const getChildCohortCount = (cohort: Cohort) => {
     if (cohortsError) {
@@ -55,7 +58,9 @@ export default function CohortList() {
       return 'Loading';
     }
 
-    return renderRelatedCount(childCohortsByCohort.get(cohort.metadata.name));
+    return renderRelatedCount(
+      childCohortsByCohort.get(cohortRelationshipKey(cohort.metadata.name, cohort.cluster))
+    );
   };
 
   return (
@@ -69,7 +74,8 @@ export default function CohortList() {
             id: 'parentCohort',
             label: 'Parent Cohort',
             getValue: (cohort: Cohort) => cohort.parentNameDisplay,
-            render: (cohort: Cohort) => renderParentCohortLink(cohort.spec.parentName),
+            render: (cohort: Cohort) =>
+              renderParentCohortLink(cohort.spec.parentName, cohort.cluster),
           },
           {
             id: 'clusterQueues',
