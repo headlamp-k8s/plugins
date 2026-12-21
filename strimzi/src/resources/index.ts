@@ -37,3 +37,9 @@ export {
   type KafkaConnectorState,
   type KafkaConnectorStatus,
 } from './kafkaConnector';
+export {
+  KafkaNodePool,
+  type KafkaNodePoolInterface,
+  type KafkaNodePoolSpec,
+  type KafkaNodePoolStatus,
+} from './kafkaNodePool';

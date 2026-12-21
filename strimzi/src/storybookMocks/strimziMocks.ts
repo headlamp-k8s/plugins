@@ -20,6 +20,7 @@
 import type { KafkaInterface } from '../resources/kafka';
 import type { KafkaConnectInterface } from '../resources/kafkaConnect';
 import type { KafkaConnectorInterface } from '../resources/kafkaConnector';
+import type { KafkaNodePoolInterface } from '../resources/kafkaNodePool';
 import type { KafkaTopicInterface } from '../resources/kafkaTopic';
 import type { KafkaUserInterface } from '../resources/kafkaUser';
 
@@ -158,7 +159,11 @@ export const mockKafkaConnects: KafkaConnectInterface[] = [
       url: 'http://analytics-connect-connect-api.default.svc:8083',
       replicas: 3,
       connectorPlugins: [
-        { class: 'io.debezium.connector.postgresql.PostgresConnector', type: 'source', version: '2.5.0' },
+        {
+          class: 'io.debezium.connector.postgresql.PostgresConnector',
+          type: 'source',
+          version: '2.5.0',
+        },
         { class: 'io.confluent.connect.s3.S3SinkConnector', type: 'sink', version: '10.5.0' },
       ],
     },
@@ -230,7 +235,7 @@ export const mockKafkaConnectors: KafkaConnectorInterface[] = [
       tasksMax: 2,
       state: 'paused',
       config: {
-        'topics': 'audit-events',
+        topics: 'audit-events',
         's3.bucket.name': 'audit-events-prod',
       },
     },
@@ -271,6 +276,66 @@ export const mockKafkaConnectors: KafkaConnectorInterface[] = [
           reason: 'ConnectorClassNotFound',
         },
       ],
+    },
+  },
+];
+
+export const mockKafkaNodePools: KafkaNodePoolInterface[] = [
+  {
+    apiVersion: 'kafka.strimzi.io/v1',
+    kind: 'KafkaNodePool',
+    metadata: {
+      name: 'controller',
+      namespace: 'kafka',
+      creationTimestamp: ts,
+      uid: 'np1',
+      labels: { 'strimzi.io/cluster': 'my-cluster' },
+    },
+    spec: {
+      replicas: 3,
+      roles: ['controller'],
+      storage: { type: 'persistent-claim', size: '20Gi', deleteClaim: false },
+    },
+    status: { nodeIds: [0, 1, 2], roles: ['controller'], replicas: 3 },
+  },
+  {
+    apiVersion: 'kafka.strimzi.io/v1',
+    kind: 'KafkaNodePool',
+    metadata: {
+      name: 'broker',
+      namespace: 'kafka',
+      creationTimestamp: ts,
+      uid: 'np2',
+      labels: { 'strimzi.io/cluster': 'my-cluster' },
+    },
+    spec: {
+      replicas: 4,
+      roles: ['broker'],
+      storage: {
+        type: 'jbod',
+        volumes: [
+          { id: 0, type: 'persistent-claim', size: '100Gi', kraftMetadata: 'shared' },
+          { id: 1, type: 'persistent-claim', size: '100Gi' },
+        ],
+      },
+      resources: { requests: { cpu: '1', memory: '4Gi' }, limits: { memory: '4Gi' } },
+    },
+    status: { nodeIds: [3, 4, 5, 9], roles: ['broker'], replicas: 4 },
+  },
+  {
+    apiVersion: 'kafka.strimzi.io/v1',
+    kind: 'KafkaNodePool',
+    metadata: {
+      name: 'dual-role',
+      namespace: 'dev',
+      creationTimestamp: ts,
+      uid: 'np3',
+      labels: { 'strimzi.io/cluster': 'dev-cluster' },
+    },
+    spec: {
+      replicas: 1,
+      roles: ['controller', 'broker'],
+      storage: { type: 'ephemeral' },
     },
   },
 ];
