@@ -184,6 +184,24 @@ describe('computeOverview', () => {
     expect(rows[0].durationMs).toBe(3 * 60 * 60 * 1000);
   });
 
+  it('lists every step of a host deletion as in progress, with no time for untimed steps', () => {
+    const now = Date.parse('2026-08-04T12:00:00Z');
+    const hosts = [
+      host({ name: 'settled', prov: 'available' }),
+      host({ name: 'powering-off', prov: 'powering off before delete' }),
+      host({ name: 'deleting', prov: 'deleting' }),
+    ];
+
+    const rows = inProgressHosts(hosts, now);
+
+    expect(rows.map(r => [r.host.metadata.name, r.state])).toEqual([
+      ['powering-off', 'powering off before delete'],
+      ['deleting', 'deleting'],
+    ]);
+    // Neither step has an operationHistory entry, so neither can be timed.
+    expect(rows.map(r => r.durationMs)).toEqual([null, null]);
+  });
+
   it('lists hosts needing attention, errors first', () => {
     const hosts = [
       host({ name: 'ok', op: 'OK' }),
