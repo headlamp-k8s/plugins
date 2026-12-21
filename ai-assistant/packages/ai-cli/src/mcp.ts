@@ -77,11 +77,20 @@ function getCurrentCluster(): string | null {
 
 /**
  * Returns the servers that should be started: MCP must be enabled globally and
- * the server must be enabled and have a name and a command.
+ * the server must be enabled and have a non-ambiguous, unique name and a command.
+ *
+ * Server names containing `__` are rejected because tool names use `<server>__<tool>`
+ * and the approval manager matches on that prefix.
  */
 export function getEnabledMCPServers(settings: MCPSettings | undefined): MCPServer[] {
   if (!settings?.enabled || !Array.isArray(settings.servers)) return [];
-  return settings.servers.filter(server => server.enabled && server.name && server.command);
+  const seen = new Set<string>();
+  return settings.servers.filter(server => {
+    if (!server.enabled || !server.name || !server.command) return false;
+    if (server.name.includes('__') || seen.has(server.name)) return false;
+    seen.add(server.name);
+    return true;
+  });
 }
 
 /** Names of the enabled servers that run their tools without prompting. */
@@ -129,10 +138,16 @@ export async function loadMCPTools(
   settings: MCPSettings | undefined,
   options: LoadMCPToolsOptions = {}
 ): Promise<LoadedMCPTools> {
+  const warn = options.onWarning ?? (() => {});
+  if (settings?.enabled && Array.isArray(settings.servers)) {
+    for (const server of settings.servers) {
+      if (server.enabled && server.name && server.command && server.name.includes('__')) {
+        warn(`Skipping MCP server "${server.name}": server names must not contain "__".`);
+      }
+    }
+  }
   const servers = getEnabledMCPServers(settings);
   if (servers.length === 0) return noTools();
-
-  const warn = options.onWarning ?? (() => {});
   const connections = buildMCPServerConnections(servers);
   const onConnectionError = ({ serverName, error }: { serverName: string; error?: unknown }) => {
     const reason = error instanceof Error ? error.message : String(error ?? 'unknown error');
