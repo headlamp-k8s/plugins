@@ -36,7 +36,11 @@ export function KatibExperimentsDetail(props: { namespace?: string; name?: strin
   const trialList = trials ?? [];
 
   return (
-    <SectionPage title="Katib Experiment Detail" apiPath="/apis/kubeflow.org/v1beta1/experiments">
+    <SectionPage
+      title="Katib Experiment Detail"
+      apiPath="/apis/kubeflow.org/v1beta1/experiments"
+      cluster={cluster}
+    >
       <DetailsGrid
         resourceType={KatibExperimentClass}
         name={name as string}

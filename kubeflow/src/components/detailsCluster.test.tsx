@@ -14,7 +14,11 @@ import {
 import { TrainJobsDetail } from './training/TrainJobsDetail';
 
 /** One data hook call a page made: which class, which hook, and the cluster it asked for. */
-type Call = { kind: string; hook: 'useList' | 'useGet' | 'DetailsGrid'; cluster?: string };
+type Call = {
+  kind: string;
+  hook: 'useList' | 'useGet' | 'DetailsGrid' | 'SectionPage';
+  cluster?: string;
+};
 
 const calls = vi.hoisted(() => [] as Call[]);
 
@@ -99,7 +103,10 @@ vi.mock('../resources/pipelineRun', () => ({ PipelineRunClass: resourceClass('Pi
 
 // Page chrome and actions that don't load data.
 vi.mock('./common/SectionPage', () => ({
-  SectionPage: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  SectionPage: ({ cluster, children }: { cluster?: string; children?: React.ReactNode }) => {
+    calls.push({ kind: 'SectionPage', hook: 'SectionPage', cluster });
+    return <>{children}</>;
+  },
 }));
 vi.mock('./common/KubeflowLogsViewer', () => ({}));
 vi.mock('./common/KubeflowDiffViewerAction', () => ({ KubeflowDiffViewerAction: () => null }));
@@ -115,7 +122,9 @@ function clustersUsed() {
 
 /** Calls that didn't pass a cluster, so they would list from every selected cluster. */
 function unscoped() {
-  return calls.filter(call => call.hook !== 'DetailsGrid' && !call.cluster);
+  return calls.filter(
+    call => call.hook !== 'DetailsGrid' && call.hook !== 'SectionPage' && !call.cluster
+  );
 }
 
 describe('Kubeflow details pages', () => {
@@ -157,6 +166,7 @@ describe('Kubeflow details pages', () => {
       );
 
       expect(calls.some(call => call.hook === 'DetailsGrid')).toBe(true);
+      expect(calls.some(call => call.hook === 'SectionPage')).toBe(true);
       expect(clustersUsed()).toEqual(['train-b']);
     }
   );

@@ -177,6 +177,7 @@ export function TrainJobsDetail(props: { namespace?: string; name?: string; node
     <SectionPage
       title={t('TrainJob Detail')}
       apiPath="/apis/trainer.kubeflow.org/v1alpha1/trainjobs"
+      cluster={cluster}
     >
       <DetailsGrid
         resourceType={TrainJobClass}
