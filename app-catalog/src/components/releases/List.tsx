@@ -240,9 +240,9 @@ export default function ReleaseList({ fetchReleases = listReleases }: ReleaseLis
       getReleaseHistory(release.namespace, release.name)
         .then(response => {
           setReleaseHistory(response);
-          if (response?.releases?.length) {
-            setRevertVersion(response.releases[0].version.toString());
-          }
+          setRevertVersion(
+            response?.releases?.length ? response.releases[0].version.toString() : ''
+          );
           setRollbackPopup(true);
         })
         .catch(error => {
