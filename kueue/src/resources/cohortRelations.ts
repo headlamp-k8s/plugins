@@ -16,6 +16,7 @@
 
 /** Minimal Cohort shape needed to derive parent-child relationships. */
 export interface CohortRelationshipLike {
+  cluster?: string;
   /** Desired Cohort state. */
   spec?: {
     /** Optional parent Cohort name. */
@@ -25,6 +26,7 @@ export interface CohortRelationshipLike {
 
 /** Minimal ClusterQueue shape needed to derive Cohort membership. */
 export interface ClusterQueueCohortRelationshipLike {
+  cluster?: string;
   /** Desired ClusterQueue state. */
   spec?: {
     /** Optional Cohort name this ClusterQueue belongs to. */
@@ -32,28 +34,39 @@ export interface ClusterQueueCohortRelationshipLike {
   };
 }
 
+/** Cohort names are unique within a cluster, not across selected clusters. */
+export function cohortRelationshipKey(name: string, cluster?: string) {
+  return JSON.stringify([cluster, name]);
+}
+
 /** Return Cohorts whose parentName points at the given Cohort. */
 export function getChildCohorts<T extends CohortRelationshipLike>(
   cohorts: T[] | null | undefined,
-  parentName?: string
+  parentName?: string,
+  cluster?: string
 ) {
   if (!parentName) {
     return [];
   }
 
-  return (cohorts || []).filter(cohort => cohort.spec?.parentName === parentName);
+  return (cohorts || []).filter(
+    cohort => cohort.spec?.parentName === parentName && cohort.cluster === cluster
+  );
 }
 
 /** Return ClusterQueues whose cohortName points at the given Cohort. */
 export function getCohortClusterQueues<T extends ClusterQueueCohortRelationshipLike>(
   clusterQueues: T[] | null | undefined,
-  cohortName?: string
+  cohortName?: string,
+  cluster?: string
 ) {
   if (!cohortName) {
     return [];
   }
 
-  return (clusterQueues || []).filter(clusterQueue => clusterQueue.spec?.cohortName === cohortName);
+  return (clusterQueues || []).filter(
+    clusterQueue => clusterQueue.spec?.cohortName === cohortName && clusterQueue.cluster === cluster
+  );
 }
 
 /** Group Cohorts by parentName in one pass for list relationship counts. */
@@ -69,9 +82,10 @@ export function groupChildCohortsByParent<T extends CohortRelationshipLike>(
       continue;
     }
 
-    const siblings = cohortsByParent.get(parentName) || [];
+    const key = cohortRelationshipKey(parentName, cohort.cluster);
+    const siblings = cohortsByParent.get(key) || [];
     siblings.push(cohort);
-    cohortsByParent.set(parentName, siblings);
+    cohortsByParent.set(key, siblings);
   }
 
   return cohortsByParent;
@@ -90,9 +104,10 @@ export function groupClusterQueuesByCohort<T extends ClusterQueueCohortRelations
       continue;
     }
 
-    const members = clusterQueuesByCohort.get(cohortName) || [];
+    const key = cohortRelationshipKey(cohortName, clusterQueue.cluster);
+    const members = clusterQueuesByCohort.get(key) || [];
     members.push(clusterQueue);
-    clusterQueuesByCohort.set(cohortName, members);
+    clusterQueuesByCohort.set(key, members);
   }
 
   return clusterQueuesByCohort;
