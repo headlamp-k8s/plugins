@@ -25,8 +25,7 @@
  * Pattern: thin React wrapper around a plain async utility, with cleanup on unmount.
  */
 
-import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
+import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
 import { useEffect, useState } from 'react';
 import { KMESH_DAEMON_LABEL_SELECTOR, KMESH_NAMESPACE } from '../utils/kmeshDaemonApi';
 
@@ -80,7 +79,7 @@ export function useKmeshDaemonPods(): UseKmeshDaemonPodsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pods, setPods] = useState<KmeshDaemonPod[]>([]);
-  const cluster = useCluster();
+  const cluster = K8s.useCluster();
 
   useEffect(() => {
     setLoading(true);
@@ -115,7 +114,10 @@ export function useKmeshDaemonPods(): UseKmeshDaemonPodsResult {
         };
         type PodListResponse = { items?: PodItem[] };
 
-        const response = (await ApiProxy.request(path)) as PodListResponse;
+        const response = (await ApiProxy.request(
+          path,
+          cluster ? { cluster } : undefined
+        )) as PodListResponse;
         if (cancelled) return;
 
         const items: KmeshDaemonPod[] = (response.items ?? []).map(item => {
