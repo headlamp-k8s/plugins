@@ -98,4 +98,31 @@ describe('release EditorDialog', () => {
       )
     );
   });
+
+  it('lists versions newest first, with a release above its release candidates', async () => {
+    mockFetchChart.mockResolvedValue({
+      charts: ['1.2.0-rc.1', '1.2.0', '1.2.0-rc.10', '1.1.0', '1.2.0-rc.9'].map(version => ({
+        name: 'example/nginx',
+        version,
+      })),
+    });
+
+    render(
+      <EditorDialog
+        openEditor
+        handleEditor={() => {}}
+        releaseName="web"
+        releaseNamespace="default"
+        release={release}
+        isUpdateRelease
+        handleUpdate={() => {}}
+      />
+    );
+
+    fireEvent.mouseDown(await screen.findByLabelText('Versions'));
+    const options = within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .map(option => option.textContent);
+    expect(options).toEqual(['1.2.0', '1.2.0-rc.10', '1.2.0-rc.9', '1.2.0-rc.1', '1.1.0']);
+  });
 });

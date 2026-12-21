@@ -121,8 +121,13 @@ export function EditorDialog(props: {
 
         setIsLoading(false);
         const charts = response.charts;
-        // sort by semantic versioning
+        // sort by semantic versioning, newest first
         const chartsCopy = _.cloneDeep(charts).sort((a: any, b: any) => {
+          // Compare valid versions directly: coerce drops the prerelease, which
+          // would rank 1.2.0-rc.1 equal to 1.2.0.
+          if (semver.valid(a.version) && semver.valid(b.version)) {
+            return semver.rcompare(a.version, b.version);
+          }
           let compareValue = semver.compare(semver.coerce(a.version), semver.coerce(b.version));
           if (compareValue === 0) {
             compareValue = a.version.localeCompare(b.version);
