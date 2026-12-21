@@ -31,13 +31,12 @@ import { useSnackbar } from 'notistack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Machine } from 'src/resources/machine';
 import { Cluster } from '../../resources/cluster';
+import { hasPausedAnnotation, PAUSED_ANNOTATION } from '../../resources/common';
 import { KubeadmControlPlane } from '../../resources/kubeadmcontrolplane';
 import { MachineDeployment } from '../../resources/machinedeployment';
 import { MachineHealthCheck } from '../../resources/machinehealthcheck';
 import { MachinePool } from '../../resources/machinepool';
 import { MachineSet } from '../../resources/machineset';
-
-const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
 
 export interface GetKubeconfigActionProps {
   resource: Cluster;
@@ -531,7 +530,7 @@ export function ResumeReconciliationAction({ resource }: ReconciliationActionPro
  * Returns pause/resume actions for any pausable CAPI resource.
  */
 export function getPausableReconciliationActions(resource: ReconciliationActionProps['resource']) {
-  const isPaused = resource.metadata?.annotations?.[PAUSED_ANNOTATION] === 'true';
+  const isPaused = hasPausedAnnotation(resource);
   return isPaused
     ? [<ResumeReconciliationAction key="resume" resource={resource} />]
     : [<PauseReconciliationAction key="pause" resource={resource} />];
