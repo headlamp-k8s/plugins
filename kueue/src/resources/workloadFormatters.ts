@@ -468,6 +468,40 @@ export interface WorkloadBlocker {
   requeueAt?: string;
 }
 
+/** The Workload that another Workload was preempted for. */
+export interface PreemptorReference {
+  /** UID of the preempting Workload. */
+  uid: string;
+  /** UID of the job behind it, which Kueue also sets as the Workload's job-uid label. */
+  jobUid: string;
+}
+
+/**
+ * Read which Workload preempted this one. Kueue reports it only in the text of the Preempted
+ * condition, so an unexpected message, or a UID Kueue gives as UNKNOWN, returns null.
+ */
+export function getPreemptor(conditions: WorkloadConditionLike[] = []): PreemptorReference | null {
+  const evicted = findWorkloadCondition(conditions, CONDITION_TYPES.evicted);
+  const preempted = findWorkloadCondition(conditions, CONDITION_TYPES.preempted);
+
+  // Preempted can outlast its eviction, so a later eviction for another reason has no preemptor.
+  if (
+    evicted?.status !== 'True' ||
+    evicted.reason !== 'Preempted' ||
+    preempted?.status !== 'True'
+  ) {
+    return null;
+  }
+
+  const match = preempted.message?.match(/\(UID: ([\w-]+), JobUID: ([\w-]+)\)/);
+
+  if (!match || match[1] === 'UNKNOWN' || match[2] === 'UNKNOWN') {
+    return null;
+  }
+
+  return { uid: match[1], jobUid: match[2] };
+}
+
 /**
  * Explain why a Workload is not admitted, or return null when nothing is blocking it.
  * A missing QuotaReserved condition means Kueue has not looked at the Workload yet,
