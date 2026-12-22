@@ -23,6 +23,7 @@ import {
   findWorkloadCondition,
   formatQuantity,
   getAdmissionFlavorNames,
+  getPreemptor,
   getQuotaFitRows,
   getWorkloadBlocker,
   getWorkloadDetailRouteParams,
@@ -559,6 +560,48 @@ describe('Workload formatters', () => {
     ).toMatchObject({
       stage: 'Evicted',
       pendingAdmissionChecks: [{ name: 'retry-check', state: 'Retry' }],
+    });
+  });
+
+  describe('getPreemptor', () => {
+    const uid = '7ed9f6c8-6e15-4006-a3b9-cb59f50b07ee';
+    const jobUid = '25c6cd8c-f9ce-4247-94d3-f961a1c30921';
+    const message = (workload: string, job: string) =>
+      `Preempted to accommodate a workload (UID: ${workload}, JobUID: ${job}) due to ` +
+      'prioritization in the ClusterQueue; preemptor path: /cq; preemptee path: /cq';
+    const preempted = (
+      text: string,
+      status: WorkloadConditionLike['status'] = 'True'
+    ): WorkloadConditionLike => ({
+      type: 'Preempted',
+      status,
+      reason: 'InClusterQueue',
+      message: text,
+    });
+    const evicted = (
+      reason: string,
+      status: WorkloadConditionLike['status'] = 'True'
+    ): WorkloadConditionLike => ({ type: 'Evicted', status, reason });
+
+    it('reads both UIDs from the Preempted condition', () => {
+      expect(getPreemptor([evicted('Preempted'), preempted(message(uid, jobUid))])).toEqual({
+        uid,
+        jobUid,
+      });
+    });
+
+    it('returns null when Kueue does not know the preemptor or words it differently', () => {
+      for (const text of [message('UNKNOWN', jobUid), message(uid, 'UNKNOWN'), 'Preempted', '']) {
+        expect(getPreemptor([evicted('Preempted'), preempted(text)])).toBeNull();
+      }
+    });
+
+    it('ignores a preemption that is not the current eviction', () => {
+      const text = message(uid, jobUid);
+      expect(getPreemptor([evicted('PodsReadyTimeout'), preempted(text)])).toBeNull();
+      expect(getPreemptor([evicted('Preempted', 'False'), preempted(text)])).toBeNull();
+      expect(getPreemptor([evicted('Preempted'), preempted(text, 'False')])).toBeNull();
+      expect(getPreemptor()).toBeNull();
     });
   });
 
