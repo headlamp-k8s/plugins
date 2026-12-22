@@ -51,7 +51,12 @@ export async function createManager(
     [],
     toolManager ? { toolManager } : undefined
   );
-  const kubectlTool = createKubectlTool({ readOnly: !options.allowMutations });
+  const kubectlTool = createKubectlTool({
+    readOnly: !options.allowMutations,
+    executeRequest: toolManager
+      ? async request => (await toolManager.executeTool('kubernetes_api_request', request)).content
+      : undefined,
+  });
   await manager.enableDirectToolCalling([kubectlTool]);
 
   // Inject mock skills when requested (no network needed — good for demos and tests)

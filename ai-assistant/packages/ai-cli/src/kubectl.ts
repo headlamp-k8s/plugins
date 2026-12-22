@@ -29,6 +29,8 @@ export interface KubectlToolOptions {
    * POST, PUT, PATCH, and DELETE are rejected before reaching kubectl.
    */
   readOnly?: boolean;
+  /** Optional alternative to kubectl for executing a validated request. */
+  executeRequest?: (request: { url: string; method: string; body?: string }) => Promise<string>;
 }
 
 /**
@@ -41,7 +43,7 @@ export interface KubectlToolOptions {
  * Pass `{ readOnly: false }` to enable mutating operations.
  */
 export function createKubectlTool(options: KubectlToolOptions = {}) {
-  const { readOnly = true } = options;
+  const { readOnly = true, executeRequest } = options;
   const allowedMethods = readOnly ? READ_ONLY_METHODS : ALL_METHODS;
 
   const methodList = [...allowedMethods].join(', ');
@@ -59,6 +61,9 @@ Supported methods: ${methodList}.`;
     async ({ url, method, body }) => {
       try {
         const { args, input } = buildKubectlArgs(url, method, body, allowedMethods);
+        if (executeRequest) {
+          return await executeRequest({ url, method, body });
+        }
         const output = execFileSync('kubectl', args, {
           encoding: 'utf-8',
           timeout: 30_000,
