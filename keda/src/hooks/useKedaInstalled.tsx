@@ -17,16 +17,25 @@
 import { useEffect, useState } from 'react';
 import { isKedaInstalled as checkKedaInstallation } from '../isKedaInstalled';
 
-export function useKedaInstalled() {
+export function useKedaInstalled(cluster?: string) {
   const [isKedaInstalled, setIsKedaInstalled] = useState<boolean | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setIsKedaInstalled(null);
+
     async function checkKedaInstalled() {
-      const isInstalled = await checkKedaInstallation();
-      setIsKedaInstalled(!!isInstalled);
+      const isInstalled = await checkKedaInstallation(cluster);
+      if (!cancelled) {
+        setIsKedaInstalled(!!isInstalled);
+      }
     }
     checkKedaInstalled();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cluster]);
 
   return {
     isKedaInstalled,

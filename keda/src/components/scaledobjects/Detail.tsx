@@ -37,17 +37,21 @@ import {
   ResumeScalingAction,
 } from '../common/ScalingActions';
 
-export function ScaledObjectDetail(props: { namespace?: string; name?: string }) {
+export function ScaledObjectDetail(props: { namespace?: string; name?: string; cluster?: string }) {
   const { t } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
-  const { namespace = params.namespace, name = params.name } = props;
+  const { namespace = params.namespace, name = params.name, cluster } = props;
 
-  const [scaledObject] = ScaledObject.useGet(name, namespace);
+  const [scaledObject] = ScaledObject.useGet(name, namespace, { cluster });
   const scaleTargetKind = scaledObject?.scaleTargetKind;
   const scaleTargetName = scaledObject?.scaleTargetName;
 
-  const [deploymentTarget] = K8s.ResourceClasses.Deployment.useGet(scaleTargetName, namespace);
-  const [statefulSetTarget] = K8s.ResourceClasses.StatefulSet.useGet(scaleTargetName, namespace);
+  const [deploymentTarget] = K8s.ResourceClasses.Deployment.useGet(scaleTargetName, namespace, {
+    cluster,
+  });
+  const [statefulSetTarget] = K8s.ResourceClasses.StatefulSet.useGet(scaleTargetName, namespace, {
+    cluster,
+  });
 
   let scaleTarget: Deployment | StatefulSet | null = null;
   if (scaleTargetKind === K8s.ResourceClasses.Deployment.kind) {
@@ -57,11 +61,12 @@ export function ScaledObjectDetail(props: { namespace?: string; name?: string })
   }
 
   return (
-    <KedaInstallCheck>
+    <KedaInstallCheck cluster={cluster}>
       <DetailsGrid
         resourceType={ScaledObject}
         name={name}
         namespace={namespace}
+        cluster={cluster}
         withEvents
         actions={item =>
           item
@@ -119,6 +124,7 @@ export function ScaledObjectDetail(props: { namespace?: string; name?: string })
                     name: item.scaleTargetName,
                     namespace: item.metadata.namespace,
                   }}
+                  activeCluster={item.cluster}
                 >
                   {item.scaleTargetKind}/{item.scaleTargetName}
                 </Link>
@@ -188,6 +194,7 @@ export function ScaledObjectDetail(props: { namespace?: string; name?: string })
                               name: item.status.hpaName,
                               namespace: item.metadata.namespace,
                             }}
+                            activeCluster={item.cluster}
                           >
                             HorizontalPodAutoscaler/{item.status.hpaName}
                           </Link>
