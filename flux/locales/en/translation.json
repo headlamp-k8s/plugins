@@ -221,5 +221,8 @@
   "Digest": "Digest",
   "Last Updated Time": "Last Updated Time",
   "Size": "Size",
-  "Workspace": "Workspace"
+  "Workspace": "Workspace",
+  "Could not save Flux settings. This change was not applied.": "Could not save Flux settings. This change was not applied.",
+  "Repair resource actions": "Repair resource actions",
+  "Some saved choices are invalid. Repair keeps valid on/off choices and removes the rest.": "Some saved choices are invalid. Repair keeps valid on/off choices and removes the rest."
 }
