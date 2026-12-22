@@ -37,26 +37,27 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 // Importing the entry point is what performs the registrations.
 import '../index';
 
+// Snapshot module-load registrations before Vitest's per-test clearMocks resets mock history.
+const addIconCalls = [...vi.mocked(addIcon).mock.calls];
+const firstAddIconOrder = vi.mocked(addIcon).mock.invocationCallOrder[0];
+const sidebarCalls = [...vi.mocked(registerSidebarEntry).mock.calls];
+const firstSidebarOrder = vi.mocked(registerSidebarEntry).mock.invocationCallOrder[0];
+const routeCalls = [...vi.mocked(registerRoute).mock.calls];
+
 function sidebarEntryNames(): string[] {
-  return vi.mocked(registerSidebarEntry).mock.calls.map(call => call[0].name);
+  return sidebarCalls.map(call => call[0].name);
 }
 
 function sidebarEntry(name: string) {
-  return vi
-    .mocked(registerSidebarEntry)
-    .mock.calls.map(call => call[0])
-    .find(entry => entry.name === name);
+  return sidebarCalls.map(call => call[0]).find(entry => entry.name === name);
 }
 
 function route(path: string) {
-  return vi
-    .mocked(registerRoute)
-    .mock.calls.map(call => call[0])
-    .find(r => r.path === path);
+  return routeCalls.map(call => call[0]).find(r => r.path === path);
 }
 
 function routePaths(): string[] {
-  return vi.mocked(registerRoute).mock.calls.map(call => call[0].path);
+  return routeCalls.map(call => call[0].path);
 }
 
 describe('plugin registration', () => {
@@ -65,9 +66,8 @@ describe('plugin registration', () => {
   });
 
   it('registers an Applications entry under it', () => {
-    const entry = vi
-      .mocked(registerSidebarEntry)
-      .mock.calls.map(call => call[0])
+    const entry = sidebarCalls
+      .map(call => call[0])
       .find(call => call.name === 'pipecd-applications');
 
     expect(entry?.parent).toBe('pipecd');
@@ -78,7 +78,7 @@ describe('plugin registration', () => {
   });
 
   it('registers an Overview entry and route, and opens it from the section', () => {
-    const entries = vi.mocked(registerSidebarEntry).mock.calls.map(call => call[0]);
+    const entries = sidebarCalls.map(call => call[0]);
 
     expect(entries.find(e => e.name === 'pipecd-overview')?.parent).toBe('pipecd');
     expect(entries.find(e => e.name === 'pipecd')?.url).toBe('/pipecd/overview');
@@ -88,21 +88,16 @@ describe('plugin registration', () => {
   // Custom sidebar icons have to be registered with addIcon and referenced by
   // name, the same way the other plugins in this repository do it.
   it('registers its icon with Iconify before using it', () => {
-    expect(vi.mocked(addIcon)).toHaveBeenCalledWith('pipecd:logo', expect.anything());
+    expect(addIconCalls).toContainEqual(['pipecd:logo', expect.anything()]);
 
-    const root = vi
-      .mocked(registerSidebarEntry)
-      .mock.calls.map(call => call[0])
-      .find(call => call.name === 'pipecd');
+    const root = sidebarCalls.map(call => call[0]).find(call => call.name === 'pipecd');
 
     expect(root?.icon).toBe('pipecd:logo');
 
     // Checking both calls happened is not enough: the entry would still point at
     // an unregistered name if the two were ever reordered. Compare the call
     // order so that reordering fails the test.
-    expect(vi.mocked(addIcon).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(registerSidebarEntry).mock.invocationCallOrder[0]
-    );
+    expect(firstAddIconOrder).toBeLessThan(firstSidebarOrder);
   });
 
   it('adds PipeCD as a top-level entry in the cluster sidebar', () => {
@@ -127,7 +122,7 @@ describe('plugin registration', () => {
   // Each sidebar entry must point at a registered route, or clicking it lands
   // on Headlamp's not-found page.
   it('registers a route for every sidebar link', () => {
-    const urls = vi.mocked(registerSidebarEntry).mock.calls.map(call => call[0].url);
+    const urls = sidebarCalls.map(call => call[0].url);
 
     for (const url of urls) {
       expect(route(url as string)).toBeDefined();
@@ -149,13 +144,13 @@ describe('plugin registration', () => {
   });
 
   it('keeps every route behind authentication', () => {
-    for (const call of vi.mocked(registerRoute).mock.calls) {
+    for (const call of routeCalls) {
       expect(call[0].noAuthRequired).toBe(false);
     }
   });
 
   it('gives every route a unique name', () => {
-    const names = vi.mocked(registerRoute).mock.calls.map(call => call[0].name);
+    const names = routeCalls.map(call => call[0].name);
 
     expect(new Set(names).size).toBe(names.length);
   });
