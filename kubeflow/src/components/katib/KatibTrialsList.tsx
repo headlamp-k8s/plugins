@@ -71,6 +71,7 @@ export function KatibTrialsList() {
               <HeadlampLink
                 routeName="kubeflow-katib-trials-detail"
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
@@ -86,6 +87,7 @@ export function KatibTrialsList() {
                 <HeadlampLink
                   routeName="kubeflow-katib-experiments-detail"
                   params={{ namespace: item.metadata.namespace, name: item.ownerExperiment }}
+                  activeCluster={item.cluster}
                 >
                   {item.ownerExperiment}
                 </HeadlampLink>

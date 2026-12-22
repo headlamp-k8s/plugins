@@ -51,6 +51,7 @@ export function PipelineVersionsList() {
               <HeadlampLink
                 routeName={getPipelineVersionDetailsPath()}
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
@@ -76,6 +77,7 @@ export function PipelineVersionsList() {
                 <HeadlampLink
                   routeName={getPipelineDetailsPath()}
                   params={{ namespace: item.metadata.namespace, name: item.pipelineName }}
+                  activeCluster={item.cluster}
                 >
                   {item.pipelineName}
                 </HeadlampLink>
