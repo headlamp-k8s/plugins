@@ -33,7 +33,7 @@ import { NotebookTypeBadge } from '../common/NotebookTypeBadge';
 import { SectionPage } from '../common/SectionPage';
 
 export function NotebooksDetail(props: { namespace?: string; name?: string; node?: any }) {
-  const { t } = useTranslation('kubeflow');
+  const { t } = useTranslation();
   const params = useParams<{ namespace: string; name: string }>();
   const {
     namespace = params.namespace || props.node?.kubeObject?.metadata?.namespace,
@@ -41,7 +41,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
   } = props;
 
   return (
-    <SectionPage title={t('kubeflow|Notebook Detail')} apiPath="/apis/kubeflow.org/v1">
+    <SectionPage title={t('Notebook Detail')} apiPath="/apis/kubeflow.org/v1">
       <DetailsGrid
         resourceType={NotebookClass}
         name={name as string}
@@ -53,7 +53,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
               id: 'kubeflow.notebook-logs',
               action: (
                 <ActionButton
-                  description={t('kubeflow|View Notebook Logs')}
+                  description={t('View Notebook Logs')}
                   icon="mdi:text-box-outline"
                   onClick={() =>
                     launchNotebookLogs({
@@ -70,11 +70,11 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
         extraInfo={item =>
           item && [
             {
-              name: t('frequent|Status'),
+              name: t('Status'),
               value: <NotebookStatusBadge jsonData={item.jsonData} />,
             },
             {
-              name: t('frequent|Type'),
+              name: t('Type'),
               value: (() => {
                 const image = item.containerImage;
                 if (!image) return '-';
@@ -82,29 +82,29 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
               })(),
             },
             {
-              name: t('kubeflow|Ready Replicas'),
+              name: t('Ready Replicas'),
               value: item.readyReplicas ?? 0,
             },
             {
-              name: t('kubeflow|Container Image'),
+              name: t('Container Image'),
               value: item.containerImage || '-',
             },
             {
-              name: t('kubeflow|Container Port'),
+              name: t('Container Port'),
               value: (() => {
                 const containers = item.containers;
                 if (!containers || containers.length === 0) return '-';
                 const ports = containers[0]?.ports || [];
                 return (
                   ports
-                    .map((p: any) => `${p.name || t('kubeflow|unnamed')}:${p.containerPort}`)
+                    .map((p: any) => `${p.name || t('unnamed')}:${p.containerPort}`)
                     .join(', ') || '-'
                 );
               })(),
             },
             {
-              name: t('kubeflow|Service Account'),
-              value: item.spec?.template?.spec?.serviceAccountName || t('frequent|default'),
+              name: t('Service Account'),
+              value: item.spec?.template?.spec?.serviceAccountName || t('default'),
             },
           ]
         }
@@ -125,28 +125,28 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                   requests['amd.com/gpu'];
 
                 return (
-                  <SectionBox title={t('kubeflow|Resource Requirements')}>
+                  <SectionBox title={t('Resource Requirements')}>
                     <NameValueTable
                       rows={[
                         {
-                          name: t('kubeflow|CPU Request'),
-                          value: requests.cpu || t('frequent|Not set'),
+                          name: t('CPU Request'),
+                          value: requests.cpu || t('Not set'),
                         },
                         {
-                          name: t('kubeflow|CPU Limit'),
-                          value: limits.cpu || t('frequent|Not set'),
+                          name: t('CPU Limit'),
+                          value: limits.cpu || t('Not set'),
                         },
                         {
-                          name: t('kubeflow|Memory Request'),
-                          value: requests.memory || t('frequent|Not set'),
+                          name: t('Memory Request'),
+                          value: requests.memory || t('Not set'),
                         },
                         {
-                          name: t('kubeflow|Memory Limit'),
-                          value: limits.memory || t('frequent|Not set'),
+                          name: t('Memory Limit'),
+                          value: limits.memory || t('Not set'),
                         },
                         {
-                          name: t('kubeflow|GPU'),
-                          value: gpuCount || t('frequent|None'),
+                          name: t('GPU'),
+                          value: gpuCount || t('None'),
                         },
                       ]}
                     />
@@ -161,17 +161,17 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                 const volumeMounts = item.containers?.[0]?.volumeMounts || [];
                 if (volumeMounts.length === 0) return null;
                 return (
-                  <SectionBox title={t('frequent|Volumes & Mounts')}>
+                  <SectionBox title={t('Volumes & Mounts')}>
                     <NameValueTable
                       rows={volumeMounts.map((mount: any) => {
                         const vol = volumes.find((v: any) => v.name === mount.name);
-                        let volumeType: React.ReactNode = t('frequent|Unknown');
+                        let volumeType: React.ReactNode = t('Unknown');
                         if (vol) {
                           if ((vol as any).persistentVolumeClaim) {
                             const claimName = (vol as any).persistentVolumeClaim.claimName;
                             volumeType = (
                               <Box component="span">
-                                {t('kubeflow|PVC:')}{' '}
+                                {t('PVC:')}{' '}
                                 <HeadlampLink
                                   route={`/c/${item.cluster}/persistentvolumeclaims/${item.metadata.namespace}/${claimName}`}
                                 >
@@ -180,17 +180,17 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                               </Box>
                             );
                           } else if ((vol as any).emptyDir !== undefined) {
-                            volumeType = t('kubeflow|EmptyDir');
+                            volumeType = t('EmptyDir');
                           } else if ((vol as any).configMap) {
-                            volumeType = t('frequent|ConfigMap: {{name}}', {
+                            volumeType = t('ConfigMap: {{name}}', {
                               name: (vol as any).configMap.name,
                             });
                           } else if ((vol as any).secret) {
-                            volumeType = t('frequent|Secret: {{name}}', {
+                            volumeType = t('Secret: {{name}}', {
                               name: (vol as any).secret.secretName,
                             });
                           } else if ((vol as any).hostPath) {
-                            volumeType = t('frequent|HostPath: {{path}}', {
+                            volumeType = t('HostPath: {{path}}', {
                               path: (vol as any).hostPath.path,
                             });
                           }
@@ -207,7 +207,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                           value: (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                               {volumeType}
-                              {mount.readOnly ? <> ({t('kubeflow|ReadOnly')})</> : ''}
+                              {mount.readOnly ? t(' (ReadOnly)') : ''}
                             </Box>
                           ),
                         };
@@ -225,7 +225,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                 const envVars = containers[0]?.env || [];
                 if (envVars.length === 0) return null;
                 return (
-                  <SectionBox title={t('frequent|Environment Variables')}>
+                  <SectionBox title={t('Environment Variables')}>
                     <NameValueTable
                       rows={envVars.map((env: any) => ({
                         name: env.name,
@@ -233,23 +233,23 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                           if (env.value !== undefined && env.value !== null) return env.value;
                           if (env.valueFrom) {
                             if (env.valueFrom.secretKeyRef) {
-                              return t('kubeflow|From: Secret {{name}}/{{key}}', {
+                              return t('From: Secret {{name}}/{{key}}', {
                                 name: env.valueFrom.secretKeyRef.name,
                                 key: env.valueFrom.secretKeyRef.key,
                               });
                             }
                             if (env.valueFrom.configMapKeyRef) {
-                              return t('kubeflow|From: ConfigMap {{name}}/{{key}}', {
+                              return t('From: ConfigMap {{name}}/{{key}}', {
                                 name: env.valueFrom.configMapKeyRef.name,
                                 key: env.valueFrom.configMapKeyRef.key,
                               });
                             }
                             if (env.valueFrom.fieldRef) {
-                              return t('kubeflow|From: FieldRef {{path}}', {
+                              return t('From: FieldRef {{path}}', {
                                 path: env.valueFrom.fieldRef.fieldPath,
                               });
                             }
-                            return t('kubeflow|From: Unknown source');
+                            return t('From: Unknown source');
                           }
                           return '-';
                         })(),
@@ -265,7 +265,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                 const containers = item.containers;
                 if (containers.length <= 1) return null;
                 return (
-                  <SectionBox title={t('kubeflow|Additional Containers (Sidecars)')}>
+                  <SectionBox title={t('Additional Containers (Sidecars)')}>
                     <NameValueTable
                       rows={containers.slice(1).map((c: any) => ({
                         name: c.name,
@@ -282,14 +282,14 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                 const tolerations = item.spec?.template?.spec?.tolerations || [];
                 if (tolerations.length === 0) return null;
                 return (
-                  <SectionBox title={t('frequent|Tolerations')}>
+                  <SectionBox title={t('Tolerations')}>
                     <NameValueTable
                       rows={tolerations.map((t_info: any, i: number) => ({
-                        name: t('frequent|Toleration {{index}}', { index: i + 1 }),
+                        name: t('Toleration {{index}}', { index: i + 1 }),
                         value: `${t_info.key || '*'}${
                           t_info.operator ? ` ${t_info.operator}` : ''
-                        } ${t_info.value || ''} (${t('frequent|Effect: {{effect}}', {
-                          effect: t_info.effect || t('frequent|Any'),
+                        } ${t_info.value || ''} (${t('Effect: {{effect}}', {
+                          effect: t_info.effect || t('Any'),
                         })})`,
                       }))}
                     />
@@ -303,7 +303,7 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                 const conditions = item.status?.conditions || [];
                 if (conditions.length === 0) return null;
                 return (
-                  <SectionBox title={t('frequent|Conditions')}>
+                  <SectionBox title={t('Conditions')}>
                     <ConditionsTable resource={item.jsonData} />
                   </SectionBox>
                 );
