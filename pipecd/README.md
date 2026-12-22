@@ -135,6 +135,10 @@ is sent in a header and would not be encrypted. The exception is `localhost`,
 `127.0.0.1` and `::1`, so you can still point it at a local server while
 developing.
 
+Enter just the base URL, without a query or fragment. The PipeCD quickstart
+opens the console at `http://localhost:8080?project=quickstart`, so use
+`http://localhost:8080` there.
+
 Save Settings keeps your key available while navigating within Headlamp. After
 reloading or closing Headlamp, re-enter the API key; the server URL is remembered.
 To clear the key without reloading, empty the API Key field and save.
@@ -155,6 +159,7 @@ backend or credential broker.
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | "Connection failed" in a browser, but the URL works | CORS is not allowed for Headlamp's origin. See [Before you start](#before-you-start).                  |
 | The URL field says to use `https://`                | Use `https://`, or `http://` only for `localhost`, `127.0.0.1` or `::1`.                               |
+| The URL field asks for just the base URL            | Remove the `?` or `#` and everything after it, for example use `http://localhost:8080`.                |
 | An "unauthenticated" error                          | The API key is wrong or was revoked. Create a new one.                                                 |
 | The plugin asks for the key again                   | This is expected after Headlamp reloads or restarts. The key is kept in memory only.                   |
 | "This API key is read-only"                         | Sync needs a `READ_WRITE` key. Everything else works with a read-only key.                             |
