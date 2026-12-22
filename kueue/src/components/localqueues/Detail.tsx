@@ -19,6 +19,7 @@ import { useParams } from 'react-router-dom';
 import { LocalQueue } from '../../resources/localQueue';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import { renderClusterQueueLink } from '../common/KueueResourceLinks';
+import PendingWorkloadsSection from '../common/PendingWorkloadsSection';
 import { RelatedWorkloadsSection } from '../common/RelatedResources';
 
 /** Build the standard Headlamp conditions section for LocalQueue status. */
@@ -90,6 +91,16 @@ export default function LocalQueueDetail(props: {
           localQueue
             ? [
                 getConditionsSection(localQueue),
+                {
+                  id: 'pending-workloads-order',
+                  section: (
+                    <PendingWorkloadsSection
+                      localQueueName={localQueue.metadata.name}
+                      namespace={localQueue.metadata.namespace}
+                      cluster={localQueue.cluster}
+                    />
+                  ),
+                },
                 {
                   id: 'related-workloads',
                   section: (

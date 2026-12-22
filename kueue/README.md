@@ -38,7 +38,7 @@ kubectl get workload <name> -n <namespace> -o yaml
 
 ## Permissions
 
-The plugin only reads from the cluster. Before it loads a page, it asks the API server whether the current user can `list` the resource (list pages) or `get` it (detail pages), across the whole cluster. When the answer is no, the page shows an access message instead.
+The plugin only reads from the cluster. Before it loads a page, it asks the API server whether the current user can `list` the resource (list pages) or `get` it (detail pages). LocalQueue and Workload detail pages check access in the resource's namespace. When the answer is no, the page shows an access message instead.
 
 | Resource                                                         | API group                   | Scope     | Verbs                  | Used by                                                        |
 | ---------------------------------------------------------------- | --------------------------- | --------- | ---------------------- | -------------------------------------------------------------- |
@@ -46,10 +46,10 @@ The plugin only reads from the cluster. Before it loads a page, it asks the API 
 | `multikueueconfigs`, `provisioningrequestconfigs`                | `kueue.x-k8s.io`            | Cluster   | `get`, `list`, `watch` | Their pages                                                    |
 | `localqueues`, `workloads`                                       | `kueue.x-k8s.io`            | Namespace | `get`, `list`, `watch` | Their pages, the Map and the Kueue columns and section on Jobs |
 | `clusterqueues/pendingworkloads`                                 | `visibility.kueue.x-k8s.io` | Cluster   | `get`                  | Pending Workloads on the ClusterQueue page                     |
-| `localqueues/pendingworkloads`                                   | `visibility.kueue.x-k8s.io` | Namespace | `get`                  | Queue position on the Workload page                            |
+| `localqueues/pendingworkloads`                                   | `visibility.kueue.x-k8s.io` | Namespace | `get`                  | Queue positions on the LocalQueue and Workload pages           |
 | `events`                                                         | core                        | Namespace | `list`, `watch`        | Events on detail pages                                         |
 
-The built-in `view` role, bound in one namespace, covers the LocalQueues, Workloads and queue positions there, but none of the cluster-scoped resources. The access check for LocalQueues and Workloads is also made across the whole cluster, so such a user sees the access message on those pages too.
+The built-in `view` role, bound in one namespace, covers the LocalQueues, Workloads and queue positions there, but none of the cluster-scoped resources. A user with that role can open a LocalQueue or Workload directly in that namespace even when the cluster-wide list is unavailable.
 
 To give a user read access to every page, bind them to a ClusterRole like this one:
 
@@ -165,7 +165,7 @@ When a Job submitted to Kueue does not start, follow it from the Job to the queu
 
    <img src="docs/troubleshooting-workloads.png" alt="Kueue Workloads list with the Blocked On column" width="800">
 
-3. **LocalQueue.** Follow the `Queue` link. The LocalQueue page shows its ClusterQueue, its `Stop Policy`, its `Status` and how many Workloads are pending, reserving quota and admitted. A `Stop Policy` of `Hold`, or a `Status` of `Inactive`, stops Kueue from admitting new Workloads from the queue, but Workloads that are already admitted keep running. `HoldAndDrain` also evicts the admitted ones. The Conditions section says why a queue is inactive.
+3. **LocalQueue.** Follow the `Queue` link. The LocalQueue page shows its ClusterQueue, its `Stop Policy`, its `Status` and how many Workloads are pending, reserving quota and admitted. A `Stop Policy` of `Hold`, or a `Status` of `Inactive`, stops Kueue from admitting new Workloads from the queue, but Workloads that are already admitted keep running. `HoldAndDrain` also evicts the admitted ones. The Conditions section says why a queue is inactive. When the visibility API is available, `Pending Workloads in Admission Order` shows the current position of each pending Workload within this LocalQueue. Positions start at 1 and can change as new Workloads arrive or quota becomes available.
 
    ```bash
    kubectl get localqueue <name> -n <namespace> -o yaml
