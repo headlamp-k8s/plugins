@@ -32,7 +32,10 @@ Resources created by Flux (labelled `kustomize.toolkit.fluxcd.io/name` or `helm.
 To bring those actions back, e.g. to test changes in a non-production cluster, go to Settings > Plugins > flux and, under "Resource actions", turn on the switch for that cluster. The setting is per cluster, so all other clusters, including ones added later, keep the actions hidden. The chip stays visible as a reminder that you are changing a resource Flux owns.
 
 Settings save automatically. Click a cluster name or its switch to change that
-cluster's setting.
+cluster's setting. If validation fails, the switch shows the current effective
+value and the saved settings stay unchanged. If **Repair resource actions**
+appears, use it to remove malformed entries. It keeps valid on/off choices
+and resets the map to empty if none can be kept.
 
 Settings sections use MUI `Typography` with `variant="h5"` and `component="h2"`.
 Nested headings use `subtitle1` with `component="h3"` and weight 600.

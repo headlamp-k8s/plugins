@@ -1,4 +1,14 @@
 {
   "extends": "./node_modules/@kinvolk/headlamp-plugin/config/plugins-tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "vite/client",
+      "vite-plugin-svgr/client",
+      "vitest/globals",
+      "@testing-library/jest-dom/vitest",
+      "lodash"
+    ]
+  },
   "include": ["./src/**/*"]
 }
