@@ -15,7 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import {
   Alert,
@@ -30,6 +30,7 @@ import {
 import { blue, green, red } from '@mui/material/colors';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useEffect, useState } from 'react';
+import { useMetricsCluster } from '../../../metricsCluster';
 import { createTickTimestampFormatter, getConfigStore, getPrometheusPrefix } from '../../../util';
 import {
   getTinkerbellQueries,
@@ -52,7 +53,7 @@ interface TinkerbellChartProps {
  * @returns Controller health section, or nothing when metrics are disabled.
  */
 export function TinkerbellChart(props: TinkerbellChartProps) {
-  const cluster = K8s.useCluster();
+  const cluster = useMetricsCluster();
   const useConfig = getConfigStore().useConfig();
   const config = useConfig()?.[cluster];
   if (!config?.isMetricsEnabled) {

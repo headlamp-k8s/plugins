@@ -48,6 +48,7 @@ import {
 import { getTinkerbellController } from './components/Config/tinkerbellChart/tinkerbellQueries';
 import { Settings } from './components/Settings/Settings';
 import { VisibilityButton } from './components/VisibilityButton/VisibilityButton';
+import { MetricsClusterContext } from './metricsCluster';
 import {
   getNodeClaimChartConfigs,
   getNodePoolChartConfigs,
@@ -306,7 +307,11 @@ registerDetailsViewSectionsProcessor(function addSubheaderSection(resource, sect
   // We place our custom section after the header.
   sections.splice(detailsHeaderIdx + 1, 0, {
     id: prometheusSection,
-    section: prometheusMetricsSection,
+    section: (
+      <MetricsClusterContext.Provider value={resource.cluster}>
+        {prometheusMetricsSection}
+      </MetricsClusterContext.Provider>
+    ),
   });
 
   return sections;
@@ -329,10 +334,9 @@ registerDetailsViewHeaderActionsProcessor(function addPrometheusMetricsButton(re
     return actions;
   }
 
-  const cluster = getKnativeEventingTarget(resource) ? resource.cluster : undefined;
   actions.splice(0, 0, {
     id: prometheusAction,
-    action: <VisibilityButton resource={resource} cluster={cluster} />,
+    action: <VisibilityButton resource={resource} cluster={resource.cluster} />,
   });
 
   return actions;
