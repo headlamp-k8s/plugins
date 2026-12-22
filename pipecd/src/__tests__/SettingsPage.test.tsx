@@ -159,6 +159,35 @@ describe('SettingsPage', () => {
     expect(screen.queryByText(/Use an https:\/\/ URL/)).toBeNull();
   });
 
+  it.each([
+    'http://localhost:8080?project=quickstart',
+    'https://pipecd.example.com/#/applications',
+    'https://pipecd.example.com?',
+  ])('asks for just the base URL instead of %s', url => {
+    render(<SettingsPage />);
+    const saveButton = screen.getByRole('button', { name: 'Save Settings' }) as HTMLButtonElement;
+    const testButton = screen.getByRole('button', { name: 'Test Connection' }) as HTMLButtonElement;
+    fill('API Key', 'test-key');
+    fill('PipeCD Server URL', url);
+
+    expect(screen.getByText(/Enter just the base URL/)).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+    expect(testButton.disabled).toBe(true);
+
+    fill('PipeCD Server URL', url.replace(/[?#].*$/, ''));
+
+    expect(screen.queryByText(/Enter just the base URL/)).toBeNull();
+    expect(saveButton.disabled).toBe(false);
+    expect(testButton.disabled).toBe(false);
+  });
+
+  it('flags a query in a URL that was saved before', () => {
+    stored.config = { baseURL: 'http://localhost:8080?project=quickstart', apiKey: '' };
+    render(<SettingsPage />);
+
+    expect(screen.getByText(/Enter just the base URL/)).toBeTruthy();
+  });
+
   it('keeps Test Connection disabled until URL and API key are both set', () => {
     render(<SettingsPage />);
     const button = screen.getByRole('button', { name: 'Test Connection' }) as HTMLButtonElement;

@@ -53,6 +53,15 @@ function isSecureURL(value: string): boolean {
 }
 
 /**
+ * The API path is added to the end of the URL, so a query or fragment would
+ * swallow it and every request would get the console page back. The PipeCD
+ * quickstart link has one: http://localhost:8080?project=quickstart
+ */
+function hasQueryOrFragment(value: string): boolean {
+  return /[?#]/.test(value);
+}
+
+/**
  * Console links are built as `${baseURL}/applications/...`, so surrounding
  * whitespace or a trailing slash would produce a broken path.
  *
@@ -133,8 +142,15 @@ export function SettingsPage(): JSX.Element {
     }
   };
 
-  const urlValid = baseURL === '' || isSecureURL(baseURL);
+  const urlSecure = baseURL === '' || isSecureURL(baseURL);
+  const urlValid = urlSecure && !hasQueryOrFragment(baseURL);
   const hasChanges = config.baseURL !== saved.baseURL || config.apiKey !== saved.apiKey;
+
+  const renderURLHelperText = (): string => {
+    if (!urlSecure) return t('Use an https:// URL. http:// is only allowed for localhost.');
+    if (!urlValid) return t('Enter just the base URL, without a query (?) or fragment (#).');
+    return t('Base URL of your PipeCD Control Plane gateway.');
+  };
 
   return (
     <Box sx={{ maxWidth: 640, py: 4 }}>
@@ -168,11 +184,7 @@ export function SettingsPage(): JSX.Element {
                 setTesting(false);
               }}
               error={!urlValid}
-              helperText={
-                urlValid
-                  ? t('Base URL of your PipeCD Control Plane gateway.')
-                  : t('Use an https:// URL. http:// is only allowed for localhost.')
-              }
+              helperText={renderURLHelperText()}
             />
           </Box>
 
