@@ -66,6 +66,7 @@ function MachineDeploymentsListWithData({
                   name: cluster,
                   namespace: deployment.metadata?.namespace ?? '',
                 }}
+                activeCluster={deployment.cluster}
               >
                 {cluster}
               </Link>
