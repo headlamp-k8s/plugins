@@ -181,6 +181,7 @@ export default class LangChainAssistantSession extends AssistantSession {
   private boundModel: InvokableChatModel | null = null;
   private providerId: string;
   private toolManager: LangChainToolRuntime;
+  private readonly customSystemPrompt?: string;
   private kubernetesContext: KubernetesToolContext | undefined;
   private currentAbortController: AbortController | null = null;
   private promptTemplate: ChatPromptTemplate;
@@ -232,10 +233,13 @@ export default class LangChainAssistantSession extends AssistantSession {
       toolManager?: LangChainToolRuntime;
       /** Host MCP bridge used to discover and execute MCP tools. */
       mcpClient?: ToolClient;
+      /** Additional host-provided instructions for the assistant. */
+      customSystemPrompt?: string;
     }
   ) {
     super();
     this.providerId = providerId;
+    this.customSystemPrompt = options?.customSystemPrompt;
     const enabledToolIds = enabledTools ?? [];
     console.debug(
       'AI Assistant: Initializing with enabled tools:',
@@ -783,6 +787,7 @@ export default class LangChainAssistantSession extends AssistantSession {
       mcpTools: this.toolManager.getMCPTools(),
       skillsText: this.currentSkillsPromptText,
       currentContext: this.currentContext,
+      customSystemPrompt: this.customSystemPrompt,
     });
   }
 
@@ -797,6 +802,7 @@ export default class LangChainAssistantSession extends AssistantSession {
       mcpTools: this.toolManager.getMCPTools(),
       skillsText: this.currentSkillsPromptText,
       currentContext: this.currentContext,
+      customSystemPrompt: this.customSystemPrompt,
     });
   }
 
