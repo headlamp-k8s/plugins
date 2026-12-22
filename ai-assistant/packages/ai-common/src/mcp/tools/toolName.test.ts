@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseMCPToolName } from './toolName';
+import { buildMCPToolName, parseMCPToolName } from './toolName';
 
 describe('parseMCPToolName', () => {
   it('splits server-qualified names', () => {
@@ -37,5 +37,14 @@ describe('parseMCPToolName', () => {
       serverName: 'myserver',
       toolName: 'helm__test',
     });
+  });
+});
+
+describe('buildMCPToolName', () => {
+  it('round-trips through parseMCPToolName', () => {
+    const name = buildMCPToolName('local', 'echo');
+
+    expect(name).toBe('local__echo');
+    expect(parseMCPToolName(name)).toEqual({ serverName: 'local', toolName: 'echo' });
   });
 });
