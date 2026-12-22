@@ -25,7 +25,9 @@ const state = vi.hoisted(() => ({
   config: {} as PluginCatalogConfig,
   hidden: new Set<keyof PluginCatalogConfig>(),
   disabled: new Set<keyof PluginCatalogConfig>(),
-  list: vi.fn(async () => []),
+  list: vi.fn<
+    () => Promise<{ folderName: string; repoName: string; artifacthubVersion: string }[]>
+  >(async () => []),
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
@@ -91,7 +93,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
   Loader: () => <div>Loading</div>,
 }));
 vi.mock('./PluginCard', () => ({
-  PluginCard: ({ plugin }: { plugin: PluginPackage }) => <div>{plugin.display_name}</div>,
+  PluginCard: ({ plugin }: { plugin: PluginPackage }) => (
+    <div data-installed={plugin.isInstalled} data-update={plugin.isUpdateAvailable}>
+      {plugin.display_name}
+    </div>
+  ),
 }));
 vi.mock('./externalProxy', () => ({ getExternalProxyEndpoint: () => '/externalproxy' }));
 
@@ -166,6 +172,21 @@ function queries() {
 }
 
 describe('catalog host filtering', () => {
+  it('only marks a package from the installed repository as updatable', async () => {
+    fetchMock.mockResolvedValueOnce(response([impersonator]));
+    state.list.mockResolvedValueOnce([
+      { folderName: flux.name, repoName: flux.repository.name, artifacthubVersion: '0.9.0' },
+    ]);
+    render(<PluginList />);
+
+    const installed = await screen.findByText(flux.display_name);
+    expect(installed.getAttribute('data-installed')).toBe('true');
+    expect(installed.getAttribute('data-update')).toBe('true');
+    const sameName = screen.getByText(impersonator.display_name);
+    expect(sameName.getAttribute('data-installed')).toBe('false');
+    expect(sameName.getAttribute('data-update')).toBe('false');
+  });
+
   it('links installed plugin management to Settings', async () => {
     render(<PluginList />);
     expect(screen.getByRole('link', { name: 'Plugin Settings' })).toBeTruthy();
