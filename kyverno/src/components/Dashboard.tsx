@@ -33,6 +33,7 @@ import {
 import { useKyvernoConfig } from '../config';
 import { KyvernoClusterPolicy, KyvernoPolicy } from '../resources/kyvernoPolicy';
 import { ClusterPolicyReport, PolicyReport, PolicyResultStatus } from '../resources/policyReport';
+import { severityLabel } from '../resources/severityLabel';
 import { MetricCard } from './common';
 import { PolicyEngineHealth } from './PolicyEngineHealth';
 
@@ -121,14 +122,21 @@ export function Dashboard() {
   }, [clusterPolicies, policies, policyReports, clusterPolicyReports]);
 
   const statusData = useMemo(() => {
+    const statusLabels: Record<PolicyResultStatus, string> = {
+      pass: t('Pass'),
+      fail: t('Fail'),
+      warn: t('Warn'),
+      error: t('Error'),
+      skip: t('Skip'),
+    };
     return (['pass', 'fail', 'warn', 'error', 'skip'] as PolicyResultStatus[])
       .filter(s => stats.counts[s] > 0)
       .map(status => ({
-        name: status.charAt(0).toUpperCase() + status.slice(1),
+        name: statusLabels[status],
         value: stats.counts[status],
         color: STATUS_COLORS[status],
       }));
-  }, [stats.counts]);
+  }, [stats.counts, t]);
 
   const categoryData = useMemo(() => {
     return Array.from(stats.byCategory.entries())
@@ -142,11 +150,11 @@ export function Dashboard() {
     return order
       .filter(s => stats.bySeverity.has(s))
       .map(severity => ({
-        name: severity.charAt(0).toUpperCase() + severity.slice(1),
+        name: severityLabel(severity, t),
         value: stats.bySeverity.get(severity) || 0,
         color: SEVERITY_COLORS[severity],
       }));
-  }, [stats.bySeverity]);
+  }, [stats.bySeverity, t]);
 
   const namespaceData = useMemo(() => {
     return Array.from(stats.byNamespace.entries())
@@ -225,7 +233,7 @@ export function Dashboard() {
               <Box
                 role="img"
                 aria-label={`${t('Results by Status')}: ${statusData
-                  .map(d => `${d.value} ${t(d.name)}`)
+                  .map(d => `${d.value} ${d.name}`)
                   .join(', ')}`}
               >
                 <ResponsiveContainer width="100%" height={300}>
@@ -259,7 +267,7 @@ export function Dashboard() {
               <Box
                 role="img"
                 aria-label={`${t('Results by Severity')}: ${severityData
-                  .map(d => `${d.value} ${t(d.name)}`)
+                  .map(d => `${d.value} ${d.name}`)
                   .join(', ')}`}
               >
                 <ResponsiveContainer width="100%" height={300}>
