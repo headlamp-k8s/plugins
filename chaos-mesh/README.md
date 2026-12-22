@@ -1,0 +1,76 @@
+# Chaos Mesh for Headlamp
+
+Open **Chaos Mesh → Experiments** to see which faults [Chaos Mesh](https://chaos-mesh.org/)
+has applied to your workloads. The plugin uses your Kubernetes permissions and is read-only.
+
+The sidebar entry appears when the cluster serves at least one supported resource in
+`chaos-mesh.org/v1alpha1`. The plugin discovers each kind independently, so a partial
+installation works too.
+
+- Filter by namespace, kind, or phase across `PodChaos`, `NetworkChaos`, `IOChaos`,
+  `StressChaos`, `TimeChaos`, `DNSChaos`, `HTTPChaos`, `Schedule`, and `Workflow`.
+- Open an experiment to inspect selectors, duration, target records, injection and recovery
+  counts, operation messages, and Kubernetes events. Follow a target link to its pod.
+- Open a schedule to see its cron expression and active experiments. Open a workflow to
+  inspect its entry template, steps, deadlines, and targets.
+
+## Find experiments from a workload
+
+Open a Pod, Deployment, StatefulSet, or Namespace and look under **Chaos Mesh experiments**.
+An experiment can target a different namespace from the one where it was created.
+
+| Match | Meaning |
+| --- | --- |
+| Target record | The controller recorded a pod in scope. Check the operation history to see whether injection succeeded. |
+| Selector match | The selector includes the namespace, pod, or pod template. Selection modes such as `one` can limit which candidates receive a fault. |
+
+The plugin checks pod ownership using controller UIDs, following ReplicaSets for Deployments.
+It cannot attribute a deleted pod to a controller from its name alone. Selectors that require
+node labels need a target record to confirm a pod match. Remote cluster targets stay visible
+in experiment details without linking to local pods.
+
+## Kubernetes access
+
+The plugin reads API discovery at `/apis/chaos-mesh.org/v1alpha1`. It does not need access to
+CustomResourceDefinitions. Grant the following permissions for the views you use.
+
+| Resource | Verbs | Used for |
+| --- | --- | --- |
+| Supported `chaos-mesh.org` resources | `get`, `list`, `watch` | Experiment lists, details, and workload links |
+| Core `events` | `list`, `watch` | Events for the experiment UID in its namespace |
+| Core `pods` and `apps/replicasets` | `list`, `watch` | Pod ownership in the workload namespace |
+
+Workload pages look across namespaces for experiments. If access to a kind is denied,
+the plugin warns about incomplete results and keeps accessible experiments visible.
+
+## Local development
+
+From this directory with Node.js 22, run the repository checks.
+
+```sh
+npm ci
+npm run build
+npm run tsc
+npm run lint
+npm run format -- --check
+npm test
+```
+
+Use `npm run start` with a [Headlamp development instance](https://headlamp.dev/docs/latest/development/plugins/).
+To check the plugin without injecting a fault, use an existing experiment with target records.
+
+1. Filter **Chaos Mesh → Experiments** by its namespace. Open the experiment and compare
+   its phase and records with `kubectl get <resource> <name> -n <namespace> -o yaml`.
+2. Follow a target pod link, then open the experiment from the pod's **Target record** row.
+3. Check the pod's namespace and owning Deployment or StatefulSet for the same link.
+4. Switch to a cluster without Chaos Mesh. The sidebar entry and workload section should disappear.
+
+## Screenshots
+
+These screenshots show Headlamp connected to a Kubernetes API fixture.
+
+![Experiment list with phase, action, target, and duration](screenshots/experiments.png)
+
+![PodChaos details with injection, recovery, and Kubernetes events](screenshots/detail.png)
+
+![Pod details showing recorded targets and selector matches](screenshots/pod.png)

@@ -1,0 +1,41 @@
+{
+  "name": "@headlamp-k8s/chaos-mesh",
+  "version": "0.1.0-alpha",
+  "description": "Read-only Chaos Mesh experiments and workload targets for Headlamp",
+  "scripts": {
+    "start": "headlamp-plugin start",
+    "build": "headlamp-plugin build",
+    "format": "headlamp-plugin format",
+    "lint": "headlamp-plugin lint",
+    "lint-fix": "headlamp-plugin lint --fix",
+    "package": "headlamp-plugin package",
+    "tsc": "headlamp-plugin tsc",
+    "test": "headlamp-plugin test"
+  },
+  "keywords": [
+    "headlamp",
+    "headlamp-plugin",
+    "kubernetes",
+    "chaos-mesh",
+    "plugins"
+  ],
+  "prettier": "@headlamp-k8s/eslint-config/prettier-config",
+  "eslintConfig": {
+    "extends": [
+      "@headlamp-k8s",
+      "prettier",
+      "plugin:jsx-a11y/recommended"
+    ]
+  },
+  "devDependencies": {
+    "@kinvolk/headlamp-plugin": "^0.14.0",
+    "@tanstack/react-query": "^5.51.24"
+  },
+  "license": "Apache-2.0",
+  "headlamp": {
+    "i18n": [
+      "en"
+    ],
+    "fallbackLng": "en"
+  }
+}
