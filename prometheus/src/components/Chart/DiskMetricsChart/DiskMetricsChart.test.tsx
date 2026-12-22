@@ -34,6 +34,10 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
     ...actual,
     ApiProxy: { ...actual.ApiProxy, request: vi.fn() },
     K8s: { ...actual.K8s, useCluster: () => state.cluster },
+    useTranslation: () => ({
+      t: (key: string, options?: Record<string, unknown>) =>
+        key.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(options?.[name] ?? '')),
+    }),
   };
 });
 vi.mock('@iconify/react', () => ({ Icon: () => null }));
@@ -101,7 +105,11 @@ describe('DiskMetricsChart', () => {
     vi.clearAllMocks();
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(() => ({ observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() }))
+      class ResizeObserver {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
     );
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 800, 320)

@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
+import '@testing-library/jest-dom/vitest';
 import type { KubeObject } from '@kinvolk/headlamp-plugin/lib/K8s/cluster';
 import store from '@kinvolk/headlamp-plugin/lib/redux/stores/store';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { SnackbarProvider } from 'notistack';
 import { Provider } from 'react-redux';
 import { getConfigStore } from '../../util';
 import type { EventingResource } from '../Chart/KnativeEventingChart/eventingTarget';
@@ -62,7 +64,9 @@ const configStore = getConfigStore();
 function renderButton(cluster?: string) {
   return render(
     <Provider store={store}>
-      <VisibilityButton resource={broker as KubeObject} cluster={cluster} />
+      <SnackbarProvider>
+        <VisibilityButton resource={broker as KubeObject} cluster={cluster} />
+      </SnackbarProvider>
     </Provider>
   );
 }
@@ -96,6 +100,21 @@ describe('VisibilityButton', () => {
       alpha: { isMetricsEnabled: false },
       beta: { isMetricsEnabled: false },
     });
+  });
+
+  test('reports invalid settings without overwriting the saved endpoint', async () => {
+    const saved = {
+      autoDetect: false,
+      address: 'monitoring/prometheus:9090',
+      subPath: 'custom',
+      tinkerbellJob: 'x'.repeat(256),
+    };
+    configStore.set({ alpha: saved });
+    renderButton();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Prometheus metrics' }));
+    expect(configStore.get().alpha).toEqual(saved);
+    expect(await screen.findByText(/check the Prometheus settings/i)).toBeVisible();
   });
 
   test('hides the control for a hidden cluster policy', async () => {

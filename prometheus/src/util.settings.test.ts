@@ -8,11 +8,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const missingSchema = 'Plugin "prometheus" does not declare headlamp.settingsSchema';
 const admin = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
   hidden: new Set<string>(),
   disabled: new Set<string>(),
   validations: 0,
+  schemaError: null as string | null,
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
@@ -27,6 +29,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
         admin.disabled.has([key, ...nested].join('.')),
       validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
         admin.validations++;
+        if (admin.schemaError) {
+          return { valid: false, errors: [{ keyword: 'schema', message: admin.schemaError }] };
+        }
         const configs = Object.values(value);
         const valid =
           configs.length === 1 &&
@@ -77,7 +82,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
                 );
               }
               return (
-                key === 'tinkerbellJob' && typeof candidate === 'string' && candidate.length <= 255
+                key === 'tinkerbellJob' &&
+                typeof candidate === 'string' &&
+                Array.from(candidate).length <= 255
               );
             });
           });
@@ -104,12 +111,15 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
   };
 });
 
+import * as request from './request';
 import {
   disableMetrics,
   enableMetrics,
   getConfigStore,
+  getEditableClusterConfig,
   getEffectiveClusterConfig,
   getPrometheusInterval,
+  getPrometheusPrefix,
   isPrometheusSettingDisabled,
   isPrometheusSettingHidden,
   PLUGIN_NAME,
@@ -203,6 +213,34 @@ describe('Prometheus settings schema', () => {
       (HeadlampPlugin as any).Settings.validateForPlugin = origValidate;
     }
   });
+
+  it('validates the Tinkerbell job type and 255-character limit when the host has no schema', () => {
+    admin.schemaError = missingSchema;
+    try {
+      for (const value of ['', 'a'.repeat(255), '\u{1F680}'.repeat(255)]) {
+        admin.values = {};
+        expect(
+          getEffectiveClusterConfig({ production: { tinkerbellJob: value } }, 'production')
+        ).toEqual({ tinkerbellJob: value });
+        admin.values.production = { tinkerbellJob: value };
+        expect(getEffectiveClusterConfig(undefined, 'production')).toMatchObject({
+          tinkerbellJob: value,
+        });
+      }
+
+      for (const value of [null, 42, {}, [], 'a'.repeat(256), '\u{1F680}'.repeat(256)]) {
+        admin.values = {};
+        expect(
+          getEffectiveClusterConfig({ production: { tinkerbellJob: value as never } }, 'production')
+        ).toBeNull();
+        admin.values.production = { tinkerbellJob: value };
+        expect(getEffectiveClusterConfig(undefined, 'production')).toBeNull();
+      }
+    } finally {
+      admin.schemaError = null;
+      admin.values = {};
+    }
+  });
 });
 
 describe('Prometheus effective settings', () => {
@@ -211,6 +249,7 @@ describe('Prometheus effective settings', () => {
     admin.hidden.clear();
     admin.disabled.clear();
     admin.validations = 0;
+    admin.schemaError = null;
     getConfigStore().set({});
   });
 
@@ -249,6 +288,41 @@ describe('Prometheus effective settings', () => {
     });
   });
 
+  it('applies manifest defaults to effective settings but not drafts without a host schema', () => {
+    admin.schemaError = missingSchema;
+    const partial = { autoDetect: false };
+    expect(getEffectiveClusterConfig({ production: partial }, 'production')).toEqual(partial);
+
+    admin.values.production = partial;
+    expect(getEffectiveClusterConfig(undefined, 'production')).toEqual({
+      autoDetect: false,
+      isMetricsEnabled: true,
+      defaultTimespan: '24h',
+      defaultResolution: 'medium',
+      tinkerbellJob: 'tinkerbell',
+    });
+  });
+
+  it.each([
+    { shape: 'an array', config: [] },
+    { shape: 'an object with unknown fields', config: { autoDetect: false, unexpected: true } },
+  ])('rejects $shape when the host has no schema', ({ config }) => {
+    admin.schemaError = missingSchema;
+    expect(getEffectiveClusterConfig({ production: config as never }, 'production')).toBeNull();
+
+    admin.values.production = config;
+    expect(getEffectiveClusterConfig(undefined, 'production')).toBeNull();
+  });
+
+  it('rejects host-rejected settings when the schema fails to compile', () => {
+    admin.schemaError = 'Invalid plugin settings schema';
+    const user = { production: { isMetricsEnabled: true } };
+    expect(getEffectiveClusterConfig(user, 'production')).toBeNull();
+
+    admin.values.production = { isMetricsEnabled: true };
+    expect(getEffectiveClusterConfig(user, 'production')).toBeNull();
+  });
+
   it('does not revive user metrics state for managed values without a default', () => {
     admin.disabled.add('production');
     const user = {
@@ -280,17 +354,21 @@ describe('Prometheus effective settings', () => {
     });
   });
 
-  it('does not restore schema defaults for absent managed fields', () => {
-    admin.values.production = { autoDetect: false };
-    admin.disabled.add('production.defaultResolution');
+  it.each([null, missingSchema])(
+    'does not restore defaults for absent managed fields (schema error: %s)',
+    schemaError => {
+      admin.schemaError = schemaError;
+      admin.values.production = { autoDetect: false };
+      admin.disabled.add('production.defaultResolution');
 
-    expect(getEffectiveClusterConfig({}, 'production')).toEqual({
-      autoDetect: false,
-      isMetricsEnabled: true,
-      defaultTimespan: '24h',
-      tinkerbellJob: 'tinkerbell',
-    });
-  });
+      expect(getEffectiveClusterConfig({}, 'production')).toEqual({
+        autoDetect: false,
+        isMetricsEnabled: true,
+        defaultTimespan: '24h',
+        tinkerbellJob: 'tinkerbell',
+      });
+    }
+  );
 
   it('rejects an invalid administrator endpoint instead of the user endpoint', () => {
     admin.values.production = { address: 'javascript:alert(1)' };
@@ -344,26 +422,193 @@ describe('Prometheus effective settings', () => {
     }
   );
 
-  it('preserves effective endpoints and display defaults when toggling metrics', () => {
+  it.each([null, missingSchema])(
+    'keeps inherited defaults live across metrics toggles (schema error: %s)',
+    schemaError => {
+      admin.schemaError = schemaError;
+      const user = { autoDetect: false, address: 'user/prometheus:9090', tinkerbellJob: '' };
+      getConfigStore().set({ production: { ...user, isMetricsEnabled: true } });
+      admin.values.production = { defaultTimespan: '6h', ...getConfigStore().get().production };
+      expect(getPrometheusInterval('production')).toBe('6h');
+
+      disableMetrics('production');
+      expect(getConfigStore().get().production).toEqual({ ...user, isMetricsEnabled: false });
+      admin.values.production = { defaultTimespan: '3h', ...getConfigStore().get().production };
+      expect(getPrometheusInterval('production')).toBe('3h');
+      enableMetrics('production');
+      expect(getConfigStore().get().production).toEqual({ ...user, isMetricsEnabled: true });
+    }
+  );
+
+  it('stores only the toggle when a new cluster inherits its configuration', () => {
+    admin.schemaError = missingSchema;
+    admin.values.production = {
+      address: 'managed/prometheus:9090',
+      autoDetect: false,
+      defaultTimespan: '6h',
+      tinkerbellJob: 'custom-job',
+    };
+    admin.disabled.add('production.address');
+    admin.hidden.add('production.tinkerbellJob');
+    disableMetrics('production');
+    expect(getConfigStore().get().production).toEqual({ isMetricsEnabled: false });
+    enableMetrics('production');
+    expect(getConfigStore().get().production).toEqual({ isMetricsEnabled: true });
+  });
+
+  it('ignores invalid managed overrides but retains other saved fields when toggling', () => {
+    admin.schemaError = missingSchema;
+    admin.disabled.add('production.address');
+    admin.hidden.add('production.tinkerbellJob');
+    admin.values.production = { address: 'managed/prometheus:9090', defaultTimespan: '6h' };
+    getConfigStore().set({
+      production: { address: 'invalid', tinkerbellJob: 'x'.repeat(256), subPath: '/custom' },
+    });
+
+    expect(disableMetrics('production')).toBe(true);
+    expect(getConfigStore().get().production).toEqual({
+      subPath: '/custom',
+      isMetricsEnabled: false,
+    });
+  });
+
+  it.each([{ value: null }, { value: 'old' }, { value: [] }, { value: [true] }])(
+    'never converts a malformed stored record ($value) into a draft',
+    ({ value }) => {
+      admin.schemaError = missingSchema;
+      admin.values.production = { autoDetect: true };
+      getConfigStore().set({ production: value as never });
+      expect(enableMetrics('production')).toBe(false);
+      expect(getConfigStore().get().production).toEqual(value);
+    }
+  );
+
+  it('does not overwrite saved settings when the effective configuration is rejected', () => {
+    admin.schemaError = missingSchema;
+    const user = { autoDetect: false, address: 'user/prometheus:9090' };
+    getConfigStore().set({ production: user });
+    admin.values.production = { ...user, defaultTimespan: 'invalid' };
+    expect(enableMetrics('production')).toBe(false);
+    expect(getConfigStore().get().production).toEqual(user);
+  });
+
+  it('initializes missing settings but does not replace a rejected cluster', () => {
+    admin.schemaError = missingSchema;
+    const saved = {
+      autoDetect: false,
+      address: 'monitoring/prometheus:9090',
+      subPath: '/metrics',
+      defaultTimespan: '6h',
+      oldSetting: true,
+    };
+    getConfigStore().set({ production: saved });
+
+    enableMetrics('new');
+    enableMetrics('production');
+    disableMetrics('production');
+    expect(getConfigStore().get()).toEqual({
+      new: { isMetricsEnabled: true },
+      production: saved,
+    });
+  });
+
+  it('discovers on first use without pinning discovery over a later inherited endpoint', async ({
+    onTestFinished,
+  }) => {
+    admin.schemaError = missingSchema;
+    const discover = vi.spyOn(request, 'isPrometheusInstalled').mockResolvedValue({
+      type: request.KubernetesType.services,
+      namespace: 'metrics',
+      name: 'detected',
+      port: '9090',
+    });
+    onTestFinished(() => discover.mockRestore());
+    enableMetrics('production');
+    const saved = getConfigStore().get().production;
+    expect(saved).toEqual({ isMetricsEnabled: true });
+    expect(await getPrometheusPrefix('production')).toBe('metrics/services/detected:9090');
+
+    admin.values.production = { autoDetect: false, address: 'monitoring/custom:9090', ...saved };
+    expect(await getPrometheusPrefix('production')).toBe('monitoring/services/custom:9090');
+    expect(discover).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not infer discovery over a manual address or a managed setting', async ({
+    onTestFinished,
+  }) => {
+    admin.schemaError = missingSchema;
+    const discover = vi.spyOn(request, 'isPrometheusInstalled').mockResolvedValue({
+      type: request.KubernetesType.none,
+      namespace: undefined,
+      name: undefined,
+      port: undefined,
+    });
+    onTestFinished(() => discover.mockRestore());
+    const manual = { isMetricsEnabled: true, address: 'monitoring/manual:9090' };
+    getConfigStore().set({ production: manual });
+    expect(await getPrometheusPrefix('production')).toBe('monitoring/services/manual:9090');
+    admin.values.production = manual;
+    expect(await getPrometheusPrefix('production')).toBe('monitoring/services/manual:9090');
+
+    admin.disabled.add('production.autoDetect');
+    admin.values.production = { isMetricsEnabled: true, autoDetect: undefined };
+    expect(await getPrometheusPrefix('production')).toBeNull();
+    admin.values = {};
+    getConfigStore().set({ production: { isMetricsEnabled: true } });
+    expect(await getPrometheusPrefix('production')).toBeNull();
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it('resolves a saved manual address after the user disables discovery', async ({
+    onTestFinished,
+  }) => {
+    const discover = vi.spyOn(request, 'isPrometheusInstalled');
+    onTestFinished(() => discover.mockRestore());
     admin.values.production = {
       isMetricsEnabled: true,
       autoDetect: false,
-      address: 'managed/prometheus:9090',
-      defaultTimespan: '6h',
-      defaultResolution: 'high',
-      tinkerbellJob: 'tinkerbell',
+      address: 'stats/chosen:9090',
     };
-    getConfigStore().set({ production: { isMetricsEnabled: true } });
-
-    disableMetrics('production');
-    expect(getConfigStore().get().production).toEqual({
-      isMetricsEnabled: false,
-      autoDetect: false,
-      address: 'managed/prometheus:9090',
-      defaultTimespan: '6h',
-      defaultResolution: 'high',
-      tinkerbellJob: 'tinkerbell',
+    getConfigStore().set({
+      production: {
+        isMetricsEnabled: true,
+        autoDetect: false,
+        address: 'stats/chosen:9090',
+      },
     });
+
+    expect(await getPrometheusPrefix('production')).toBe('stats/services/chosen:9090');
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it('resumes discovery after an inferred manual mode endpoint is withdrawn', async ({
+    onTestFinished,
+  }) => {
+    admin.values.production = { address: 'managed/prometheus:9090' };
+    admin.disabled.add('production.address');
+    const effective = getEffectiveClusterConfig(undefined, 'production');
+    expect(effective).not.toBeNull();
+
+    const initialDraft = getEditableClusterConfig('production', {
+      ...effective!,
+      isMetricsEnabled: effective!.isMetricsEnabled ?? true,
+      defaultTimespan: effective!.defaultTimespan ?? '24h',
+      defaultResolution: effective!.defaultResolution ?? 'medium',
+    });
+    expect(initialDraft).not.toHaveProperty('autoDetect');
+    expect(initialDraft).not.toHaveProperty('address');
+    getConfigStore().set({ production: { ...initialDraft, tinkerbellJob: 'controller' } });
+
+    admin.values = {};
+    const discover = vi.spyOn(request, 'isPrometheusInstalled').mockResolvedValue({
+      type: request.KubernetesType.services,
+      namespace: 'metrics',
+      name: 'detected',
+      port: '9090',
+    });
+    onTestFinished(() => discover.mockRestore());
+    expect(await getPrometheusPrefix('production')).toBe('metrics/services/detected:9090');
+    expect(discover).toHaveBeenCalledOnce();
   });
 
   it('accepts an explicitly cleared optional service address', () => {

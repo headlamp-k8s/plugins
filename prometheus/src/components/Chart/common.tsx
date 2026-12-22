@@ -19,8 +19,7 @@ import { Button, Grid, Link, Paper, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useHistory } from 'react-router-dom';
 import skeletonImg from '../../../assets/chart-skeleton.png';
-import { disableMetrics } from '../../util';
-import { formatBytes, PLUGIN_NAME } from '../../util';
+import { formatBytes, PLUGIN_NAME, useMetricsVisibility } from '../../util';
 
 const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/prometheus#readme';
 
@@ -55,6 +54,7 @@ export function PrometheusNotFoundBanner(props: {
   const { t } = useTranslation();
   const currentCluster = K8s.useCluster();
   const cluster = props.cluster || currentCluster;
+  const setVisible = useMetricsVisibility(cluster);
   const history = useHistory();
 
   return (
@@ -90,7 +90,7 @@ export function PrometheusNotFoundBanner(props: {
         </Typography>
       </Grid>
       <Grid item>
-        <DismissButton size="small" variant="contained" onClick={() => disableMetrics(cluster)}>
+        <DismissButton size="small" variant="contained" onClick={() => setVisible(false)}>
           {t('Dismiss')}
         </DismissButton>
       </Grid>
