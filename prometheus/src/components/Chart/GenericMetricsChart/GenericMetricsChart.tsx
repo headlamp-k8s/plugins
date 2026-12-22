@@ -18,7 +18,6 @@ import { Icon } from '@iconify/react';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -29,6 +28,7 @@ import Select from '@mui/material/Select';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useEffect, useState } from 'react';
+import { useMetricsCluster } from '../../../metricsCluster';
 import {
   getConfigStore,
   getPrometheusInterval,
@@ -76,7 +76,7 @@ export function GenericMetricsChart(props: GenericMetricsChartProps) {
   const [state, setState] = useState<prometheusState>(prometheusState.LOADING);
   const [prometheusPrefix, setPrometheusPrefix] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState<boolean>(false);
-  const cluster = useCluster();
+  const cluster = useMetricsCluster();
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();

@@ -17,7 +17,6 @@
 import { Icon } from '@iconify/react';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -28,6 +27,7 @@ import Select from '@mui/material/Select';
 import { useTheme } from '@mui/material/styles';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useEffect, useMemo, useState } from 'react';
+import { useMetricsCluster } from '../../../metricsCluster';
 import {
   createTickTimestampFormatter,
   getConfigStore,
@@ -67,7 +67,7 @@ export function KnativeChart({
   revisionName?: string;
 }) {
   const { t } = useTranslation();
-  const cluster = useCluster() || '';
+  const cluster = useMetricsCluster();
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();
