@@ -28,6 +28,7 @@
  */
 
 import * as path from 'path';
+import { createTerminalApprovalHandler } from './approval.js';
 import { parseArgs, printUsage, readStdin } from './args.js';
 import { createManager, interactiveMode, query } from './chat.js';
 import {
@@ -35,9 +36,11 @@ import {
   configFromEnv,
   getHeadlampDataDir,
   loadAppConfig,
+  loadAppMCPSettings,
   loadConfigFile,
   saveHeadlampAIConfig,
 } from './config.js';
+import { getAutoApprovedMCPServers } from './mcp.js';
 import { makeNodeCommandRunner, runAutoDetect, tryAutoDetectCopilot } from './model.js';
 
 async function main() {
@@ -164,10 +167,17 @@ async function main() {
   // Set up tool approval behaviour before creating the manager.
   // --auto-approve (or HEADLAMP_AI_AUTO_APPROVE=1 / HEADLAMP_AI_MOCK_ALL=1) approves every
   // tool call without prompting, which is useful in CI pipelines and scripted workflows.
+  const { inlineToolApprovalManager } = await import(
+    '@headlamp-k8s/ai-common/tools/approval/InlineToolApprovalManager'
+  );
+
+  // MCP servers: the settings file written by the Headlamp app (or an "mcp" section in
+  // the CLI config). Skipped in mock-tools mode so demos and CI stay offline.
+  const mcpSettings = parsed.mockTools ? undefined : config.mcp ?? loadAppMCPSettings();
+  // Servers marked autoApprove in the settings run their tools without prompting.
+  inlineToolApprovalManager.setAutoApprovedServers(getAutoApprovedMCPServers(mcpSettings));
+
   if (parsed.autoApprove) {
-    const { inlineToolApprovalManager } = await import(
-      '@headlamp-k8s/ai-common/tools/approval/InlineToolApprovalManager'
-    );
     const { createMockApprovalManager } = await import(
       '@headlamp-k8s/ai-common/tools/approval/testing/MockApprovalManager'
     );
@@ -175,35 +185,67 @@ async function main() {
       createMockApprovalManager({ mode: 'approve-all' })
     );
     console.error('Auto-approving all tool calls (--auto-approve).');
+  } else {
+    // Otherwise ask on the terminal, or deny when nobody can answer, instead of waiting forever.
+    inlineToolApprovalManager.setApprovalHandler(createTerminalApprovalHandler());
   }
 
   // Create a LangChainManager — same code path as the Headlamp UI.
-  const manager = await createManager(config.provider, resolvedConfig, {
-    allowMutations: parsed.allowMutations,
-    skillSources: parsed.skillSources,
-    mockSkills: parsed.mockSkills,
-    mockTools: parsed.mockTools,
-  });
-
-  if (parsed.interactive) {
-    await interactiveMode(manager);
-    return;
-  }
-
-  let userQuery = parsed.query;
-  if (!userQuery && !process.stdin.isTTY) userQuery = await readStdin();
-  if (!userQuery) {
-    console.error(
-      'Error: No query provided. Use --interactive or pipe from stdin. Run --help for usage.'
-    );
-    process.exit(1);
-  }
+  const cleanups: Array<() => Promise<void>> = [];
+  let cleanupPromise: Promise<void> | null = null;
+  const stopMCPServers = () => {
+    if (!cleanupPromise) {
+      cleanupPromise = Promise.all(cleanups.map(cleanup => cleanup())).then(() => undefined);
+    }
+    return cleanupPromise;
+  };
+  let shuttingDown = false;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const exitCode = signal === 'SIGINT' ? 130 : 143;
+    void stopMCPServers().finally(() => {
+      process.exit(exitCode);
+    });
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
 
   try {
-    console.log(await query(manager, userQuery));
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`Error: ${message}`);
+    const manager = await createManager(config.provider, resolvedConfig, {
+      mcp: mcpSettings,
+      onCleanup: cleanup => cleanups.push(cleanup),
+      allowMutations: parsed.allowMutations,
+      skillSources: parsed.skillSources,
+      mockSkills: parsed.mockSkills,
+      mockTools: parsed.mockTools,
+    });
+
+    if (parsed.interactive) {
+      await interactiveMode(manager);
+      return;
+    }
+
+    let userQuery = parsed.query;
+    if (!userQuery && !process.stdin.isTTY) userQuery = await readStdin();
+    if (!userQuery) {
+      console.error(
+        'Error: No query provided. Use --interactive or pipe from stdin. Run --help for usage.'
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    try {
+      console.log(await query(manager, userQuery));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`Error: ${message}`);
+    }
+  } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    await stopMCPServers();
   }
 }
 
