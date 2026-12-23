@@ -24,6 +24,7 @@ type SidebarEntry = { parent?: string; name: string };
 const headlamp = vi.hoisted(() => ({
   selected: [] as string[],
   request: vi.fn(),
+  registerMapSource: vi.fn(),
   refreshSidebar: vi.fn(),
   sidebarFilters: [] as ((entry: SidebarEntry) => SidebarEntry | null)[],
   routes: new Map<string, ComponentType>(),
@@ -39,6 +40,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   Utils: {
     getClusterPrefixedPath: () => '/c/:cluster',
   },
+  registerMapSource: headlamp.registerMapSource,
   registerSidebarEntry: headlamp.refreshSidebar,
   registerSidebarEntryFilter: (filter: (entry: SidebarEntry) => SidebarEntry | null) => {
     headlamp.sidebarFilters.push(filter);
@@ -52,6 +54,10 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
   EmptyContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Loader: () => <div role="progressbar" aria-label="Loading" />,
+}));
+
+vi.mock('./map/agentSandboxMap', () => ({
+  agentSandboxMapSource: { id: 'agent-sandbox', isEnabledByDefault: false, useData: () => null },
 }));
 
 vi.mock('./pages', () => ({
@@ -87,6 +93,16 @@ beforeEach(() => {
   headlamp.refreshSidebar.mockClear();
 });
 afterEach(cleanup);
+
+it('adds Agent Sandbox as an opt-in source to the Headlamp Map', () => {
+  expect(headlamp.registerMapSource).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: 'agent-sandbox',
+      isEnabledByDefault: false,
+      useData: expect.any(Function),
+    })
+  );
+});
 
 it('keeps the core list and detail available when extension discovery returns 404', async () => {
   headlamp.selected = ['core'];
