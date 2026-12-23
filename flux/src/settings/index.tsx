@@ -21,7 +21,7 @@ import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
 import { useSnackbar } from 'notistack';
-import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, useId } from 'react';
 import { useSelector } from 'react-redux';
 
 interface AutoSaveSwitchProps {
@@ -39,23 +39,13 @@ function AutoSaveSwitch({
   describedBy,
   disabled = false,
 }: AutoSaveSwitchProps) {
-  const [pendingValue, setPendingValue] = useState<boolean>();
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const newValue = event.target.checked;
-    setPendingValue(newValue);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setPendingValue(undefined);
-      onSave(newValue);
-    }, 100);
+    onSave(event.target.checked);
   };
 
   return (
     <Switch
-      checked={disabled ? defaultValue : pendingValue ?? defaultValue}
+      checked={defaultValue}
       disabled={disabled}
       inputProps={{ 'aria-label': label, 'aria-describedby': describedBy }}
       onChange={handleChange}
