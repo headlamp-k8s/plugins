@@ -72,7 +72,7 @@ The `SectionPage` wrapper performs group-level discovery. If the `trainer.kubefl
 
 - [kind](https://kind.sigs.k8s.io/) or [minikube](https://minikube.sigs.k8s.io/)
 - `kubectl` configured
-- Node.js 18+
+- The latest Node.js 22.x release (at least 22.13.0)
 
 ### Step 1: Create a Local Cluster
 

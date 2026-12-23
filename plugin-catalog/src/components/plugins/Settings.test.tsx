@@ -57,6 +57,8 @@ vi.mock('./List', () => ({ PluginList: () => null }));
 vi.mock('./Detail', () => ({ PluginDetail: () => null }));
 vi.mock('../../aks', () => ({ useCatalogMode: vi.fn(() => 'headlamp') }));
 
+const registerPluginSettingsCalls = [...registerPluginSettings.mock.calls];
+
 function renderSettings() {
   return render(
     <Provider store={store}>
@@ -138,10 +140,7 @@ describe('Plugin Catalog settings', () => {
   );
 
   it('registers settings without the host Save/Cancel footer', () => {
-    expect(registerPluginSettings).toHaveBeenCalledExactlyOnceWith(
-      '@headlamp-k8s/plugin-catalog',
-      Settings
-    );
+    expect(registerPluginSettingsCalls).toEqual([['@headlamp-k8s/plugin-catalog', Settings]]);
   });
 
   it('preserves both modes preferences when AKS is enabled and disabled', () => {

@@ -21,12 +21,11 @@ import { Tooltip } from '@mui/material';
 import ToggleButton from '@mui/material/ToggleButton';
 import React from 'react';
 import {
-  disableMetrics,
-  enableMetrics,
   getConfigStore,
   isPrometheusSettingDisabled,
   isPrometheusSettingHidden,
   supportsPrometheusMetrics,
+  useMetricsVisibility,
 } from '../../util';
 
 interface VisibilityButtonProps {
@@ -48,6 +47,7 @@ export function VisibilityButton(props: VisibilityButtonProps) {
   const { resource } = props;
   const currentCluster = K8s.useCluster();
   const cluster = props.cluster || currentCluster;
+  const setVisible = useMetricsVisibility(cluster);
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();
@@ -66,20 +66,12 @@ export function VisibilityButton(props: VisibilityButtonProps) {
     return null;
   }
 
-  const handleToggle = () => {
-    if (isEnabled) {
-      disableMetrics(cluster);
-    } else {
-      enableMetrics(cluster);
-    }
-  };
-
   return (
     <Tooltip title={description}>
       <ToggleButton
         value="toggle-metrics"
         aria-label={description}
-        onClick={handleToggle}
+        onClick={() => setVisible(!isEnabled)}
         disabled={disabled}
         selected={isEnabled}
         size="small"

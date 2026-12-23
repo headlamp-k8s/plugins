@@ -15,6 +15,8 @@
  */
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useSnackbar } from 'notistack';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { KarpenterDisruptionChart } from './components/Chart/KarpenterDisruptionChart/KarpenterDisruptionChart';
@@ -65,7 +67,7 @@ type PluginSettingsAPI = {
     value: unknown
   ):
     | { valid: true; settings: T; errors: [] }
-    | { valid: false; settings?: unknown; errors: unknown[] };
+    | { valid: false; settings?: unknown; errors: { keyword: string; message?: string }[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
@@ -86,6 +88,70 @@ export function isValidSubPath(subPath: string): boolean {
   return SUBPATH_PATTERN.test(subPath);
 }
 
+export function isValidTinkerbellJob(job: unknown): job is string {
+  return typeof job === 'string' && Array.from(job).length <= 255;
+}
+
+function isClusterObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidClusterConfig(config: unknown): config is ClusterData {
+  if (!isClusterObject(config)) return false;
+  return Object.entries(config).every(([key, candidate]) => {
+    switch (key) {
+      case 'autoDetect':
+      case 'isMetricsEnabled':
+      case 'namespaceQueryParam':
+        return candidate === undefined || typeof candidate === 'boolean';
+      case 'address':
+        return (
+          candidate === undefined ||
+          (typeof candidate === 'string' &&
+            (candidate === '' ||
+              /^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/.test(
+                candidate
+              )))
+        );
+      case 'subPath':
+        return (
+          candidate === undefined || (typeof candidate === 'string' && isValidSubPath(candidate))
+        );
+      case 'defaultTimespan':
+        return (
+          candidate === undefined ||
+          (typeof candidate === 'string' &&
+            [
+              '10m',
+              '30m',
+              '1h',
+              '3h',
+              '6h',
+              '12h',
+              '24h',
+              '48h',
+              'today',
+              'yesterday',
+              'week',
+              'lastweek',
+              '7d',
+              '14d',
+            ].includes(candidate))
+        );
+      case 'defaultResolution':
+        return (
+          candidate === undefined ||
+          (typeof candidate === 'string' &&
+            ['low', 'medium', 'high', '10s', '30s', '1m', '5m', '15m', '1h'].includes(candidate))
+        );
+      case 'tinkerbellJob':
+        return candidate === undefined || isValidTinkerbellJob(candidate);
+      default:
+        return false;
+    }
+  });
+}
+
 const validateSettings = (
   value: Record<string, unknown>,
   cluster: string,
@@ -93,60 +159,31 @@ const validateSettings = (
 ): ClusterData | null => {
   if (settingsAPI?.validateForPlugin) {
     const result = settingsAPI.validateForPlugin<Conf>(PLUGIN_NAME, value);
-    if (!result.valid) return null;
-    return applyDefaults
-      ? result.settings[cluster] ?? null
-      : (value[cluster] as ClusterData | undefined) ?? null;
+    const error =
+      Array.isArray(result.errors) && result.errors.length === 1 ? result.errors[0] : undefined;
+    const missingSchema =
+      !result.valid &&
+      error?.keyword === 'schema' &&
+      error.message === `Plugin "${PLUGIN_NAME}" does not declare headlamp.settingsSchema`;
+    if (!missingSchema) {
+      if (!result.valid) return null;
+      return applyDefaults
+        ? result.settings[cluster] ?? null
+        : (value[cluster] as ClusterData | undefined) ?? null;
+    }
   }
-  const config = Object.values(value)[0] as ClusterData | undefined;
-  if (!config || typeof config !== 'object') return null;
-  if (config.namespaceQueryParam !== undefined && typeof config.namespaceQueryParam !== 'boolean')
-    return null;
-  if (config.autoDetect !== undefined && typeof config.autoDetect !== 'boolean') return null;
-  if (config.isMetricsEnabled !== undefined && typeof config.isMetricsEnabled !== 'boolean')
-    return null;
-  if (
-    config.address !== undefined &&
-    (typeof config.address !== 'string' ||
-      (config.address !== '' &&
-        !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?:[0-9]+$/.test(
-          config.address
-        )))
-  )
-    return null;
-  if (
-    config.subPath !== undefined &&
-    (typeof config.subPath !== 'string' || !isValidSubPath(config.subPath))
-  )
-    return null;
-  if (
-    config.defaultTimespan !== undefined &&
-    ![
-      '10m',
-      '30m',
-      '1h',
-      '3h',
-      '6h',
-      '12h',
-      '24h',
-      '48h',
-      'today',
-      'yesterday',
-      'week',
-      'lastweek',
-      '7d',
-      '14d',
-    ].includes(config.defaultTimespan)
-  )
-    return null;
-  if (
-    config.defaultResolution !== undefined &&
-    !['low', 'medium', 'high', '10s', '30s', '1m', '5m', '15m', '1h'].includes(
-      config.defaultResolution
-    )
-  )
-    return null;
-  return config;
+  const config = value[cluster];
+  if (!isValidClusterConfig(config)) return null;
+  if (!applyDefaults) return config;
+  return {
+    ...config,
+    autoDetect: config.autoDetect ?? true,
+    isMetricsEnabled: config.isMetricsEnabled ?? true,
+    namespaceQueryParam: config.namespaceQueryParam ?? false,
+    defaultTimespan: config.defaultTimespan ?? '24h',
+    defaultResolution: config.defaultResolution ?? 'medium',
+    tinkerbellJob: config.tinkerbellJob ?? 'tinkerbell',
+  };
 };
 
 const configStore = new HeadlampPlugin.ConfigStore<Conf>(PLUGIN_NAME);
@@ -171,27 +208,42 @@ export function getEffectiveClusterConfig(
   const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
   const normalizedEffective =
     effective === undefined ? null : validateSettings({ [cluster]: effective }, cluster);
-  if (normalizedEffective) {
-    if (effective && typeof effective === 'object' && !Array.isArray(effective)) {
-      const fields = Object.keys(normalizedEffective) as Array<keyof ClusterData>;
-      for (const field of fields) {
-        const isPresent = Object.prototype.hasOwnProperty.call(
-          effective as Record<string, unknown>,
-          field
-        );
-        if (!isPresent && isManaged(cluster, field)) {
-          delete normalizedEffective[field];
-        }
+  if (normalizedEffective && isClusterObject(effective)) {
+    const result = { ...normalizedEffective };
+    for (const field of Object.keys(result) as Array<keyof ClusterData>) {
+      if (Object.hasOwn(effective, field) && effective[field] !== undefined) continue;
+      if (isManaged(cluster, field)) {
+        delete result[field];
+      } else if (field === 'autoDetect' && result.address) {
+        delete result.autoDetect;
       }
     }
-    return normalizedEffective;
+    return result;
   }
   if (effective !== undefined || isManaged(cluster)) return null;
   const stored = config?.[cluster];
   if (stored === undefined) return null;
-  const normalizedStored = validateSettings({ [cluster]: stored }, cluster, false);
-  if (!normalizedStored) return null;
-  const result = { ...normalizedStored };
+  const draft = validateEditableClusterConfig(cluster, stored);
+  if (
+    draft?.isMetricsEnabled &&
+    draft.autoDetect === undefined &&
+    !draft.address &&
+    !isManaged(cluster, 'autoDetect')
+  ) {
+    return { ...draft, autoDetect: true };
+  }
+  return draft;
+}
+
+function validateEditableClusterConfig(cluster: string, config: ClusterData): ClusterData | null {
+  if (!isClusterObject(config)) return null;
+  const editable = getEditableClusterConfig(cluster, config);
+  return validateSettings({ [cluster]: editable }, cluster, false);
+}
+
+/** Keep administrator-managed fields out of the user's saved configuration. */
+export function getEditableClusterConfig(cluster: string, config: ClusterData): ClusterData {
+  const result = { ...config };
   for (const field of Object.keys(result) as Array<keyof ClusterData>) {
     if (isManaged(cluster, field)) {
       delete result[field];
@@ -275,56 +327,45 @@ function getClusterConfig(cluster: string): ClusterData | null {
   return getEffectiveClusterConfig(configStore.get(), cluster);
 }
 
-/**
- * enableMetrics enables metrics for a specific cluster.
- * @param {string} cluster - The name of the cluster.
- */
-export function enableMetrics(cluster: string) {
-  if (
-    isPrometheusClusterHidden(cluster) ||
-    isPrometheusClusterDisabled(cluster) ||
-    isPrometheusSettingHidden(cluster, 'isMetricsEnabled') ||
-    isPrometheusSettingDisabled(cluster, 'isMetricsEnabled')
-  )
-    return;
-  const store = getConfigStore();
-  const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
-    autoDetect: true,
-  };
-  store.update({
-    ...config,
-    [cluster]: {
-      ...clusterConfig,
-      isMetricsEnabled: true,
-    },
+function setMetricsEnabled(cluster: string, isMetricsEnabled: boolean): boolean {
+  if (!cluster || isManaged(cluster, 'isMetricsEnabled')) return false;
+
+  const effective = settingsAPI?.get(PLUGIN_NAME, cluster, cluster);
+  if (effective !== undefined && !validateSettings({ [cluster]: effective }, cluster)) return false;
+
+  // Persist the user's choices, not a snapshot of inherited defaults.
+  const stored = configStore.get()?.[cluster];
+  const draft = validateEditableClusterConfig(cluster, stored === undefined ? {} : stored);
+  if (!draft) return false;
+
+  configStore.update({
+    [cluster]: { ...draft, isMetricsEnabled },
   });
+  return true;
 }
 
-/**
- * disableMetrics disables metrics for a specific cluster.
- * @param {string} cluster - The name of the cluster.
- */
+export function enableMetrics(cluster: string) {
+  return setMetricsEnabled(cluster, true);
+}
+
 export function disableMetrics(cluster: string) {
-  if (
-    isPrometheusClusterHidden(cluster) ||
-    isPrometheusClusterDisabled(cluster) ||
-    isPrometheusSettingHidden(cluster, 'isMetricsEnabled') ||
-    isPrometheusSettingDisabled(cluster, 'isMetricsEnabled')
-  )
-    return;
-  const store = getConfigStore();
-  const config = store.get() || {};
-  const clusterConfig = getEffectiveClusterConfig(config, cluster) || {
-    autoDetect: true,
+  return setMetricsEnabled(cluster, false);
+}
+
+export function useMetricsVisibility(cluster: string) {
+  const { t } = useTranslation();
+  const { enqueueSnackbar } = useSnackbar();
+  return (enabled: boolean) => {
+    const update = enabled ? enableMetrics : disableMetrics;
+    if (!update(cluster)) {
+      enqueueSnackbar(
+        t('Could not change metrics visibility. Check the Prometheus settings for this cluster.'),
+        {
+          variant: 'error',
+        }
+      );
+    }
   };
-  store.update({
-    ...config,
-    [cluster]: {
-      ...clusterConfig,
-      isMetricsEnabled: false,
-    },
-  });
 }
 
 /**
