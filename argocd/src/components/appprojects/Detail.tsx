@@ -52,7 +52,26 @@ export default function AppProjectDetail(props: { namespace?: string; name?: str
           ? [
               getSourceReposSection(project),
               getDestinationsSection(project),
-              getClusterResourceWhitelistSection(project),
+              getResourceRuleSection(
+                'cluster-resource-whitelist',
+                'Cluster Resource Whitelist',
+                project.clusterResourceWhitelist
+              ),
+              getResourceRuleSection(
+                'cluster-resource-blacklist',
+                'Cluster Resource Blacklist',
+                project.clusterResourceBlacklist
+              ),
+              getResourceRuleSection(
+                'namespace-resource-whitelist',
+                'Namespace Resource Whitelist',
+                project.namespaceResourceWhitelist
+              ),
+              getResourceRuleSection(
+                'namespace-resource-blacklist',
+                'Namespace Resource Blacklist',
+                project.namespaceResourceBlacklist
+              ),
               getRolesSection(project),
             ].filter(Boolean)
           : []
@@ -101,16 +120,15 @@ function getDestinationsSection(project: ArgoAppProject) {
   };
 }
 
-function getClusterResourceWhitelistSection(project: ArgoAppProject) {
-  const whitelist = project.clusterResourceWhitelist;
-  if (!whitelist.length) return null;
+function getResourceRuleSection(id: string, title: string, rules: GroupKind[]) {
+  if (!rules.length) return null;
 
   return {
-    id: 'cluster-resource-whitelist',
+    id,
     section: (
-      <SectionBox title="Cluster Resource Whitelist">
+      <SectionBox title={title}>
         <SimpleTable
-          data={whitelist}
+          data={rules}
           columns={[
             { label: 'Group', getter: (gk: GroupKind) => gk.group || '*' },
             { label: 'Kind', getter: (gk: GroupKind) => gk.kind || '*' },
