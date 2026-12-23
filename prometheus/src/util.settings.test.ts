@@ -40,7 +40,11 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
               return false;
             const record = config as Record<string, unknown>;
             return Object.entries(record).every(([key, candidate]) => {
-              if (key === 'autoDetect' || key === 'isMetricsEnabled') {
+              if (
+                key === 'autoDetect' ||
+                key === 'isMetricsEnabled' ||
+                key === 'namespaceQueryParam'
+              ) {
                 return typeof candidate === 'boolean';
               }
               if (key === 'address') {
@@ -99,6 +103,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
                 autoDetect: true,
                 defaultTimespan: '24h',
                 defaultResolution: 'medium',
+                namespaceQueryParam: false,
                 tinkerbellJob: 'tinkerbell',
                 ...(config as Record<string, unknown>),
               },
@@ -135,6 +140,7 @@ describe('Prometheus settings schema', () => {
       properties: {
         isMetricsEnabled: { default: true },
         autoDetect: { default: true },
+        namespaceQueryParam: { type: 'boolean', default: false },
         defaultTimespan: { default: '24h' },
         defaultResolution: { default: 'medium' },
         tinkerbellJob: { default: 'tinkerbell' },
@@ -274,6 +280,7 @@ describe('Prometheus effective settings', () => {
       address: 'managed/prometheus:9090',
       defaultTimespan: '6h',
       defaultResolution: 'medium',
+      namespaceQueryParam: false,
       tinkerbellJob: 'tinkerbell',
     });
   });
@@ -299,12 +306,14 @@ describe('Prometheus effective settings', () => {
       isMetricsEnabled: true,
       defaultTimespan: '24h',
       defaultResolution: 'medium',
+      namespaceQueryParam: false,
       tinkerbellJob: 'tinkerbell',
     });
   });
 
   it.each([
     { shape: 'an array', config: [] },
+    { shape: 'a non-boolean namespace setting', config: { namespaceQueryParam: 'false' } },
     { shape: 'an object with unknown fields', config: { autoDetect: false, unexpected: true } },
   ])('rejects $shape when the host has no schema', ({ config }) => {
     admin.schemaError = missingSchema;
@@ -365,6 +374,7 @@ describe('Prometheus effective settings', () => {
         autoDetect: false,
         isMetricsEnabled: true,
         defaultTimespan: '24h',
+        namespaceQueryParam: false,
         tinkerbellJob: 'tinkerbell',
       });
     }
