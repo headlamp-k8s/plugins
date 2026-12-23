@@ -32,3 +32,7 @@ export function addRepository(repoName: string, repoURL: string) {
     }),
   });
 }
+
+export function listRepositories(): Promise<{ repositories: { name: string; url: string }[] }> {
+  return helmRequest('/helm/repositories', { method: 'GET' });
+}
