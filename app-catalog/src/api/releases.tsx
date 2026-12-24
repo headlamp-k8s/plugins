@@ -20,7 +20,15 @@ import { helmRequest } from './helmRequest';
 const request = ApiProxy.request;
 
 export function listReleases() {
-  return request('/helm/releases/list', {
+  return request('/helm/releases/list?all=true', {
+    method: 'GET',
+    headers: { ...getHeadlampAPIHeaders() },
+  });
+}
+
+export function listSupersededReleases() {
+  // Helm includes historical revisions only when superseded is the sole state requested.
+  return request('/helm/releases/list?superseded=true', {
     method: 'GET',
     headers: { ...getHeadlampAPIHeaders() },
   });
