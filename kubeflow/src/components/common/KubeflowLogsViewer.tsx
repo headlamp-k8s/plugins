@@ -534,7 +534,12 @@ export function TrainJobLogsViewer({
   namespace: string;
   cluster?: string;
 }) {
-  const [pods] = K8s.ResourceClasses.Pod.useList({ namespace, cluster });
+  // Trainer names the JobSet after the TrainJob, and JobSet puts this label on all its Pods.
+  const [pods] = K8s.ResourceClasses.Pod.useList({
+    namespace,
+    cluster,
+    labelSelector: `jobset.sigs.k8s.io/jobset-name=${jobName}`,
+  });
 
   if (!pods) {
     return (
@@ -548,15 +553,7 @@ export function TrainJobLogsViewer({
     );
   }
 
-  const jobPods = pods.filter(pod => {
-    return (
-      pod.metadata?.labels?.['jobset.sigs.k8s.io/jobset-name'] === jobName ||
-      pod.metadata?.labels?.['training.kubeflow.org/job-name'] === jobName ||
-      pod.metadata?.name?.startsWith(`${jobName}-`)
-    );
-  });
-
-  const primaryPod = jobPods.sort((a, b) => {
+  const primaryPod = [...pods].sort((a, b) => {
     const aName = a.metadata?.name || '';
     const bName = b.metadata?.name || '';
     const aIsPrimary =
