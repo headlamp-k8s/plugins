@@ -479,4 +479,89 @@ describe('ApplicationDetail', () => {
     // No Sync button is left behind for the previous application.
     expect(screen.queryByRole('button', { name: /^Sync$/ })).toBeNull();
   });
+
+  it('reloads application and deployments when Refresh is clicked', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.getApplication)
+      .mockResolvedValueOnce(appKubernetesSynced)
+      .mockResolvedValueOnce({ ...appKubernetesSynced, description: 'Updated description' });
+    vi.mocked(pipecdApi.listDeployments).mockResolvedValue({
+      deployments: [deploymentCompleted],
+      cursor: '',
+    });
+
+    renderDetail();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+
+    expect(await screen.findByText('Updated description')).toBeTruthy();
+    expect(pipecdApi.getApplication).toHaveBeenCalledTimes(2);
+    expect(pipecdApi.listDeployments).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads additional deployments when Load more is clicked', async () => {
+    setupConfigured();
+    const olderDeployment = {
+      ...deploymentCompleted,
+      id: 'deploy-older-1',
+      summary: 'chore: older release',
+    };
+    vi.mocked(pipecdApi.getApplication).mockResolvedValue(appKubernetesSynced);
+    vi.mocked(pipecdApi.listDeployments)
+      .mockResolvedValueOnce({ deployments: [deploymentCompleted], cursor: 'page-2' })
+      .mockResolvedValueOnce({
+        deployments: [deploymentCompleted, olderDeployment],
+        cursor: '',
+      });
+
+    renderDetail();
+    await screen.findByText('frontend-prod');
+
+    const loadMore = await screen.findByRole('button', { name: 'Load more' });
+    fireEvent.click(loadMore);
+
+    expect(await screen.findByText('chore: older release')).toBeTruthy();
+    // Duplicate from page 2 is not rendered twice.
+    expect(screen.getAllByText('feat: add dark mode support')).toHaveLength(1);
+    expect(vi.mocked(pipecdApi.listDeployments)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ applicationId: 'app-k8s-001', cursor: 'page-2' })
+    );
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('keeps loaded deployments and shows an error when Load more fails', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.getApplication).mockResolvedValue(appKubernetesSynced);
+    vi.mocked(pipecdApi.listDeployments)
+      .mockResolvedValueOnce({ deployments: [deploymentCompleted], cursor: 'page-2' })
+      .mockRejectedValueOnce(new Error('page 2 failed'));
+
+    renderDetail();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Failed to load deployments: page 2 failed')).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'deployment-history' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeTruthy();
+  });
+
+  it('hides Load more if the server repeats the same cursor', async () => {
+    setupConfigured();
+    vi.mocked(pipecdApi.getApplication).mockResolvedValue(appKubernetesSynced);
+    vi.mocked(pipecdApi.listDeployments)
+      .mockResolvedValueOnce({ deployments: [deploymentCompleted], cursor: 'same-cursor' })
+      .mockResolvedValueOnce({ deployments: [], cursor: 'same-cursor' });
+
+    renderDetail();
+    await screen.findByText('frontend-prod');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    });
+  });
 });
