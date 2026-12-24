@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PluginDetail } from './Detail';
+import { formatActionTooltip, PluginDetail } from './Detail';
 
 const { mockCancel, mockFetch, mockGetStatus, mockInstall, mockList, mockUninstall } = vi.hoisted(
   () => ({
@@ -69,14 +69,6 @@ vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
     </div>
   ),
 }));
-
-vi.mock('@mui/material', async () => {
-  const actual = await vi.importActual<typeof import('@mui/material')>('@mui/material');
-  return {
-    ...actual,
-    Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-  };
-});
 
 vi.mock('./LoadingButton', () => ({
   default: ({ onCancel }: { onCancel: () => void }) => <button onClick={onCancel}>Cancel</button>,
@@ -282,5 +274,63 @@ describe('PluginDetail', () => {
     await new Promise(resolve => setTimeout(resolve, 1200));
 
     expect(mockGetStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show "null:null" in the action tooltip before the first status poll resolves', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let resolvePoll!: (value: unknown) => void;
+    mockGetStatus
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolvePoll = resolve;
+          })
+      )
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    try {
+      render(<PluginDetail />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+
+      const cancelButton = await screen.findByRole('button', { name: 'Cancel' });
+      const tooltipAnchor = cancelButton.parentElement;
+      expect(tooltipAnchor).not.toBeNull();
+
+      // Hovering before the first status poll resolves must not show "null:null".
+      fireEvent.mouseOver(tooltipAnchor!);
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 150));
+      });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(screen.queryByText(/null:null/i)).toBeNull();
+      expect(tooltipAnchor?.getAttribute('aria-label') || '').toBe('');
+
+      resolvePoll({ type: 'progress', message: 'Downloading plugin' });
+
+      await waitFor(() => {
+        expect(tooltipAnchor?.getAttribute('aria-label')).toBe('progress:Downloading plugin');
+      });
+
+      fireEvent.mouseLeave(tooltipAnchor!);
+      fireEvent.mouseOver(tooltipAnchor!);
+      expect((await screen.findByRole('tooltip')).textContent).toBe('progress:Downloading plugin');
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+});
+
+describe('formatActionTooltip', () => {
+  it('omits null, undefined, and blank parts instead of rendering "null:null"', () => {
+    expect(formatActionTooltip(null, null)).toBe('');
+    expect(formatActionTooltip(undefined, undefined)).toBe('');
+    expect(formatActionTooltip('', '   ')).toBe('');
+    expect(formatActionTooltip('progress', null)).toBe('progress');
+    expect(formatActionTooltip(null, 'Installing plugin...')).toBe('Installing plugin...');
+    expect(formatActionTooltip('in-progress', 'Installing plugin...')).toBe(
+      'in-progress:Installing plugin...'
+    );
   });
 });
