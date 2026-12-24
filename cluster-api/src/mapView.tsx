@@ -15,6 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { useMemo } from 'react';
 import { ClusterClassDetail } from './components/clusterclasses/Detail';
 import { ClusterDetail } from './components/clusters/Detail';
@@ -184,6 +185,7 @@ function createCapiMapSource(r: MapResourceConfig) {
     label: r.name,
     icon: <Icon icon={r.icon} width="100%" height="100%" color="rgb(50, 108, 229)" />,
     useData() {
+      const { t } = useTranslation();
       const apiVersion = useCapiApiVersion(r.resourceClass.crdName, 'v1beta1');
       const versionedClass = r.resourceClass.withApiVersion
         ? r.resourceClass.withApiVersion(apiVersion ?? 'v1beta1')
@@ -221,13 +223,13 @@ function createCapiMapSource(r: MapResourceConfig) {
               id: `${ownerRef.uid}-${it.metadata.uid}`,
               source: ownerRef.uid,
               target: it.metadata.uid,
-              label: `owned by ${ownerRef.kind}`,
+              label: t('owned by {{kind}}', { kind: ownerRef.kind }),
             });
           });
         }
 
         return { nodes, edges };
-      }, [items]);
+      }, [items, t]);
     },
   };
 }
