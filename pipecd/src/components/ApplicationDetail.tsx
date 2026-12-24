@@ -14,11 +14,13 @@
  * limitations under the License.
  */
 
+import { Icon } from '@iconify/react';
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   Divider,
   Link,
   Paper,
@@ -81,10 +83,14 @@ export function ApplicationDetail(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [deploymentsLoading, setDeploymentsLoading] = useState(true);
   const [deploymentsError, setDeploymentsError] = useState<string | null>(null);
+  const [deploymentsCursor, setDeploymentsCursor] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  // Set only by a reload after a sync, never by a new id or new settings.
+  // Set only by a reload after a sync or Refresh, never by a new id or new settings.
   const backgroundReload = useRef(false);
+  const loadMoreController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!isConfigured(config) || !id) {
@@ -92,13 +98,18 @@ export function ApplicationDetail(): JSX.Element {
       return;
     }
 
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
+    setLoadingMore(false);
+
     const controller = new AbortController();
     let cancelled = false;
-    // A reload after a sync stays in the background, so it does not unmount the
-    // Sync button and lose its result message.
+    // A reload after a sync or Refresh stays in the background, so it does not
+    // unmount the Sync button and lose its result message.
     const background = backgroundReload.current;
     backgroundReload.current = false;
     setLoading(!background);
+    setRefreshing(background);
     setError(null);
     setRefreshError(null);
     if (!background) {
@@ -106,6 +117,7 @@ export function ApplicationDetail(): JSX.Element {
       // settings cannot show it, or its Sync button, again.
       setApp(null);
       setDeployments([]);
+      setDeploymentsCursor('');
       setDeploymentsLoading(true);
       setDeploymentsError(null);
     }
@@ -114,7 +126,7 @@ export function ApplicationDetail(): JSX.Element {
     const timedOut = t('The request timed out.');
 
     // Loaded separately, so a failed history still leaves the application usable.
-    withTimeout(getApplication(config, id), REQUEST_TIMEOUT_MS, timedOut)
+    const appRequest = withTimeout(getApplication(config, id), REQUEST_TIMEOUT_MS, timedOut)
       .then(application => {
         if (!cancelled) setApp(application);
       })
@@ -133,7 +145,7 @@ export function ApplicationDetail(): JSX.Element {
         if (!cancelled) setLoading(false);
       });
 
-    withTimeout(
+    const deploymentsRequest = withTimeout(
       listDeployments(config, {
         applicationId: id,
         pageSize: DEPLOYMENT_PAGE_SIZE,
@@ -145,6 +157,7 @@ export function ApplicationDetail(): JSX.Element {
       .then(response => {
         if (cancelled) return;
         setDeployments(response.deployments ?? []);
+        setDeploymentsCursor(response.cursor ?? '');
         setDeploymentsError(null);
       })
       .catch(err => {
@@ -156,12 +169,56 @@ export function ApplicationDetail(): JSX.Element {
         if (!cancelled) setDeploymentsLoading(false);
       });
 
+    void Promise.allSettled([appRequest, deploymentsRequest]).then(() => {
+      if (!cancelled) setRefreshing(false);
+    });
+
     return () => {
       cancelled = true;
       controller.abort();
+      loadMoreController.current?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, config.baseURL, config.apiKey, reloadToken]);
+
+  const handleLoadMore = async (): Promise<void> => {
+    if (!isConfigured(config) || !id || !deploymentsCursor || loadingMore) return;
+
+    loadMoreController.current?.abort();
+    const controller = new AbortController();
+    loadMoreController.current = controller;
+
+    setLoadingMore(true);
+    setDeploymentsError(null);
+
+    try {
+      const response = await withTimeout(
+        listDeployments(config, {
+          applicationId: id,
+          pageSize: DEPLOYMENT_PAGE_SIZE,
+          cursor: deploymentsCursor,
+          signal: controller.signal,
+        }),
+        REQUEST_TIMEOUT_MS,
+        t('The request timed out.')
+      );
+      if (controller.signal.aborted) return;
+
+      const next = response.deployments ?? [];
+      setDeployments(prev => {
+        const seen = new Set(prev.map(d => d.id));
+        return [...prev, ...next.filter(d => !seen.has(d.id))];
+      });
+      setDeploymentsCursor(
+        response.cursor && response.cursor !== deploymentsCursor ? response.cursor : ''
+      );
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return;
+      setDeploymentsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  };
 
   if (!isConfigured(config)) {
     return <NotConfigured />;
@@ -218,6 +275,22 @@ export function ApplicationDetail(): JSX.Element {
             </Stack>
 
             <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0 }}>
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={refreshing}
+                onClick={() => {
+                  backgroundReload.current = true;
+                  setReloadToken(token => token + 1);
+                }}
+                startIcon={
+                  refreshing ? <CircularProgress size={14} /> : <Icon icon="mdi:refresh" />
+                }
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {t('Refresh')}
+              </Button>
+
               <SyncButton
                 config={config}
                 applicationId={app.id}
@@ -378,6 +451,20 @@ export function ApplicationDetail(): JSX.Element {
                 ))}
               </TableBody>
             </Table>
+          )}
+
+          {deploymentsCursor && (
+            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={loadingMore}
+                onClick={() => void handleLoadMore()}
+                startIcon={loadingMore ? <CircularProgress size={14} /> : undefined}
+              >
+                {loadingMore ? t('Loading…') : t('Load more')}
+              </Button>
+            </Box>
           )}
         </>
       )}

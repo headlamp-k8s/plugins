@@ -149,5 +149,7 @@
   "Online": "Online",
   "Offline": "Offline",
   "{{count}} online": "{{count}} online",
-  "{{count}} offline": "{{count}} offline"
+  "{{count}} offline": "{{count}} offline",
+  "Loading…": "Loading…",
+  "Load more": "Load more"
 }
