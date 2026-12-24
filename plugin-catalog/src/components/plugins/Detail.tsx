@@ -138,6 +138,16 @@ export interface PurePluginDetailProps {
   onAlertClose: () => void;
 }
 
+export function formatActionTooltip(
+  state: string | null | undefined,
+  message: string | null | undefined
+): string {
+  return [state, message]
+    .map(part => part?.trim())
+    .filter(Boolean)
+    .join(':');
+}
+
 const pluginSnackbarAction = (closeCallback: () => void, t: (key: string) => string) => {
   return (
     <>
@@ -280,8 +290,10 @@ export function PurePluginDetail({
                 ) : null
               ) : (
                 <>
-                  <Tooltip title={`${currentActionState}:${currentActionMessage}`}>
-                    <LoadingButton progress={currentActionProgress} onCancel={onCancel} />
+                  <Tooltip title={formatActionTooltip(currentActionState, currentActionMessage)}>
+                    <span>
+                      <LoadingButton progress={currentActionProgress} onCancel={onCancel} />
+                    </span>
                   </Tooltip>
                 </>
               ),
