@@ -82,7 +82,6 @@ interface NextAttemptStatus {
 export default function RemainingTimeDisplay(props: RemainingTimeDisplayProps) {
   const { item } = props;
   const { t } = useTranslation();
-  const timeoutRef = React.useRef<number>();
   const [timeRemaining, setTimeRemaining] = React.useState<number>();
   const [nextAttemptStatus, setNextAttemptStatus] = React.useState<NextAttemptStatus>({
     nextAttempt: getNextReconciliationAttempt(item),
@@ -153,28 +152,18 @@ export default function RemainingTimeDisplay(props: RemainingTimeDisplayProps) {
       timeoutTrigger = remainingTimeSecs % 60;
     }
 
-    if (!!timeoutRef.current) {
-      window.clearInterval(timeoutRef.current);
-    }
-
     // The trigger projection is not perfect, so if our remaining time is getting negative,
     // let's update in the next 5 seconds instead of 1 sec.
     if (timeRemaining <= 0) {
       timeoutTrigger = 5;
     }
 
-    timeoutRef.current = window.setTimeout(() => {
+    const timeout = window.setTimeout(() => {
       setTimeRemaining(newTimeRemaining);
     }, timeoutTrigger * 1000);
-  }, [nextAttemptStatus, timeRemaining]);
 
-  React.useEffect(() => {
-    // Just to clear out any remaining timeouts when the component is unmounted
-    if (!!timeoutRef.current) {
-      window.clearInterval(timeoutRef.current);
-      timeoutRef.current = undefined;
-    }
-  }, []);
+    return () => window.clearTimeout(timeout);
+  }, [nextAttemptStatus, timeRemaining]);
 
   return (
     <Box>
