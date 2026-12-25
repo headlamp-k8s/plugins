@@ -30,14 +30,15 @@ const IN_PROGRESS_REASONS = ['DependencyNotReady', 'Progressing', 'Reconciliatio
  * reason, or no `Ready` condition yet) is processing.
  */
 export function getFluxResourceState(resource: KubeObject): FluxResourceState {
-  const status = resource.jsonData.status;
+  // Suspended wins over everything else, including a missing status.
+  if (resource.jsonData.spec?.suspend) {
+    return 'suspended';
+  }
 
+  const status = resource.jsonData.status;
   // No status at all is treated as success, as the overview always has.
   if (!status) {
     return 'success';
-  }
-  if (resource.jsonData.spec?.suspend) {
-    return 'suspended';
   }
   if (!Array.isArray(status.conditions)) {
     return 'processing';

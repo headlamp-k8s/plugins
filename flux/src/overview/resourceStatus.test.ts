@@ -61,6 +61,10 @@ describe('getFluxResourceState', () => {
   it('treats a suspended resource as suspended, even when Ready=False', () => {
     expect(getFluxResourceState(makeResource(ready('False'), { suspend: true }))).toBe('suspended');
   });
+
+  it('treats a suspended resource with no status as suspended', () => {
+    expect(getFluxResourceState(makeResource(undefined, { suspend: true }))).toBe('suspended');
+  });
 });
 
 describe('countFluxResources', () => {
