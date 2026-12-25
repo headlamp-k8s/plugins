@@ -14,8 +14,18 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { KubeObject } from '@kinvolk/headlamp-plugin/lib/lib/k8s/cluster';
+import { cleanup, render } from '@testing-library/react';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatRemainingTime } from './remainingTime';
+import RemainingTimeDisplay from './RemainingTimeDisplay';
+
+// Icon loads its data on a timer of its own, which would be counted below.
+vi.mock('@iconify/react', async importOriginal => ({
+  ...(await importOriginal<typeof import('@iconify/react')>()),
+  Icon: () => null,
+}));
 
 describe('formatRemainingTime', () => {
   const now = 1700000000000;
@@ -26,5 +36,45 @@ describe('formatRemainingTime', () => {
 
   it('formats a minute-scale future time', () => {
     expect(formatRemainingTime(now + 5 * 60 * 1000, now)).toBe('5m');
+  });
+});
+
+describe('RemainingTimeDisplay', () => {
+  const now = new Date('2026-01-01T00:00:00Z');
+
+  function makeItem(interval: string) {
+    return {
+      jsonData: {
+        spec: { interval },
+        status: {
+          conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: now.toISOString() }],
+        },
+      },
+    } as unknown as KubeObject;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('clears the pending timer on unmount', () => {
+    const { unmount } = render(<RemainingTimeDisplay item={makeItem('2h')} />);
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a single timer when the item changes', () => {
+    const { rerender } = render(<RemainingTimeDisplay item={makeItem('2h')} />);
+    rerender(<RemainingTimeDisplay item={makeItem('10m')} />);
+
+    expect(vi.getTimerCount()).toBe(1);
   });
 });
