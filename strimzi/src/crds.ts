@@ -35,11 +35,15 @@ export interface K8sListResponse<T> {
 // Re-export resource classes and their interfaces
 export {
   Kafka,
+  KafkaBridge,
   KafkaConnect,
   KafkaConnector,
   KafkaTopic,
   KafkaUser,
   type ConnectorPlugin,
+  type KafkaBridgeInterface,
+  type KafkaBridgeSpec,
+  type KafkaBridgeStatus,
   type KafkaConnectInterface,
   type KafkaConnectSpec,
   type KafkaConnectStatus,

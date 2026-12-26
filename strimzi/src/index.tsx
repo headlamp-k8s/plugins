@@ -28,10 +28,12 @@ import { KafkaTopicDetail } from './components/topics/Detail';
 import { KafkaTopicList } from './components/KafkaTopicList';
 import { KafkaUserDetail } from './components/users/Detail';
 import { KafkaUserList } from './components/KafkaUserList';
+import { KafkaBridgeDetail } from './components/bridges/Detail';
 import { KafkaConnectDetail } from './components/connects/Detail';
 import { KafkaConnectList } from './components/KafkaConnectList';
 import { KafkaConnectorDetail } from './components/connectors/Detail';
 import { KafkaConnectorList } from './components/KafkaConnectorList';
+import { KafkaBridgeList } from './components/KafkaBridgeList';
 import { StrimziErrorBoundary } from './components/StrimziErrorBoundary';
 import { strimziSource } from './mapView';
 
@@ -89,6 +91,14 @@ registerRoute({
   component: safe(KafkaConnectorList),
 });
 
+registerRoute({
+  path: '/strimzi/bridges',
+  sidebar: 'bridges',
+  name: 'Kafka Bridges',
+  exact: true,
+  component: safe(KafkaBridgeList),
+});
+
 // Detail routes (used by ResourceListView name link and direct navigation)
 registerRoute({
   path: '/strimzi/kafkas/:namespace/:name',
@@ -120,6 +130,14 @@ registerRoute({
   name: 'Kafka Connect Cluster',
   exact: true,
   component: safe(KafkaConnectDetail),
+});
+
+registerRoute({
+  path: '/strimzi/bridges/:namespace/:name',
+  sidebar: 'bridges',
+  name: 'Kafka Bridge',
+  exact: true,
+  component: safe(KafkaBridgeDetail),
 });
 
 registerRoute({
@@ -174,6 +192,13 @@ registerSidebarEntry({
   url: '/strimzi/connectors',
 });
 
+registerSidebarEntry({
+  parent: 'strimzi',
+  name: 'bridges',
+  label: 'Kafka Bridges',
+  url: '/strimzi/bridges',
+});
+
 // Register Strimzi resources as nodes on Headlamp's Map view, with edges
 // connecting topics/users/connectors to the Kafka cluster they target.
 registerMapSource(strimziSource);
@@ -202,5 +227,10 @@ registerKindIcon('KafkaConnect', {
 
 registerKindIcon('KafkaConnector', {
   icon: <Icon icon="mdi:swap-horizontal" width="70%" height="70%" />,
+  color: STRIMZI_BLUE,
+});
+
+registerKindIcon('KafkaBridge', {
+  icon: <Icon icon="mdi:bridge" width="70%" height="70%" />,
   color: STRIMZI_BLUE,
 });

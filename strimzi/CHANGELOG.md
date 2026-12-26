@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Kafka Bridges list and detail pages, with a Scale action and a node in the resource map
+
 ### Fixed
 - Crash on the Kafka Topics and Users pages when the Kafka cluster list was still loading
 

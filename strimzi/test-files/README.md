@@ -18,6 +18,7 @@ YAML samples to deploy Kafka clusters, topics, and users so you can exercise the
 | `kafka/kafka-invalid-version.yaml` | Same shape as ZK cluster but **invalid Kafka version** → expect **Not Ready** in UI |
 | `topics/` | `KafkaTopic` CRs — label must match the Kafka **metadata.name** you deploy |
 | `users/` | `KafkaUser` CRs (SCRAM, TLS, ACLs) |
+| `bridges/` | `KafkaBridge` for the KRaft cluster |
 
 ## Apply order
 
@@ -79,6 +80,12 @@ YAML samples to deploy Kafka clusters, topics, and users so you can exercise the
    kubectl apply -f users/user-with-acls-kraft.yaml
    ```
 
+6. **Bridge** (KRaft cluster only):
+
+   ```bash
+   kubectl apply -f bridges/bridge-kraft.yaml
+   ```
+
 ### Invalid-version cluster (Not Ready)
 
 Do **not** apply topics/users against this cluster (Entity Operator / cluster will not be healthy).
@@ -94,11 +101,13 @@ In Headlamp, open **Strimzi → Kafka** and confirm the cluster shows a non-read
 - **Kafka**: list shows **KRaft** vs **ZooKeeper** mode; detail page listeners, storage, status
 - **KafkaTopic**: list filters; create/edit/delete (against a **Ready** cluster)
 - **KafkaUser**: SCRAM / TLS types; **View secret** for password; ACLs on detail
+- **KafkaBridge**: list shows replicas and HTTP URL; detail page shows CORS, config and pods; **Scale** changes the pod count
 - **Cluster topology** (if enabled): graph for a ready cluster
 
 ## Cleanup
 
 ```bash
+kubectl delete -f bridges/ --ignore-not-found -n strimzi-headlamp-test
 kubectl delete -f users/ --ignore-not-found -n strimzi-headlamp-test
 kubectl delete -f topics/ --ignore-not-found -n strimzi-headlamp-test
 kubectl delete -f kafka/ --ignore-not-found -n strimzi-headlamp-test
