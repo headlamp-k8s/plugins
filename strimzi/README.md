@@ -33,6 +33,12 @@ A Headlamp plugin for managing Strimzi (Apache Kafka on Kubernetes) resources di
   - Detail page exposes the full connector configuration (with credential-like
     values masked behind an explicit reveal step), the Connect task list,
     and topic associations
+- **Kafka Bridges**: View `KafkaBridge` resources (the Strimzi HTTP bridge)
+  - List bridges with replicas, bootstrap servers, HTTP URL and Ready status
+  - Detail page shows the HTTP port, CORS, auth, producer and consumer config,
+    the bridge pods, conditions and events
+  - Scale a bridge through its scale subresource
+  - Bridges appear in the resource map, linked to their Kafka cluster
 - **Search & Filter**: Real-time search and advanced filtering on all lists
   - Filter by status, mode, authentication type, partitions, replicas, and more
 - Real-time status monitoring for all Strimzi resources
@@ -110,7 +116,7 @@ Tests are written using Vitest and cover utility functions and CRD helpers.
 
 ### Sample manifests (real cluster)
 
-YAML for Kafka, KafkaTopic, and KafkaUser to exercise the plugin against a cluster with the Strimzi operator is in **[`test-files/`](test-files/README.md)** (apply order, cleanup, and Headlamp checks are documented there).
+YAML for Kafka, KafkaTopic, KafkaUser, and KafkaBridge to exercise the plugin against a cluster with the Strimzi operator is in **[`test-files/`](test-files/README.md)** (apply order, cleanup, and Headlamp checks are documented there).
 
 ### Packaging the Plugin
 

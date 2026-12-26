@@ -37,3 +37,9 @@ export {
   type KafkaConnectorState,
   type KafkaConnectorStatus,
 } from './kafkaConnector';
+export {
+  KafkaBridge,
+  type KafkaBridgeInterface,
+  type KafkaBridgeSpec,
+  type KafkaBridgeStatus,
+} from './kafkaBridge';

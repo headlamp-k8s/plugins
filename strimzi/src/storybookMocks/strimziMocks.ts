@@ -18,6 +18,7 @@
  * Mock Strimzi CRs for Storybook (no cluster required).
  */
 import type { KafkaInterface } from '../resources/kafka';
+import type { KafkaBridgeInterface } from '../resources/kafkaBridge';
 import type { KafkaConnectInterface } from '../resources/kafkaConnect';
 import type { KafkaConnectorInterface } from '../resources/kafkaConnector';
 import type { KafkaTopicInterface } from '../resources/kafkaTopic';
@@ -158,7 +159,11 @@ export const mockKafkaConnects: KafkaConnectInterface[] = [
       url: 'http://analytics-connect-connect-api.default.svc:8083',
       replicas: 3,
       connectorPlugins: [
-        { class: 'io.debezium.connector.postgresql.PostgresConnector', type: 'source', version: '2.5.0' },
+        {
+          class: 'io.debezium.connector.postgresql.PostgresConnector',
+          type: 'source',
+          version: '2.5.0',
+        },
         { class: 'io.confluent.connect.s3.S3SinkConnector', type: 'sink', version: '10.5.0' },
       ],
     },
@@ -230,7 +235,7 @@ export const mockKafkaConnectors: KafkaConnectorInterface[] = [
       tasksMax: 2,
       state: 'paused',
       config: {
-        'topics': 'audit-events',
+        topics: 'audit-events',
         's3.bucket.name': 'audit-events-prod',
       },
     },
@@ -271,6 +276,66 @@ export const mockKafkaConnectors: KafkaConnectorInterface[] = [
           reason: 'ConnectorClassNotFound',
         },
       ],
+    },
+  },
+];
+
+export const mockKafkaBridges: KafkaBridgeInterface[] = [
+  {
+    apiVersion: 'kafka.strimzi.io/v1',
+    kind: 'KafkaBridge',
+    metadata: {
+      name: 'orders-bridge',
+      namespace: 'default',
+      creationTimestamp: ts,
+      uid: 'kb1',
+    },
+    spec: {
+      replicas: 2,
+      bootstrapServers: 'my-cluster-kafka-bootstrap:9092',
+      http: {
+        port: 8080,
+        cors: { allowedOrigins: ['https://shop.example.com'], allowedMethods: ['GET', 'POST'] },
+      },
+      producer: { config: { acks: 'all', 'linger.ms': 5 } },
+      consumer: { timeoutSeconds: 60 },
+    },
+    status: {
+      conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: ts }],
+      url: 'http://orders-bridge-bridge-service.default.svc:8080',
+      replicas: 2,
+    },
+  },
+  {
+    apiVersion: 'kafka.strimzi.io/v1',
+    kind: 'KafkaBridge',
+    metadata: {
+      name: 'edge-bridge',
+      namespace: 'kafka',
+      creationTimestamp: ts,
+      uid: 'kb2',
+    },
+    spec: {
+      bootstrapServers: 'kraft-only-kafka-bootstrap.kafka.svc:9093',
+      authentication: { type: 'scram-sha-512', username: 'edge' },
+    },
+    status: {
+      conditions: [{ type: 'Ready', status: 'False', lastTransitionTime: ts, reason: 'NotReady' }],
+      replicas: 0,
+    },
+  },
+  {
+    apiVersion: 'kafka.strimzi.io/v1beta2',
+    kind: 'KafkaBridge',
+    metadata: {
+      name: 'paused-bridge',
+      namespace: 'default',
+      creationTimestamp: ts,
+      uid: 'kb3',
+    },
+    spec: {
+      replicas: 0,
+      bootstrapServers: 'my-cluster-kafka-bootstrap:9092',
     },
   },
 ];

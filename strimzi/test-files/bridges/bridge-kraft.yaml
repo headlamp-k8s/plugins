@@ -1,0 +1,23 @@
+# HTTP bridge for the KRaft sample cluster (strimzi-demo-kraft).
+# Scale it from the bridge detail page in Headlamp.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaBridge
+metadata:
+  name: headlamp-demo-bridge
+  namespace: strimzi-headlamp-test
+spec:
+  replicas: 1
+  bootstrapServers: strimzi-demo-kraft-kafka-bootstrap:9092
+  http:
+    port: 8080
+    cors:
+      allowedOrigins:
+        - 'https://example.com'
+      allowedMethods:
+        - GET
+        - POST
+  producer:
+    config:
+      acks: all
+  consumer:
+    timeoutSeconds: 60

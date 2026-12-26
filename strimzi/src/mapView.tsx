@@ -17,21 +17,26 @@
 import { Icon } from '@iconify/react';
 import React, { useMemo } from 'react';
 import { GraphNode } from '@kinvolk/headlamp-plugin/lib/components/resourceMap/graph/graphModel';
+import { KafkaBridgeDetail } from './components/bridges/Detail';
 import { KafkaDetail } from './components/kafkas/Detail';
 import { KafkaConnectDetail } from './components/connects/Detail';
 import { KafkaConnectorDetail } from './components/connectors/Detail';
 import { KafkaTopicDetail } from './components/topics/Detail';
 import { KafkaUserDetail } from './components/users/Detail';
 import { Kafka } from './resources/kafka';
+import { KafkaBridge } from './resources/kafkaBridge';
 import { KafkaConnect } from './resources/kafkaConnect';
 import { KafkaConnector } from './resources/kafkaConnector';
 import { KafkaTopic } from './resources/kafkaTopic';
 import { KafkaUser } from './resources/kafkaUser';
+import { bootstrapClusterRef } from './utils/bridge';
 
 const STRIMZI_BLUE = 'rgb(0, 132, 255)';
 const CLUSTER_LABEL = 'strimzi.io/cluster';
 
-type KubeLike = { metadata: { uid: string; name: string; namespace?: string; labels?: Record<string, string> } };
+type KubeLike = {
+  metadata: { uid: string; name: string; namespace?: string; labels?: Record<string, string> };
+};
 
 const makeEdge = (from: KubeLike, to: KubeLike) => ({
   id: `${from.metadata.uid}-${to.metadata.uid}`,
@@ -62,7 +67,10 @@ function makeDetailsComponent(
  * to mark which cluster they target. We match on (label, namespace) because
  * cluster names are only unique within a namespace.
  */
-function findClusterByLabel<T extends KubeLike>(child: KubeLike, clusters: T[] | null): T | undefined {
+function findClusterByLabel<T extends KubeLike>(
+  child: KubeLike,
+  clusters: T[] | null
+): T | undefined {
   const clusterName = child.metadata.labels?.[CLUSTER_LABEL];
   if (!clusterName || !clusters) return undefined;
   return clusters.find(
@@ -70,11 +78,18 @@ function findClusterByLabel<T extends KubeLike>(child: KubeLike, clusters: T[] |
   );
 }
 
-const kafkaIcon = <Icon icon="mdi:server-network" width="100%" height="100%" color={STRIMZI_BLUE} />;
+const kafkaIcon = (
+  <Icon icon="mdi:server-network" width="100%" height="100%" color={STRIMZI_BLUE} />
+);
 const topicIcon = <Icon icon="mdi:file-tree" width="100%" height="100%" color={STRIMZI_BLUE} />;
 const userIcon = <Icon icon="mdi:account-key" width="100%" height="100%" color={STRIMZI_BLUE} />;
-const connectIcon = <Icon icon="mdi:transit-connection-variant" width="100%" height="100%" color={STRIMZI_BLUE} />;
-const connectorIcon = <Icon icon="mdi:swap-horizontal" width="100%" height="100%" color={STRIMZI_BLUE} />;
+const connectIcon = (
+  <Icon icon="mdi:transit-connection-variant" width="100%" height="100%" color={STRIMZI_BLUE} />
+);
+const connectorIcon = (
+  <Icon icon="mdi:swap-horizontal" width="100%" height="100%" color={STRIMZI_BLUE} />
+);
+const bridgeIcon = <Icon icon="mdi:bridge" width="100%" height="100%" color={STRIMZI_BLUE} />;
 
 /**
  * Strimzi 1.0+ retires the v1beta2 API and serves the CRDs as v1. The resource
@@ -208,6 +223,40 @@ const kafkaConnectorSource = {
   },
 };
 
+const kafkaBridgeSource = {
+  id: 'strimzi-kafka-bridges',
+  label: 'Kafka bridges',
+  icon: bridgeIcon,
+  useData() {
+    const [bridges] = KafkaBridge.useList();
+    const [kafkas] = Kafka.useList();
+    return useMemo(() => {
+      if (!bridges) return null;
+      const BridgeNodeDetails = makeDetailsComponent(KafkaBridgeDetail);
+      const nodes = bridges.map(b => ({
+        id: b.metadata.uid,
+        kubeObject: b,
+        weight: 1000,
+        detailsComponent: BridgeNodeDetails,
+      }));
+
+      const edges = bridges
+        .map(b => {
+          const ref = bootstrapClusterRef(b.bootstrapServers, b.metadata.namespace);
+          const cluster = ref
+            ? kafkas?.find(
+                k => k.metadata.name === ref.name && k.metadata.namespace === ref.namespace
+              )
+            : undefined;
+          return cluster ? makeEdge(b, cluster) : null;
+        })
+        .filter((e): e is NonNullable<typeof e> => e !== null);
+
+      return { nodes, edges };
+    }, [bridges, kafkas]);
+  },
+};
+
 export const strimziSource = {
   id: 'strimzi',
   label: 'Strimzi',
@@ -218,5 +267,6 @@ export const strimziSource = {
     kafkaUserSource,
     kafkaConnectSource,
     kafkaConnectorSource,
+    kafkaBridgeSource,
   ],
 };
