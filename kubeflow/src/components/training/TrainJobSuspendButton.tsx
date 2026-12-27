@@ -14,11 +14,9 @@
  * limitations under the License.
  */
 
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { clusterAction, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { ActionButton, ConfirmDialog } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { clusterAction } from '@kinvolk/headlamp-plugin/lib/redux/clusterActionSlice';
 import React from 'react';
-import { useDispatch } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { TrainJobClass } from '../../resources/trainJob';
 
@@ -27,7 +25,6 @@ import { TrainJobClass } from '../../resources/trainJob';
  */
 export function TrainJobSuspendButton({ item }: { item: TrainJobClass }) {
   const { t } = useTranslation('kubeflow');
-  const dispatch = useDispatch<any>();
   const location = useLocation();
   const [open, setOpen] = React.useState(false);
 
@@ -37,29 +34,27 @@ export function TrainJobSuspendButton({ item }: { item: TrainJobClass }) {
   const icon = item.suspended ? 'mdi:play-circle-outline' : 'mdi:pause-circle-outline';
 
   function handleConfirm() {
-    dispatch(
-      clusterAction(() => item.patch({ spec: { suspend: nextSuspendState } }), {
-        startMessage: t('kubeflow|{{label}} request sent for {{name}}...', {
-          label,
-          name: item.metadata.name,
-        }),
-        cancelledMessage: t('kubeflow|{{label}} cancelled for {{name}}.', {
-          label,
-          name: item.metadata.name,
-        }),
-        successMessage: t('kubeflow|{{label}} updated for {{name}}.', {
-          label,
-          name: item.metadata.name,
-        }),
-        errorMessage: t('kubeflow|Failed to {{verb}} {{name}}.', {
-          verb,
-          name: item.metadata.name,
-        }),
-        cancelUrl: location.pathname,
-        startUrl: location.pathname,
-        errorUrl: location.pathname,
-      })
-    );
+    clusterAction(() => item.patch({ spec: { suspend: nextSuspendState } }), {
+      startMessage: t('kubeflow|{{label}} request sent for {{name}}...', {
+        label,
+        name: item.metadata.name,
+      }),
+      cancelledMessage: t('kubeflow|{{label}} cancelled for {{name}}.', {
+        label,
+        name: item.metadata.name,
+      }),
+      successMessage: t('kubeflow|{{label}} updated for {{name}}.', {
+        label,
+        name: item.metadata.name,
+      }),
+      errorMessage: t('kubeflow|Failed to {{verb}} {{name}}.', {
+        verb,
+        name: item.metadata.name,
+      }),
+      cancelUrl: location.pathname,
+      startUrl: location.pathname,
+      errorUrl: location.pathname,
+    });
     setOpen(false);
   }
 
