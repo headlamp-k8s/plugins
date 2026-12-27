@@ -1,0 +1,48 @@
+# Users of strimzi-demo-zk: SCRAM, TLS, and SCRAM with ACL rules.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: zk-scram
+  labels:
+    strimzi.io/cluster: strimzi-demo-zk
+spec:
+  authentication:
+    type: scram-sha-512
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: zk-tls
+  labels:
+    strimzi.io/cluster: strimzi-demo-zk
+spec:
+  authentication:
+    type: tls
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: zk-acls
+  labels:
+    strimzi.io/cluster: strimzi-demo-zk
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: zk-basic
+          patternType: literal
+        operations:
+          - Read
+          - Write
+          - Describe
+      - resource:
+          type: group
+          name: zk-
+          patternType: prefix
+        operations:
+          - Read

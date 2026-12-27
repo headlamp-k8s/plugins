@@ -1,0 +1,26 @@
+# Topics of strimzi-demo-kraft.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: kraft-basic
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 7200000
+    compression.type: producer
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: kraft-many-partitions
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  partitions: 12
+  replicas: 1
+  config:
+    min.insync.replicas: 1

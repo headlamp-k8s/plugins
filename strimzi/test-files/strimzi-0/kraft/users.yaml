@@ -1,0 +1,48 @@
+# Users of strimzi-demo-kraft: SCRAM, TLS, and SCRAM with ACL rules.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: kraft-scram
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  authentication:
+    type: scram-sha-512
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: kraft-tls
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  authentication:
+    type: tls
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: kraft-acls
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: kraft-basic
+          patternType: literal
+        operations:
+          - Read
+          - Write
+          - Describe
+      - resource:
+          type: group
+          name: kraft-
+          patternType: prefix
+        operations:
+          - Read

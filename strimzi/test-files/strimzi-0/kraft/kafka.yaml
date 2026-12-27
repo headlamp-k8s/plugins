@@ -1,0 +1,55 @@
+# Strimzi 0.40 to 0.51 (API kafka.strimzi.io/v1beta2).
+# KRaft cluster strimzi-demo-kraft: one node, both controller and broker.
+#
+# The listeners use SCRAM-SHA-512 and mutual TLS, and simple authorization is
+# on, so the sample users and their ACL rules take effect. No Kafka version
+# is set: the operator uses its default.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: strimzi-demo-kraft
+  annotations:
+    # Needed by Strimzi 0.45 and earlier, ignored by later versions.
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+        authentication:
+          type: scram-sha-512
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: tls
+    authorization:
+      type: simple
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  labels:
+    strimzi.io/cluster: strimzi-demo-kraft
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: ephemeral
