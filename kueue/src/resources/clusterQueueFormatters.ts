@@ -400,7 +400,7 @@ export function renderFlavorFungibility(flavorFungibility?: FlavorFungibilityLik
     return '-';
   }
 
-  return [
+  const values = [
     flavorFungibility.whenCanBorrow
       ? `When can borrow: ${flavorFungibility.whenCanBorrow}`
       : undefined,
@@ -408,9 +408,9 @@ export function renderFlavorFungibility(flavorFungibility?: FlavorFungibilityLik
       ? `When can preempt: ${flavorFungibility.whenCanPreempt}`
       : undefined,
     flavorFungibility.preference ? `Preference: ${flavorFungibility.preference}` : undefined,
-  ]
-    .filter(Boolean)
-    .join('; ');
+  ].filter(Boolean);
+
+  return values.length > 0 ? values.join('; ') : '-';
 }
 
 /** Render ClusterQueue status usage or reservations grouped by flavor. */
