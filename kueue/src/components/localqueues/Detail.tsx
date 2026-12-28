@@ -14,12 +14,87 @@
  * limitations under the License.
  */
 
-import { ConditionsSection, DetailsGrid } from '@kinvolk/headlamp-plugin/lib/components/common';
+import {
+  ConditionsSection,
+  DetailsGrid,
+  SectionBox,
+  SimpleTable,
+} from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
-import { LocalQueue } from '../../resources/localQueue';
+import { LocalQueue, LocalQueueFlavorUsage } from '../../resources/localQueue';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
-import { renderClusterQueueLink } from '../common/KueueResourceLinks';
+import { renderClusterQueueLink, renderResourceFlavorLink } from '../common/KueueResourceLinks';
 import { RelatedWorkloadsSection } from '../common/RelatedResources';
+
+/** Flattened row rendered for status flavor reservations or flavor usage. */
+interface FlavorUsageRow {
+  /** ResourceFlavor name reported by LocalQueue status. */
+  flavor: string;
+  /** Resource name reported under the flavor. */
+  resource: string;
+  /** Total reserved or used quantity for the resource. */
+  total?: string | number;
+}
+
+/** Convert status flavor usage or reservation entries into table rows. */
+function getFlavorUsageRows(flavorUsage: LocalQueueFlavorUsage[] = []): FlavorUsageRow[] {
+  return flavorUsage.flatMap(flavor => {
+    if (!flavor.resources?.length) {
+      return [
+        {
+          flavor: flavor.name,
+          resource: '-',
+        },
+      ];
+    }
+
+    return flavor.resources.map(resource => ({
+      flavor: flavor.name,
+      resource: resource.name,
+      total: resource.total,
+    }));
+  });
+}
+
+/** Build the extra detail section for LocalQueue status flavor reservations or usage. */
+function getFlavorUsageSection(
+  title: string,
+  id: string,
+  flavorUsage?: LocalQueueFlavorUsage[],
+  cluster?: string
+) {
+  const rows = getFlavorUsageRows(flavorUsage);
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return {
+    id,
+    section: (
+      <SectionBox title={title}>
+        <SimpleTable
+          data={rows}
+          columns={[
+            {
+              label: 'ResourceFlavor',
+              getter: (row: FlavorUsageRow) =>
+                row.flavor === '-' ? '-' : renderResourceFlavorLink(row.flavor, cluster),
+            },
+            {
+              label: 'Resource',
+              getter: (row: FlavorUsageRow) => row.resource,
+            },
+            {
+              label: 'Total',
+              getter: (row: FlavorUsageRow) => row.total ?? '-',
+            },
+          ]}
+        />
+      </SectionBox>
+    ),
+  };
+}
 
 /** Build the standard Headlamp conditions section for LocalQueue status. */
 function getConditionsSection(localQueue: LocalQueue) {
@@ -83,6 +158,10 @@ export default function LocalQueueDetail(props: {
                   name: 'Status',
                   value: localQueue.statusDisplay,
                 },
+                {
+                  name: 'Fair Sharing',
+                  value: localQueue.fairSharingDisplay,
+                },
               ]
             : []
         }
@@ -90,6 +169,18 @@ export default function LocalQueueDetail(props: {
           localQueue
             ? [
                 getConditionsSection(localQueue),
+                getFlavorUsageSection(
+                  'Flavor Reservations',
+                  'flavor-reservations',
+                  localQueue.status.flavorsReservation,
+                  localQueue.cluster
+                ),
+                getFlavorUsageSection(
+                  'Flavor Usage',
+                  'flavor-usage',
+                  localQueue.status.flavorsUsage,
+                  localQueue.cluster
+                ),
                 {
                   id: 'related-workloads',
                   section: (
