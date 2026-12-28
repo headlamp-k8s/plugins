@@ -46,7 +46,7 @@ import {
 } from '@headlamp-k8s/ai-ui/providers/modelProviders';
 import { isTestModeCheck } from '@headlamp-k8s/ai-ui/testing/testMode';
 import { Icon } from '@iconify/react';
-import { runCommand, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { Headlamp, runCommand, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 
 // pluginRunCommand is injected as a scope variable by Headlamp's plugin runner.
 declare const pluginRunCommand: typeof runCommand;
@@ -408,7 +408,10 @@ export default function AIPrompt(props: {
   const isTestMode = isTestModeCheck() || pluginSettings?.testMode === true;
 
   // AKS Desktop ships its own agent, so Holmes is not offered there.
-  const holmesEnabled = React.useMemo(() => !isAksDesktopHost(), []);
+  const holmesEnabled = React.useMemo(
+    () => !isAksDesktopHost(Headlamp.prototype.getProductName()),
+    []
+  );
 
   // Agent mode state — default to chat mode; agent mode is only enabled
   // explicitly by the user or when Holmes is confirmed available.

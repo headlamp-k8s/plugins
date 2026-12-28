@@ -21,11 +21,12 @@ import {
 import { getSkillsConfig } from '@headlamp-k8s/ai-common/skills/config';
 import type { SkillSource } from '@headlamp-k8s/ai-common/skills/SkillLoader';
 import { isAksDesktopHost } from '@headlamp-k8s/ai-ui/mcp/host';
+import { Headlamp } from '@kinvolk/headlamp-plugin/lib';
 import { pluginStore } from '../pluginState';
 
 /** @returns Skill sources the current desktop host preconfigures. */
 function getBuiltinSourcesForHost(): SkillSource[] {
-  return isAksDesktopHost() ? [createAksSkillsSource()] : [];
+  return isAksDesktopHost(Headlamp.prototype.getProductName()) ? [createAksSkillsSource()] : [];
 }
 
 /** Preconfigures host-provided skill sources and keeps their pinned refs current. */

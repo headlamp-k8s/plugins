@@ -29,6 +29,15 @@ const store = vi.hoisted(() => {
   const data: Record<string, unknown> = {};
   return { data, update: vi.fn() };
 });
+const headlampHost = vi.hoisted(() => ({ productName: '' }));
+
+vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  Headlamp: {
+    prototype: {
+      getProductName: () => headlampHost.productName,
+    },
+  },
+}));
 
 vi.mock('../pluginState', () => ({
   pluginStore: { get: () => store.data, update: store.update },
@@ -37,6 +46,7 @@ vi.mock('../pluginState', () => ({
 import { seedBuiltinSkillSources } from './seedBuiltinSources';
 
 beforeEach(() => {
+  headlampHost.productName = '';
   store.data = {};
   store.update.mockReset().mockImplementation((patch: Record<string, unknown>) => {
     store.data = { ...store.data, ...patch };
@@ -46,7 +56,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function useAksDesktop(): void {
-  vi.stubGlobal('window', { desktopApi: { registerAKSCluster: vi.fn() } });
+  headlampHost.productName = 'AKS desktop';
+  vi.stubGlobal('window', { desktopApi: {} });
 }
 
 describe('seedBuiltinSkillSources', () => {
@@ -58,17 +69,15 @@ describe('seedBuiltinSkillSources', () => {
     expect(store.update).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    undefined,
-    {},
-    { desktopApi: {} },
-    { desktopApi: { registerAKSCluster: 'unsupported' } },
-  ])('does not seed skills on a non-AKS host: %j', host => {
-    vi.stubGlobal('window', host);
-    seedBuiltinSkillSources();
-    expect(store.update).not.toHaveBeenCalled();
-    expect(getSkillsConfig(store.data).sources).toEqual([]);
-  });
+  it.each([undefined, {}, { desktopApi: {} }])(
+    'does not seed skills on a non-AKS host: %j',
+    host => {
+      vi.stubGlobal('window', host);
+      seedBuiltinSkillSources();
+      expect(store.update).not.toHaveBeenCalled();
+      expect(getSkillsConfig(store.data).sources).toEqual([]);
+    }
+  );
 
   it.each([false, true])('preserves an existing Gadget source, customized=%s', customized => {
     useAksDesktop();

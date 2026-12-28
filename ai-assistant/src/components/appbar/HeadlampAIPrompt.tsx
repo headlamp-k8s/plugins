@@ -19,7 +19,7 @@ import { AiUiI18nProvider } from '@headlamp-k8s/ai-ui/AiUiI18nProvider';
 import AIAssistantToggle from '@headlamp-k8s/ai-ui/components/appbar/AIAssistantToggle';
 import { AI_ASSISTANT_ICON } from '@headlamp-k8s/ai-ui/icons/aiAssistantIcon';
 import { isAksDesktopHost } from '@headlamp-k8s/ai-ui/mcp/host';
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { Headlamp, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { useTheme } from '@mui/material/styles';
 import React from 'react';
@@ -61,7 +61,7 @@ export default function HeadlampAIPrompt() {
   const [isAgentAvailable, setIsAgentAvailable] = React.useState(false);
   React.useEffect(() => {
     let cancelled = false;
-    if (isAksDesktopHost()) {
+    if (isAksDesktopHost(Headlamp.prototype.getProductName())) {
       setIsAgentAvailable(false);
       return;
     }

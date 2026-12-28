@@ -14,25 +14,48 @@
  * limitations under the License.
  */
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { isAksDesktopHost } from './host';
 
 afterEach(() => {
-  delete window.desktopApi;
+  if (typeof window !== 'undefined') delete window.desktopApi;
+  vi.unstubAllGlobals();
 });
 
-it('detects AKS Desktop through the registerAKSCluster bridge', () => {
+it('detects AKS Desktop through its configured product name', () => {
+  window.desktopApi = {} as typeof window.desktopApi;
+  expect(isAksDesktopHost('AKS desktop')).toBe(true);
+});
+
+it('normalizes product-name casing and whitespace', () => {
+  window.desktopApi = {} as typeof window.desktopApi;
+  expect(isAksDesktopHost('  aks Desktop ')).toBe(true);
+});
+
+it('is false without a desktop bridge', () => {
+  expect(isAksDesktopHost('AKS desktop')).toBe(false);
+});
+
+it('is false for another desktop product', () => {
+  window.desktopApi = {} as unknown as typeof window.desktopApi;
+  expect(isAksDesktopHost('Headlamp')).toBe(false);
+});
+
+it('preserves the legacy no-argument marker fallback', () => {
   window.desktopApi = {
     registerAKSCluster: () => undefined,
   } as unknown as typeof window.desktopApi;
   expect(isAksDesktopHost()).toBe(true);
 });
 
-it('is false without a desktop bridge', () => {
+it('rejects an invalid legacy marker when no product name is supplied', () => {
+  window.desktopApi = {
+    registerAKSCluster: 'unsupported',
+  } as unknown as typeof window.desktopApi;
   expect(isAksDesktopHost()).toBe(false);
 });
 
-it('is false for desktop hosts that do not expose registerAKSCluster', () => {
-  window.desktopApi = {} as unknown as typeof window.desktopApi;
-  expect(isAksDesktopHost()).toBe(false);
+it('is false when window is unavailable', () => {
+  vi.stubGlobal('window', undefined);
+  expect(isAksDesktopHost('AKS desktop')).toBe(false);
 });

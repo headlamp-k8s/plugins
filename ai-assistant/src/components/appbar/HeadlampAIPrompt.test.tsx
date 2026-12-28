@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   checkHolmesAgentHealth: vi.fn(),
   getCluster: vi.fn(() => 'test-cluster'),
+  productName: { value: '' },
 }));
 
 vi.mock('@headlamp-k8s/ai-common/providers/savedConfigs', () => ({
@@ -36,6 +37,11 @@ vi.mock('@headlamp-k8s/ai-ui/components/appbar/AIAssistantToggle', () => ({
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  Headlamp: {
+    prototype: {
+      getProductName: () => mocks.productName.value,
+    },
+  },
   useTranslation: () => ({ t: (key: string) => key, i18n: {} }),
 }));
 
@@ -63,13 +69,13 @@ import HeadlampAIPrompt from './HeadlampAIPrompt';
 describe('HeadlampAIPrompt', () => {
   afterEach(() => {
     delete window.desktopApi;
+    mocks.productName.value = '';
     vi.clearAllMocks();
   });
 
   it('does not probe Holmes on AKS Desktop', () => {
-    window.desktopApi = {
-      registerAKSCluster: () => undefined,
-    } as unknown as typeof window.desktopApi;
+    window.desktopApi = {} as typeof window.desktopApi;
+    mocks.productName.value = 'AKS desktop';
 
     render(React.createElement(HeadlampAIPrompt));
 

@@ -178,6 +178,46 @@ Inspect pod status, recent events, and container logs before recommending a fix.
       fullPage: true,
     });
 
+    await page.evaluate(() => {
+      const headlamp = (
+        window as typeof window & {
+          pluginLib: {
+            Headlamp: { prototype: { getProductName: () => string } };
+          };
+          desktopApi?: unknown;
+          __originalProductName?: () => string;
+        }
+      );
+      headlamp.__originalProductName = headlamp.pluginLib.Headlamp.prototype.getProductName;
+      headlamp.pluginLib.Headlamp.prototype.getProductName = () => 'AKS desktop';
+      headlamp.desktopApi = {};
+    });
+    await page.getByRole('button', { name: 'AI Assistant' }).click();
+    await expect(page.getByRole('textbox', { name: 'Ask AI' })).toBeVisible();
+    await expect(page.getByLabel('Assistant mode')).toBeHidden();
+    await page
+      .getByRole('complementary', { name: 'AI Assistant panel' })
+      .getByRole('button', { name: 'Close' })
+      .click();
+    await page.evaluate(() => {
+      const headlamp = (
+        window as typeof window & {
+          pluginLib: {
+            Headlamp: { prototype: { getProductName: () => string } };
+          };
+          desktopApi?: unknown;
+          __originalProductName?: () => string;
+        }
+      );
+      if (headlamp.__originalProductName) {
+        headlamp.pluginLib.Headlamp.prototype.getProductName = headlamp.__originalProductName;
+      }
+      delete headlamp.__originalProductName;
+      delete headlamp.desktopApi;
+    });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeVisible();
+
     await page.getByRole('button', { name: 'AI Assistant' }).click();
     await expect(page.getByText('AI Assistant (preview)', { exact: true })).toBeVisible();
     await page.getByLabel('Assistant mode').click();

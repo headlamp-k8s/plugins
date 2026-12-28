@@ -17,13 +17,21 @@
 /**
  * Identifies which desktop distribution the plugin is running inside.
  *
- * Detection is feature based rather than name based: AKS Desktop is the only
- * host whose preload bridge exposes `registerAKSCluster`.
+ * Headlamp exposes the configured product name through its plugin API, so
+ * downstream hosts do not need vendor-specific preload markers.
  *
+ * `productName` is the preferred identity source. When omitted, the legacy
+ * preload marker remains available to callers using the previous helper API.
+ *
+ * @param productName - Name configured by the current Headlamp product.
  * @returns Whether the plugin is running inside AKS Desktop.
  */
-export function isAksDesktopHost(): boolean {
+export function isAksDesktopHost(productName?: string): boolean {
   if (typeof window === 'undefined') return false;
   const desktopApi = window.desktopApi as { registerAKSCluster?: unknown } | undefined;
-  return typeof desktopApi?.registerAKSCluster === 'function';
+  if (!desktopApi) return false;
+  if (productName !== undefined) {
+    return productName.trim().toLocaleLowerCase() === 'aks desktop';
+  }
+  return typeof desktopApi.registerAKSCluster === 'function';
 }
