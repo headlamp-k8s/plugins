@@ -29,6 +29,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import type { ComponentType, SVGProps } from 'react';
 import { PluginPackage } from './List';
 import PluginIcon from './plugin-icon.svg';
 
@@ -39,9 +40,16 @@ export interface PluginCardProps {
 export function PluginCard(props: PluginCardProps) {
   const { plugin } = props;
   const { t } = useTranslation();
+  const PluginIconAsset = PluginIcon as unknown as ComponentType<SVGProps<SVGSVGElement>> | string;
 
   return (
-    <Box maxWidth="30%" width="400px" m={1}>
+    <Box
+      sx={{
+        width: { xs: '100%', sm: 'calc(50% - 8px)', md: 'calc(33.333% - 10.667px)' },
+        minWidth: 0,
+        m: 0,
+      }}
+    >
       <Card
         sx={{
           height: '100%',
@@ -79,8 +87,20 @@ export function PluginCard(props: PluginCardProps) {
                 component="img"
                 alt={`${plugin.display_name || plugin.name} logo`}
               />
+            ) : typeof PluginIconAsset === 'string' ? (
+              <CardMedia
+                image={PluginIconAsset}
+                sx={{
+                  width: '60px',
+                  height: '60px',
+                  margin: '1rem',
+                  alignSelf: 'flex-start',
+                }}
+                component="img"
+                alt={`${plugin.display_name || plugin.name} logo`}
+              />
             ) : (
-              <PluginIcon
+              <PluginIconAsset
                 style={{
                   height: '60px',
                   width: '60px',
