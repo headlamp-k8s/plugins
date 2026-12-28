@@ -35,6 +35,7 @@ import {
 } from '../../resources/applicationStatus';
 import KubeVelaInstallGuard from '../common/KubeVelaInstallGuard';
 import { HealthLabel, PhaseLabel } from '../common/PhaseLabel';
+import RevisionsSection from '../revisions/RevisionsSection';
 import { AppliedResourceLink } from './AppliedResourceLink';
 
 function ComponentsSection(props: { app: Application }) {
@@ -166,6 +167,7 @@ export default function ApplicationDetail() {
                     <AppliedResourcesSection resources={app.status.appliedResources ?? []} />
                   ),
                 },
+                { id: 'kubevela-revisions', section: <RevisionsSection app={app} /> },
                 {
                   id: 'kubevela-conditions',
                   section: <ConditionsSection resource={app.jsonData} />,

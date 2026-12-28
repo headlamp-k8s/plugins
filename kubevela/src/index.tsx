@@ -19,7 +19,9 @@ import ApplicationDetail from './components/applications/Detail';
 import ApplicationList from './components/applications/List';
 import DefinitionDetail from './components/definitions/Detail';
 import DefinitionList from './components/definitions/List';
+import ApplicationRevisionDetail from './components/revisions/Detail';
 import { Application } from './resources/application';
+import { ApplicationRevision } from './resources/applicationRevision';
 import { DEFINITION_KINDS } from './resources/definition';
 
 const APPLICATIONS_PATH = '/kubevela/applications';
@@ -54,6 +56,14 @@ registerRoute({
   name: Application.detailsRoute,
   exact: true,
   component: () => <ApplicationDetail />,
+});
+
+registerRoute({
+  path: '/kubevela/applicationrevisions/:namespace/:name',
+  sidebar: 'kubevela-applications',
+  name: ApplicationRevision.detailsRoute,
+  exact: true,
+  component: () => <ApplicationRevisionDetail />,
 });
 
 registerSidebarEntry({
