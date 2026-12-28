@@ -17,9 +17,13 @@
 import { registerRoute, registerSidebarEntry } from '@kinvolk/headlamp-plugin/lib';
 import ApplicationDetail from './components/applications/Detail';
 import ApplicationList from './components/applications/List';
+import DefinitionDetail from './components/definitions/Detail';
+import DefinitionList from './components/definitions/List';
 import { Application } from './resources/application';
+import { DEFINITION_KINDS } from './resources/definition';
 
 const APPLICATIONS_PATH = '/kubevela/applications';
+const DEFINITIONS_PATH = '/kubevela/definitions';
 
 registerSidebarEntry({
   parent: null,
@@ -50,4 +54,29 @@ registerRoute({
   name: Application.detailsRoute,
   exact: true,
   component: () => <ApplicationDetail />,
+});
+
+registerSidebarEntry({
+  parent: 'kubevela',
+  name: 'kubevela-definitions',
+  label: 'Definitions',
+  url: DEFINITIONS_PATH,
+});
+
+registerRoute({
+  path: DEFINITIONS_PATH,
+  sidebar: 'kubevela-definitions',
+  name: 'kubevela-definitions',
+  exact: true,
+  component: () => <DefinitionList />,
+});
+
+DEFINITION_KINDS.forEach(kind => {
+  registerRoute({
+    path: `${DEFINITIONS_PATH}/${kind.path}/:namespace/:name`,
+    sidebar: 'kubevela-definitions',
+    name: kind.resourceClass.detailsRoute,
+    exact: true,
+    component: () => <DefinitionDetail kind={kind} />,
+  });
 });

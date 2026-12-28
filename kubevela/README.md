@@ -10,19 +10,26 @@ View [KubeVela](https://kubevela.io) Applications in Headlamp.
   traits; the workflow steps with their phase and duration (including step
   groups and `forEach` steps); the resources the Application applied, linked to
   their Headlamp pages; and the Application's conditions.
+- **Definitions:** the component, trait, policy and workflow step definitions
+  in the cluster, each on its own tab, with their description, workload,
+  the workloads a trait applies to, or a workflow step's category.
+- **Definition details:** the kind-specific fields, the CUE template, and the
+  Applications that use the definition. An Application in a namespace with its
+  own copy of a definition is matched to that copy, as KubeVela does.
 - A message instead of an empty list when KubeVela is not installed in the
   cluster.
 
-The plugin reads `applications.core.oam.dev` with the connected user's
-Kubernetes permissions.
+The plugin reads Applications and definitions in `core.oam.dev` with the
+connected user's Kubernetes permissions.
 
 ## Known limitations
 
-- Only Applications are shown. Definitions, ApplicationRevisions and
-  standalone WorkflowRuns are not.
+- ApplicationRevisions and standalone WorkflowRuns are not shown yet.
+- "Used by" only counts types named in an Application's spec, not the default
+  workflow steps KubeVela adds when an Application has no workflow.
 - Applied resources are linked only when they are on the local cluster and of
   a kind Headlamp has a page for. Others are listed by name.
-- Tested with KubeVela 1.11 on a single cluster.
+- Tested with KubeVela 1.11 and 1.12 on a single cluster.
 
 ## Try it
 
