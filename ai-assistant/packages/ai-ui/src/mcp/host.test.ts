@@ -27,9 +27,24 @@ it('detects AKS Desktop through its configured product name', () => {
   expect(isAksDesktopHost('AKS desktop')).toBe(true);
 });
 
-it('normalizes product-name casing and whitespace', () => {
+it.each(['  aks Desktop ', 'AKS-Desktop', 'AKS - Desktop'])(
+  'normalizes product-name casing and separators: %s',
+  productName => {
+    window.desktopApi = {} as typeof window.desktopApi;
+    expect(isAksDesktopHost(productName)).toBe(true);
+  }
+);
+
+it('preserves the legacy marker fallback when a product name is supplied', () => {
+  window.desktopApi = {
+    registerAKSCluster: () => undefined,
+  } as unknown as typeof window.desktopApi;
+  expect(isAksDesktopHost('Headlamp')).toBe(true);
+});
+
+it('rejects invalid product-name separators', () => {
   window.desktopApi = {} as typeof window.desktopApi;
-  expect(isAksDesktopHost('  aks Desktop ')).toBe(true);
+  expect(isAksDesktopHost('AKS_Desktop')).toBe(false);
 });
 
 it('is false without a desktop bridge', () => {

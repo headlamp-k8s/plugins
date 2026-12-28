@@ -26,6 +26,77 @@ test.describe.serial('AI Assistant on KWOK', () => {
     fs.mkdirSync(screenshotsDir, { recursive: true });
   });
 
+  test('seeds AKS skills during plugin startup', async ({ page }) => {
+    await page.addInitScript(() => {
+      const headlamp = window as typeof window & {
+        desktopApi?: unknown;
+        pluginLib?: {
+          Headlamp: { prototype: { getProductName: () => string } };
+        };
+      };
+      headlamp.desktopApi = {
+        receive: (channel: string, callback: (value: unknown) => void) => {
+          if (channel === 'plugin-permission-secrets') callback({});
+          return () => undefined;
+        },
+        send: () => undefined,
+      };
+
+      let pluginLib = headlamp.pluginLib;
+      Object.defineProperty(headlamp, 'pluginLib', {
+        configurable: true,
+        get: () => pluginLib,
+        set: value => {
+          pluginLib = value;
+          if (pluginLib?.Headlamp) {
+            pluginLib.Headlamp.prototype.getProductName = () => 'AKS-Desktop';
+          }
+        },
+      });
+    });
+
+    await page.goto('/c/main/nodes');
+    const tokenLogin = page.getByRole('button', { name: 'Use A Token' });
+    if (await tokenLogin.isVisible()) {
+      const token = process.env.HEADLAMP_TOKEN;
+      expect(
+        token,
+        'HEADLAMP_TOKEN must be set when Headlamp requires authentication'
+      ).toBeTruthy();
+      await tokenLogin.click();
+      await page.getByRole('textbox', { name: 'ID token' }).fill(token!);
+      await page.getByRole('button', { name: 'Authenticate' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeVisible();
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const configs = JSON.parse(localStorage.getItem('pluginConfigs') || '{}');
+            const config = configs['@headlamp-k8s/ai-assistant'];
+            const seeded = config?.skills?.sources?.some(
+              (source: { url?: string; path?: string; ref?: string }) =>
+                source.url === 'https://github.com/microsoft/azure-skills' &&
+                source.path === 'skills/azure-kubernetes' &&
+                Boolean(source.ref)
+            );
+            const headlamp = window as typeof window & {
+              desktopApi?: unknown;
+            };
+            return {
+              desktopBridgePresent: Boolean(headlamp.desktopApi),
+              seeded: Boolean(seeded),
+            };
+          }),
+        { timeout: 60_000 }
+      )
+      .toEqual({
+        desktopBridgePresent: true,
+        seeded: true,
+      });
+  });
+
   test('covers the main assistant scenarios', async ({ page }) => {
     await page.goto('/c/main/nodes');
 
@@ -179,15 +250,13 @@ Inspect pod status, recent events, and container logs before recommending a fix.
     });
 
     await page.evaluate(() => {
-      const headlamp = (
-        window as typeof window & {
-          pluginLib: {
-            Headlamp: { prototype: { getProductName: () => string } };
-          };
-          desktopApi?: unknown;
-          __originalProductName?: () => string;
-        }
-      );
+      const headlamp = window as typeof window & {
+        pluginLib: {
+          Headlamp: { prototype: { getProductName: () => string } };
+        };
+        desktopApi?: unknown;
+        __originalProductName?: () => string;
+      };
       headlamp.__originalProductName = headlamp.pluginLib.Headlamp.prototype.getProductName;
       headlamp.pluginLib.Headlamp.prototype.getProductName = () => 'AKS desktop';
       headlamp.desktopApi = {};
@@ -200,15 +269,13 @@ Inspect pod status, recent events, and container logs before recommending a fix.
       .getByRole('button', { name: 'Close' })
       .click();
     await page.evaluate(() => {
-      const headlamp = (
-        window as typeof window & {
-          pluginLib: {
-            Headlamp: { prototype: { getProductName: () => string } };
-          };
-          desktopApi?: unknown;
-          __originalProductName?: () => string;
-        }
-      );
+      const headlamp = window as typeof window & {
+        pluginLib: {
+          Headlamp: { prototype: { getProductName: () => string } };
+        };
+        desktopApi?: unknown;
+        __originalProductName?: () => string;
+      };
       if (headlamp.__originalProductName) {
         headlamp.pluginLib.Headlamp.prototype.getProductName = headlamp.__originalProductName;
       }

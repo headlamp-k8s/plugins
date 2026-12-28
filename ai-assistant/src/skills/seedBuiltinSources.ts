@@ -15,27 +15,33 @@
  */
 
 import {
+  type BuiltinSkillSourceState,
   createAksSkillsSource,
   reconcileBuiltinSkillSources,
 } from '@headlamp-k8s/ai-common/skills/builtinSources';
-import { getSkillsConfig } from '@headlamp-k8s/ai-common/skills/config';
+import { getSkillsConfig, getSkillSourceIdentity } from '@headlamp-k8s/ai-common/skills/config';
 import type { SkillSource } from '@headlamp-k8s/ai-common/skills/SkillLoader';
 import { isAksDesktopHost } from '@headlamp-k8s/ai-ui/mcp/host';
 import { Headlamp } from '@kinvolk/headlamp-plugin/lib';
 import { pluginStore } from '../pluginState';
 
 /** @returns Skill sources the current desktop host preconfigures. */
-function getBuiltinSourcesForHost(): SkillSource[] {
-  return isAksDesktopHost(Headlamp.prototype.getProductName()) ? [createAksSkillsSource()] : [];
+function getBuiltinSourcesForHost(
+  previouslySeeded: BuiltinSkillSourceState | undefined
+): SkillSource[] {
+  const source = createAksSkillsSource();
+  const aksHost = isAksDesktopHost(Headlamp.prototype.getProductName());
+  if (!aksHost && !previouslySeeded?.[getSkillSourceIdentity(source)]) return [];
+  return [source];
 }
 
 /** Preconfigures host-provided skill sources and keeps their pinned refs current. */
 export function seedBuiltinSkillSources(): void {
-  const builtinSources = getBuiltinSourcesForHost();
-  if (builtinSources.length === 0) return;
-
   try {
     const stored = pluginStore.get();
+    const builtinSources = getBuiltinSourcesForHost(stored?.seededBuiltinSkillSources);
+    if (builtinSources.length === 0) return;
+
     const result = reconcileBuiltinSkillSources(
       getSkillsConfig(stored),
       builtinSources,
