@@ -28,7 +28,8 @@
     ]
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "^0.14.0",
+    "@iconify/icons-mdi": "^1.2.48",
+    "@kinvolk/headlamp-plugin": "^0.15.0-alpha.2",
     "@tanstack/react-query": "^5.51.24"
   },
   "license": "Apache-2.0",
@@ -37,5 +38,17 @@
       "en"
     ],
     "fallbackLng": "en"
+  },
+  "overrides": {
+    "@babel/core@^7.0.0": "7.29.17",
+    "@babel/helpers@^7.0.0": "7.29.17",
+    "crypto-browserify": "npm:dry-uninstall",
+    "typescript": "5.6.2",
+    "vitest": "^5.0.4",
+    "@vitest/coverage-istanbul": "^5.0.4",
+    "webpack-dev-middleware": "^7.4.6",
+    "i18next": "^26.3.4",
+    "css-what": "^8.1.0",
+    "@joshwooding/vite-plugin-react-docgen-typescript": "^0.9.1"
   }
 }
