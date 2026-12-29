@@ -67,10 +67,23 @@ To check the plugin without injecting a fault, use an existing experiment with t
 
 ## Screenshots
 
-These screenshots show Headlamp connected to a Kubernetes API fixture.
+These screenshots show Headlamp connected to a local kind cluster running Chaos Mesh 2.8.8.
+Three experiments ran against disposable workloads in the `mesh-demo` namespace.
 
 ![Experiment list with phase, action, target, and duration](screenshots/experiments.png)
 
-![PodChaos details with injection, recovery, and Kubernetes events](screenshots/detail.png)
+During the checkout outage, Chaos Mesh recorded one successful injection.
+
+![PodChaos while the checkout pod was unavailable](screenshots/injected.png)
+
+After recovery, the same record shows both operations and the related Kubernetes events.
+
+![PodChaos injection and recovery history](screenshots/detail.png)
+
+The pod page distinguishes the recorded outage from a schedule that could select the same pod.
 
 ![Pod details showing recorded targets and selector matches](screenshots/pod.png)
+
+The worker workflow ran a warm-up step followed by a short CPU stress test.
+
+![Completed workflow with templates, deadlines, and events](screenshots/workflow.png)
