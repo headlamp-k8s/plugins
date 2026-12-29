@@ -19,11 +19,13 @@ import type { GraphNode } from '@kinvolk/headlamp-plugin/lib/components/resource
 import type { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 import { ComponentType, useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import AdmissionCheckDetail from '../components/admissionchecks/Detail';
 import ClusterQueueDetail from '../components/clusterqueues/Detail';
 import CohortDetail from '../components/cohorts/Detail';
 import LocalQueueDetail from '../components/localqueues/Detail';
 import ResourceFlavorDetail from '../components/resourceflavors/Detail';
 import WorkloadDetail from '../components/workloads/Detail';
+import { AdmissionCheck } from '../resources/admissionCheck';
 import { ClusterQueue } from '../resources/clusterQueue';
 import { Cohort } from '../resources/cohort';
 import { LocalQueue } from '../resources/localQueue';
@@ -71,6 +73,7 @@ const localQueueDetails = makeNodeDetails(LocalQueueDetail);
 const clusterQueueDetails = makeNodeDetails(ClusterQueueDetail);
 const cohortDetails = makeNodeDetails(CohortDetail);
 const resourceFlavorDetails = makeNodeDetails(ResourceFlavorDetail);
+const admissionCheckDetails = makeNodeDetails(AdmissionCheckDetail);
 
 const workloadSource = {
   id: 'kueue-workloads',
@@ -133,6 +136,7 @@ const clusterQueueSource = {
     const [clusterQueues] = ClusterQueue.useList();
     const [cohorts] = Cohort.useList();
     const [resourceFlavors] = ResourceFlavor.useList();
+    const [admissionChecks] = AdmissionCheck.useList();
 
     return useMemo(() => {
       if (!clusterQueues) {
@@ -150,9 +154,15 @@ const clusterQueueSource = {
             resourceFlavors ?? [],
             clusterQueue => clusterQueue.referencedFlavorNames
           ),
+          ...getReferenceEdges(
+            clusterQueues,
+            admissionChecks ?? [],
+            clusterQueue =>
+              clusterQueue.admissionChecksStrategy.admissionChecks?.map(check => check.name) ?? []
+          ),
         ],
       };
-    }, [clusterQueues, cohorts, resourceFlavors]);
+    }, [clusterQueues, cohorts, resourceFlavors, admissionChecks]);
   },
 };
 
@@ -193,6 +203,23 @@ const resourceFlavorSource = {
   },
 };
 
+const admissionCheckSource = {
+  id: 'kueue-admissionchecks',
+  label: 'AdmissionChecks',
+  icon: kueueMapIcon,
+  useData() {
+    const [admissionChecks] = AdmissionCheck.useList();
+
+    return useMemo(() => {
+      if (!admissionChecks) {
+        return null;
+      }
+
+      return { nodes: makeNodes(admissionChecks, admissionCheckDetails) };
+    }, [admissionChecks]);
+  },
+};
+
 export const kueueMapSource = {
   id: 'kueue',
   label: 'Kueue',
@@ -203,5 +230,6 @@ export const kueueMapSource = {
     clusterQueueSource,
     cohortSource,
     resourceFlavorSource,
+    admissionCheckSource,
   ],
 };

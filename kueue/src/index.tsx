@@ -263,7 +263,16 @@ registerResourceTableColumnsProcessor({
 
 registerMapSource(kueueMapSource);
 registerKubeObjectGlance({ id: 'kueue-glance', component: KueueGlance });
-['Workload', 'LocalQueue', 'ClusterQueue', 'Cohort', 'ResourceFlavor'].forEach(kind =>
+[
+  'Workload',
+  'LocalQueue',
+  'ClusterQueue',
+  'Cohort',
+  'ResourceFlavor',
+  'AdmissionCheck',
+  'MultiKueueConfig',
+  'ProvisioningRequestConfig',
+].forEach(kind =>
   registerKindIcon(
     kind,
     { icon: <Icon icon={kueueIconName} width="70%" height="70%" /> },
