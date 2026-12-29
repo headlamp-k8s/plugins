@@ -17,16 +17,15 @@
 import flaskOutline from '@iconify/icons-mdi/flask-outline';
 import {
   DefaultDetailsViewSection,
-  K8s,
-  registerAppBarAction,
   registerDetailsViewSectionsProcessor,
   registerRoute,
   registerSidebarEntry,
   registerSidebarEntryFilter,
+  Router,
   Utils,
 } from '@kinvolk/headlamp-plugin/lib';
-import { useEffect } from 'react';
-import { useDiscovery } from './discovery';
+import { matchPath } from 'react-router-dom';
+import { onDiscoveryChange, sidebarInstalled } from './discovery';
 import { ExperimentDetail } from './ExperimentDetail';
 import { ExperimentList } from './ExperimentList';
 import { workloadKinds } from './matching';
@@ -41,22 +40,13 @@ const root = {
   url: listPath,
 };
 
-// Sidebar filters are synchronous. Keep discovery mounted outside the routes
-// so first-time visitors can find the plugin and cluster switches refresh it.
-let visibleFor = '';
+// Resolve the full cluster group even when the mobile app bar is collapsed.
+onDiscoveryChange(() => registerSidebarEntry(root));
 registerSidebarEntryFilter(entry => {
   if (entry.name !== root.name && entry.parent !== root.name) return entry;
-  return visibleFor && visibleFor === Utils.getCluster() ? entry : null;
-});
-registerAppBarAction(function ChaosMeshDiscovery() {
-  const clusters = K8s.useSelectedClusters();
-  const { installed } = useDiscovery(clusters);
-  const active = installed ? clusters[0] : '';
-  useEffect(() => {
-    visibleFor = active;
-    registerSidebarEntry(root);
-  }, [active]);
-  return null;
+  const route = Router.createRouteURL(listRoute);
+  const match = matchPath<{ cluster: string }>(route, Utils.getClusterPrefixedPath());
+  return match && sidebarInstalled(match.params.cluster.split('+')) ? entry : null;
 });
 registerSidebarEntry(root);
 registerSidebarEntry({ parent: root.name, name: listRoute, label: 'Experiments', url: listPath });

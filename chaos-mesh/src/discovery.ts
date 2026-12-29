@@ -35,19 +35,43 @@ async function discover(cluster: string) {
   }
 }
 
+function queryFor(cluster: string) {
+  return {
+    queryKey: [apiVersion, cluster],
+    queryFn: () => discover(cluster),
+    staleTime: 30000,
+    refetchInterval: 60000,
+    retry: false,
+  };
+}
+
+// Sidebar filters are synchronous. Share the page queries and defer requests
+// until after render. Throttle errors too, including denied API discovery.
+export function sidebarInstalled(clusters: string[]) {
+  let installed = false;
+  for (const cluster of clusters) {
+    const query = queryFor(cluster);
+    const state = client.getQueryState<ResourceName[]>(query.queryKey);
+    if (
+      !state ||
+      (state.fetchStatus === 'idle' &&
+        Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >= query.staleTime)
+    ) {
+      queueMicrotask(() => void client.prefetchQuery(query));
+    }
+    if (state?.status === 'success' && state.data?.length) installed = true;
+  }
+  return installed;
+}
+
+export function onDiscoveryChange(refresh: () => void) {
+  return client.getQueryCache().subscribe(event => {
+    if (event.type === 'updated' && ['success', 'error'].includes(event.action.type)) refresh();
+  });
+}
+
 export function useDiscovery(clusters: string[]) {
-  const results = useQueries(
-    {
-      queries: clusters.map(cluster => ({
-        queryKey: [apiVersion, cluster],
-        queryFn: () => discover(cluster),
-        staleTime: 30000,
-        refetchInterval: 60000,
-        retry: false,
-      })),
-    },
-    client
-  );
+  const results = useQueries({ queries: clusters.map(queryFor) }, client);
   return {
     loading: results.some(result => result.isPending),
     unavailable: clusters.filter((_, i) => results[i].isError),

@@ -32,13 +32,13 @@ const host = vi.hoisted(() => ({
   ) => { id: string }[],
   request: vi.fn(),
   filter: undefined as (entry: Entry) => Entry | null,
-  observer: undefined as ComponentType,
   routes: new Map<string, ComponentType>(),
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ApiProxy: { request: host.request },
-  Utils: { getCluster: () => host.cluster },
+  Router: { createRouteURL: () => '/c/' + host.cluster + '/chaos-mesh/experiments' },
+  Utils: { getClusterPrefixedPath: () => '/c/:cluster' },
   K8s: {
     cluster: { KubeObject: class {} },
     useCluster: () => host.cluster,
@@ -51,9 +51,6 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   },
   registerSidebarEntryFilter: (filter: typeof host.filter) => {
     host.filter = filter;
-  },
-  registerAppBarAction: (action: ComponentType) => {
-    host.observer = action;
   },
   registerRoute: ({ path, component }: { path: string; component: ComponentType }) =>
     host.routes.set(path, component),
@@ -74,7 +71,10 @@ vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
     </div>
   ),
 }));
-vi.mock('react-router-dom', () => ({ useParams: () => ({ namespace: 'shop', name: 'delay' }) }));
+vi.mock('react-router-dom', async importOriginal => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useParams: () => ({ namespace: 'shop', name: 'delay' }),
+}));
 
 afterEach(cleanup);
 
@@ -88,12 +88,10 @@ it('gates sidebar and direct links on the active cluster and the exact kind', as
   host.request.mockResolvedValueOnce({
     resources: [{ name: 'networkchaos', kind: 'NetworkChaos', namespaced: true }],
   });
-  const Observer = host.observer;
   const Network = host.routes.get('/chaos-mesh/experiments/networkchaos/:namespace/:name');
   const Pod = host.routes.get('/chaos-mesh/experiments/podchaos/:namespace/:name');
   const view = render(
     <>
-      <Observer />
       <Network />
       <Pod />
     </>
@@ -106,16 +104,29 @@ it('gates sidebar and direct links on the active cluster and the exact kind', as
 
   host.cluster = 'vanilla';
   host.request.mockRejectedValueOnce({ status: 404 });
-  view.rerender(
-    <>
-      <Observer />
-      <Network />
-    </>
-  );
+  view.rerender(<Network />);
   expect(host.filter(root)).toBeNull();
   await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
   expect(screen.queryByText('NetworkChaos read only')).toBeNull();
   expect(host.filter(child)).toBeNull();
+});
+
+it('discovers a cluster group from the sidebar alone and hides it on a switch', async () => {
+  const root = { name: 'chaos-mesh' };
+  host.cluster = 'empty+installed';
+  host.request
+    .mockClear()
+    .mockRejectedValueOnce({ status: 404 })
+    .mockResolvedValueOnce({
+      resources: [{ name: 'podchaos', kind: 'PodChaos', namespaced: true }],
+    });
+  expect(host.filter({ name: 'nodes' })).toEqual({ name: 'nodes' });
+  expect(host.request).not.toHaveBeenCalled();
+  expect(host.filter(root)).toBeNull();
+  await waitFor(() => expect(host.filter(root)).toBe(root));
+  host.cluster = 'empty';
+  expect(host.filter(root)).toBeNull();
+  expect(host.request.mock.calls.map(call => call[1].cluster)).toEqual(['empty', 'installed']);
 });
 
 it.each(['Pod', 'Deployment', 'StatefulSet', 'Namespace'])(
