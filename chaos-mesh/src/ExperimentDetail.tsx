@@ -27,16 +27,16 @@ import {
 import { Alert, Box, Stack, Typography } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { useDiscovery } from './discovery';
-import { ExperimentRecord } from './experiments';
+import { describeExperiment, ExperimentRecord } from './experiments';
 import { Phase } from './Phase';
 import { ExperimentResource, resources } from './resources';
 
-function TargetRecords({ item }: { item: ExperimentResource }) {
+function TargetRecords({ records, cluster }: { records: ExperimentRecord[]; cluster: string }) {
   const { t } = useTranslation();
   return (
     <SectionBox title={t('Targeted pods')}>
       <SimpleTable
-        data={item.summary.records}
+        data={records}
         emptyMessage={t('The controller has not reported any target records.')}
         columns={[
           {
@@ -44,11 +44,7 @@ function TargetRecords({ item }: { item: ExperimentResource }) {
             gridTemplate: 2,
             getter: ({ id, namespace, pod }: ExperimentRecord) =>
               pod && namespace ? (
-                <Link
-                  routeName="pod"
-                  activeCluster={item.cluster}
-                  params={{ namespace, name: pod }}
-                >
+                <Link routeName="pod" activeCluster={cluster} params={{ namespace, name: pod }}>
                   {id}
                 </Link>
               ) : (
@@ -95,13 +91,22 @@ function TargetRecords({ item }: { item: ExperimentResource }) {
 function RelatedEvents({ item }: { item: ExperimentResource }) {
   const { t } = useTranslation();
   // Names are reusable. Keep the history of a deleted experiment out of its replacement.
-  const [events, error] = K8s.event.default.useList({
+  const {
+    items: events,
+    error,
+    watchErrors,
+  } = K8s.event.default.useList({
     cluster: item.cluster,
     namespace: item.metadata.namespace,
     fieldSelector: `involvedObject.uid=${item.metadata.uid}`,
   });
   return (
     <SectionBox title={t('Events')}>
+      {!!watchErrors?.length && (
+        <Alert severity="warning">
+          {t('Event updates are unavailable. Showing the last known events.')}
+        </Alert>
+      )}
       {error ? (
         <Alert severity="warning">
           {t('Could not list events for this experiment. Check access to events in its namespace.')}
@@ -128,11 +133,11 @@ function RelatedEvents({ item }: { item: ExperimentResource }) {
 }
 
 export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[number] }) {
-  const { t } = useTranslation();
+  const { t, ready } = useTranslation();
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
   const cluster = K8s.useCluster();
   const discovery = useDiscovery(cluster ? [cluster] : []);
-  if (discovery.loading) return <Loader title="" />;
+  if (!ready || discovery.loading) return <Loader title="" />;
   if (discovery.unavailable.length) {
     return (
       <Alert severity="warning">
@@ -156,14 +161,21 @@ export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[nu
       noDefaultActions
       extraInfo={item => {
         if (!item) return [];
-        const { phase, action, duration, targets } = item.summary;
+        // DetailsGrid may reuse an object from Headlamp's generic CRD
+        // viewer. Only the Kubernetes payload is shared between both views.
+        const { phase, action, duration, targets, workflow } = describeExperiment(item.jsonData);
         const { spec, status } = item.jsonData;
         return [
           { name: t('Phase'), value: <Phase phase={phase} /> },
-          { name: spec.entry ? t('Entry template') : t('Action'), value: action },
-          { name: spec.entry ? t('Deadline') : t('Duration'), value: duration },
+          { name: workflow ? t('Entry template') : t('Action'), value: action },
+          { name: workflow ? t('Deadline') : t('Duration'), value: duration },
           { name: t('Schedule'), value: spec.schedule, hide: !spec.schedule },
           { name: t('Scheduled kind'), value: spec.type, hide: !spec.schedule },
+          {
+            name: t('Last scheduled'),
+            value: status?.time && <DateLabel date={status.time} />,
+            hide: !status?.time,
+          },
           {
             name: t('Started'),
             value: status?.startTime && <DateLabel date={status.startTime} />,
@@ -182,7 +194,8 @@ export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[nu
                 {status?.active?.map(ref => {
                   const child = resources.find(r => r.kind === (ref.kind || spec.type));
                   const ns = ref.namespace || namespace;
-                  if (!ref.name || !child) return ref.name;
+                  if (!ref.name || !child || !discovery.clustersFor(child.apiName).length)
+                    return ref.name;
                   return (
                     <Link
                       key={ns + '/' + ref.name}
@@ -214,37 +227,46 @@ export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[nu
           })),
         ];
       }}
-      extraSections={item =>
-        item && [
+      extraSections={item => {
+        if (!item) return [];
+        const { records, workflow } = describeExperiment(item.jsonData);
+        return [
           {
             id: 'chaos-mesh-records',
             section:
               item.kind !== 'Schedule' && item.kind !== 'Workflow' ? (
-                <TargetRecords item={item} />
+                <TargetRecords records={records} cluster={item.cluster} />
               ) : null,
           },
           {
             id: 'chaos-mesh-templates',
-            section: item.jsonData.spec.templates?.length ? (
+            section: workflow?.templates?.length ? (
               <SectionBox title={t('Workflow templates')}>
                 <SimpleTable
-                  data={item.jsonData.spec.templates}
+                  data={workflow.templates}
                   columns={[
                     { label: t('Name'), datum: 'name' },
                     { label: t('Type'), datum: 'templateType' },
                     { label: t('Deadline'), getter: template => template.deadline || '—' },
                     {
                       label: t('Children'),
-                      getter: template => template.children?.join(', ') || '—',
+                      getter: template =>
+                        [
+                          ...(template.children ?? []),
+                          ...(template.conditionalBranches ?? []).map(branch => branch.target),
+                        ].join(', ') || '—',
                     },
                   ]}
                 />
               </SectionBox>
             ) : null,
           },
-          { id: 'chaos-mesh-events', section: <RelatedEvents item={item} /> },
-        ]
-      }
+          {
+            id: 'chaos-mesh-events',
+            section: item.metadata.uid ? <RelatedEvents item={item} /> : null,
+          },
+        ];
+      }}
     />
   );
 }

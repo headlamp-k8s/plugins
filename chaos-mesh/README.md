@@ -25,9 +25,10 @@ An experiment can target a different namespace from the one where it was created
 | Selector match | The selector includes the namespace, pod, or pod template. Selection modes such as `one` can limit which candidates receive a fault. |
 
 The plugin checks pod ownership using controller UIDs, following ReplicaSets for Deployments.
-It cannot attribute a deleted pod to a controller from its name alone. Selectors that require
-node labels need a target record to confirm a pod match. Remote cluster targets stay visible
-in experiment details without linking to local pods.
+It cannot attribute a deleted pod to a controller from its name alone. When a selector
+requires node labels, the plugin checks the nodes on the workload's cluster. If that read
+fails, recorded targets and matches by node name remain available. Remote targets stay
+visible in experiment details without linking to local pods.
 
 ## Kubernetes access
 
@@ -39,6 +40,7 @@ CustomResourceDefinitions. Grant the following permissions for the views you use
 | Supported `chaos-mesh.org` resources | `get`, `list`, `watch` | Experiment lists, details, and workload links |
 | Core `events` | `list`, `watch` | Events for the experiment UID in its namespace |
 | Core `pods` and `apps/replicasets` | `list`, `watch` | Pod ownership in the workload namespace |
+| Core `nodes` | `list`, `watch` | Only for selectors that use node labels |
 
 Workload pages look across namespaces for experiments. If access to a kind is denied,
 the plugin warns about incomplete results and keeps accessible experiments visible.

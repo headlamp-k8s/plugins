@@ -17,23 +17,26 @@
 import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   EmptyContent,
+  Loader,
   ResourceListView,
   SectionFilterHeader,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Alert, Box } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { useDiscovery } from './discovery';
+import { ListWarnings } from './ListWarnings';
 import { Phase } from './Phase';
 import { ExperimentResource, listRoute, useExperiments } from './resources';
 
 export function ExperimentList() {
-  const { t } = useTranslation();
+  const { t, ready, i18n } = useTranslation();
   const discovery = useDiscovery(K8s.useSelectedClusters());
   const namespaces = useSelector(
     (state: { filter: { namespaces: Set<string> } }) => state.filter.namespaces
   );
-  const { items, loading, failures } = useExperiments(discovery, [...namespaces]);
+  const { items, loading, failures, stale } = useExperiments(discovery, [...namespaces]);
 
+  if (!ready) return <Loader title="" />;
   if (!discovery.loading && !discovery.installed && !discovery.unavailable.length) {
     return <EmptyContent>{t('No supported Chaos Mesh resources are installed.')}</EmptyContent>;
   }
@@ -46,14 +49,9 @@ export function ExperimentList() {
           })}
         </Alert>
       )}
-      {!!failures.length && (
-        <Alert severity="warning">
-          {t('Some experiments could not be listed. Check access to {{resources}}.', {
-            resources: failures.join(', '),
-          })}
-        </Alert>
-      )}
+      <ListWarnings failures={failures} stale={stale} />
       <ResourceListView<ExperimentResource>
+        key={i18n?.language}
         id={listRoute}
         title={<SectionFilterHeader title={t('Chaos Mesh experiments')} />}
         data={loading && !items.length ? null : items}

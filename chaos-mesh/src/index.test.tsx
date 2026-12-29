@@ -57,7 +57,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   },
   registerRoute: ({ path, component }: { path: string; component: ComponentType }) =>
     host.routes.set(path, component),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ ready: true, t: (key: string) => key }),
 }));
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
   Loader: () => <div role="progressbar" />,

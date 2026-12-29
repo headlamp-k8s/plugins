@@ -18,9 +18,10 @@ import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { Alert, Typography } from '@mui/material';
 import { useDiscovery } from './discovery';
+import { ListWarnings } from './ListWarnings';
 import { matchWorkload, ownedPods } from './matching';
 import { Phase } from './Phase';
-import { useExperiments } from './resources';
+import { awaitingSnapshot, incompleteList, useExperiments } from './resources';
 
 type Resource = K8s.cluster.KubeObject;
 
@@ -47,26 +48,55 @@ function useControllerPods(resource: Resource, enabled: boolean) {
       (pods.items ?? []).map(p => p.jsonData),
       sets.items ?? []
     ),
-    incomplete: pods.isError || sets.isError,
-    loading: pods.isLoading || sets.isLoading,
+    incomplete: incompleteList(pods) || incompleteList(sets),
+    loading: awaitingSnapshot(pods) || awaitingSnapshot(sets),
   };
 }
 
 export function WorkloadExperiments({ resource }: { resource: Resource }) {
-  const { t } = useTranslation();
+  const { t, ready } = useTranslation();
   const discovery = useDiscovery([resource.cluster]);
   // An experiment can select a namespace other than its own. Search the
   // resource's cluster, independent of the current list-page namespace filter.
-  const { items, failures, loading } = useExperiments(discovery);
+  const { items, failures, loading, stale } = useExperiments(discovery);
   const {
     children,
     incomplete,
     loading: loadingPods,
   } = useControllerPods(resource, items.length > 0);
-  if (!discovery.installed) return null;
+  // Only node-label selectors require a cluster-scoped read. Named pods
+  // override other selectors and namespace links do not need node data.
+  const needsNodes =
+    resource.kind !== 'Namespace' &&
+    items.some(item =>
+      item.summary.targets.some(
+        ({ selector, remoteCluster }) =>
+          !remoteCluster &&
+          !Object.keys(selector.pods ?? {}).length &&
+          Object.keys(selector.nodeSelectors ?? {}).length > 0 &&
+          (selector.namespaces?.length ? selector.namespaces : [item.metadata.namespace]).includes(
+            resource.metadata.namespace
+          )
+      )
+    );
+  const nodes = K8s.ResourceClasses.Node.useList({
+    clusters: needsNodes ? [resource.cluster] : [],
+  });
+  if (!discovery.installed || !ready) return null;
+
+  const nodeLabels = new Map(
+    nodes.items?.map(node => [node.metadata.name, node.metadata.labels ?? {}])
+  );
+  const missingNodes = needsNodes && incompleteList(nodes);
 
   const rows = items.flatMap(item => {
-    const match = matchWorkload(item.jsonData, resource.jsonData, children);
+    const match = matchWorkload(
+      item.jsonData,
+      resource.jsonData,
+      children,
+      item.summary,
+      nodeLabels
+    );
     if (!match) return [];
     return [
       {
@@ -82,11 +112,10 @@ export function WorkloadExperiments({ resource }: { resource: Resource }) {
 
   return (
     <SectionBox title={t('Chaos Mesh experiments')}>
-      {!!failures.length && (
+      <ListWarnings failures={failures} stale={stale} />
+      {missingNodes && (
         <Alert severity="warning">
-          {t('Some experiments could not be listed. Check access to {{resources}}.', {
-            resources: failures.join(', '),
-          })}
+          {t('Could not verify all node labels. Some selector matches may be missing.')}
         </Alert>
       )}
       {incomplete && (
@@ -102,9 +131,9 @@ export function WorkloadExperiments({ resource }: { resource: Resource }) {
         </Typography>
       )}
       <SimpleTable
-        data={loading || loadingPods ? null : rows}
+        data={(loading || loadingPods || awaitingSnapshot(nodes)) && !rows.length ? null : rows}
         emptyMessage={
-          failures.length || incomplete
+          failures.length || incomplete || missingNodes || stale
             ? t('No matches in the available results.')
             : t('No matching experiments.')
         }

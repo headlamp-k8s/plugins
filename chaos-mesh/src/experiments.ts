@@ -166,6 +166,8 @@ function readRecord(record: ContainerRecord, remoteCluster?: string): Experiment
   return { ...record, namespace: parts[0], pod: parts[1] };
 }
 
+export type ExperimentPhase = ReturnType<typeof observedPhase>;
+
 function observedPhase({ kind, metadata, status }: Experiment) {
   const isTrue = (type: string) =>
     status?.conditions?.some(c => c.type === type && c.status === 'True');
@@ -291,5 +293,5 @@ export function describeExperiment(experiment: Experiment) {
     records: (status?.experiment?.containerRecords ?? []).map(record =>
       readRecord(record, spec.remoteCluster)
     ),
-  };
+  } as const;
 }

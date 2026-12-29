@@ -14,15 +14,18 @@
  * limitations under the License.
  */
 
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { StatusLabel } from '@kinvolk/headlamp-plugin/lib/components/common';
+import type { ExperimentPhase } from './experiments';
 
-export function Phase({ phase }: { phase: string }) {
+export function Phase({ phase }: { phase: ExperimentPhase }) {
+  const { t } = useTranslation();
   const status = ['Recovered', 'Accomplished'].includes(phase)
     ? 'success'
-    : phase === 'Failed'
+    : ['Failed', 'Aborted'].includes(phase)
     ? 'error'
-    : ['Injected', 'Recovering', 'Paused'].includes(phase)
+    : ['Injecting', 'Injected', 'Recovering', 'Paused', 'Aborting'].includes(phase)
     ? 'warning'
     : '';
-  return <StatusLabel status={status}>{phase}</StatusLabel>;
+  return <StatusLabel status={status}>{t(phase)}</StatusLabel>;
 }

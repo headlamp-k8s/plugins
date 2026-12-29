@@ -73,14 +73,37 @@ export const resources = [
 
 type Discovery = ReturnType<typeof useDiscovery>;
 
+type ListResult = ReturnType<typeof ExperimentResource.useList>;
+
+// Headlamp uses null placeholder data while resolving a watch. React Query
+// can report isLoading=false before the first snapshot has arrived.
+export function awaitingSnapshot(
+  result: Pick<ListResult, 'items' | 'isFetching' | 'isLoading' | 'hasCompleteSnapshot'>
+) {
+  return (
+    result.isLoading ||
+    (result.isFetching && (result.items === null || result.hasCompleteSnapshot === false))
+  );
+}
+
+export function incompleteList(result: Pick<ListResult, 'isError' | 'isPartial' | 'watchErrors'>) {
+  return result.isError || result.isPartial || !!result.watchErrors?.length;
+}
+
 function useKind(Resource: (typeof resources)[number], discovery: Discovery, namespace?: string[]) {
   // An empty cluster list creates no requests, even on partially installed clusters.
   const clusters = discovery.clustersFor(Resource.apiName);
-  const { items, errors, isLoading } = Resource.useList({ clusters, namespace });
+  const result = Resource.useList({ clusters, namespace });
   return {
-    items: items ?? [],
-    loading: isLoading,
-    failures: (errors ?? []).map(error =>
+    // The generic CRD browser can populate the same query key. Restore the
+    // plugin's route and summary getters without changing the shared cache.
+    items: (result.items ?? []).map(item => {
+      const { jsonData, cluster } = item;
+      return item instanceof Resource ? item : new Resource(jsonData, cluster);
+    }),
+    loading: awaitingSnapshot(result),
+    stale: result.isPartial || !!result.watchErrors?.length,
+    failures: (result.errors ?? []).map(error =>
       [Resource.kind, error.cluster, error.namespace, error.status].filter(Boolean).join(' · ')
     ),
   };
@@ -103,5 +126,6 @@ export function useExperiments(discovery: Discovery, namespace?: string[]) {
     items: lists.flatMap(list => list.items),
     loading: discovery.loading || lists.some(list => list.loading),
     failures: lists.flatMap(list => list.failures),
+    stale: lists.some(list => list.stale),
   };
 }
