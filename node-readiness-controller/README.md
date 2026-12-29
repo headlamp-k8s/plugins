@@ -91,7 +91,7 @@ and resource-table APIs used by this plugin.
    kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessrules.yaml
    kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/node-readiness-controller/main/config/crd/bases/readiness.node.x-k8s.io_nodereadinessevaluations.yaml
    ```
-3. **Node.js**: Node 18+ and npm installed.
+3. **Node.js**: Install the latest 22.x release (at least 22.13.0) and npm.
 
 ---
 

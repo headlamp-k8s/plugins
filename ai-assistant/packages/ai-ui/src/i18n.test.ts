@@ -70,7 +70,7 @@ it('shares one correctly configured initialization across concurrent callers', a
   expect(first).toBe(second);
   expect(i18n.use).toHaveBeenCalledOnce();
   expect(i18n.init).toHaveBeenCalledWith({
-    initImmediate: false,
+    initAsync: false,
     lng: 'en',
     fallbackLng: 'en',
     interpolation: { escapeValue: false },

@@ -16,11 +16,12 @@
 
 import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
 import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
-import { Typography } from '@mui/material';
+import { Alert, Button, Typography } from '@mui/material';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
-import { type ChangeEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { useSnackbar } from 'notistack';
+import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
 interface AutoSaveSwitchProps {
@@ -34,40 +35,27 @@ interface AutoSaveSwitchProps {
 function AutoSaveSwitch({
   label,
   onSave,
-  defaultValue,
+  defaultValue = false,
   describedBy,
   disabled = false,
 }: AutoSaveSwitchProps) {
-  const [value, setValue] = useState(defaultValue);
-  const [timer, setTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setValue(defaultValue);
-  }, [defaultValue]);
+  const [pendingValue, setPendingValue] = useState<boolean>();
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const newValue = event.target.checked;
-    setValue(newValue);
-
-    if (timer) {
-      clearTimeout(timer);
-    }
-
-    const newTimer = setTimeout(() => onSave(newValue), 100);
-    setTimer(newTimer);
+    setPendingValue(newValue);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setPendingValue(undefined);
+      onSave(newValue);
+    }, 100);
   };
-
-  useEffect(() => {
-    return () => {
-      if (timer) {
-        clearTimeout(timer);
-      }
-    };
-  }, [timer]);
 
   return (
     <Switch
-      checked={disabled ? defaultValue : value}
+      checked={disabled ? defaultValue : pendingValue ?? defaultValue}
       disabled={disabled}
       inputProps={{ 'aria-label': label, 'aria-describedby': describedBy }}
       onChange={handleChange}
@@ -122,6 +110,17 @@ const DEFAULT_CONFIG: PluginConfig = {
   allowFluxManagedActions: {},
 };
 
+const overviewSortFilters = new Set([
+  'failed',
+  'failed-asc',
+  'total',
+  'total-asc',
+  'success',
+  'success-asc',
+  'alphabetical',
+  'alphabetical-desc',
+]);
+
 export const PLUGIN_NAME = '@headlamp-k8s/flux';
 export const store = new HeadlampPlugin.ConfigStore<PluginConfig>(PLUGIN_NAME);
 
@@ -134,7 +133,7 @@ type PluginSettingsAPI = {
     value: unknown
   ):
     | { valid: true; settings: T; errors: [] }
-    | { valid: false; settings?: unknown; errors: unknown[] };
+    | { valid: false; settings?: unknown; errors: { keyword: string; message?: string }[] };
 };
 
 function getSettingsAPI(): PluginSettingsAPI | undefined {
@@ -147,24 +146,38 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
   }
 }
 
+function isActionMap(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.values(value).every(item => typeof item === 'boolean')
+  );
+}
+
 const settingsAPI = getSettingsAPI();
 const validateSettings = (value: Record<string, unknown>) => {
   if (settingsAPI?.validateForPlugin) {
-    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+    const result = settingsAPI.validateForPlugin(PLUGIN_NAME, value);
+    const error =
+      Array.isArray(result.errors) && result.errors.length === 1 ? result.errors[0] : undefined;
+    const missingSchema =
+      !result.valid &&
+      error?.keyword === 'schema' &&
+      error.message === `Plugin "${PLUGIN_NAME}" does not declare headlamp.settingsSchema`;
+    if (!missingSchema) {
+      return result.valid === true;
+    }
   }
   return Object.entries(value).every(([key, candidate]) => {
     if (key === 'linkHRelToKs') return typeof candidate === 'boolean';
     if (key === 'overviewShowFilter') {
       return candidate === 'configured' || candidate === 'all';
     }
-    if (key === 'overviewSortFilter') return typeof candidate === 'string';
-    if (key === 'allowFluxManagedActions') {
-      return (
-        typeof candidate === 'object' &&
-        candidate !== null &&
-        Object.values(candidate).every(item => typeof item === 'boolean')
-      );
+    if (key === 'overviewSortFilter') {
+      return typeof candidate === 'string' && overviewSortFilters.has(candidate);
     }
+    if (key === 'allowFluxManagedActions') return isActionMap(candidate);
     return false;
   });
 };
@@ -270,34 +283,51 @@ export function areFluxManagedActionsAllowed(
 
 export function FluxSettings() {
   const { t } = useTranslation();
+  const { enqueueSnackbar } = useSnackbar();
   const linkHRelLabel = t('Link HelmReleases to Kustomizations instead of HelmRepositories');
   const clusters = K8s.useClustersConf() || {};
   const actionsWarningId = useId();
-  const adminSettings = useSelector((state: any) => state.adminSettings);
-  const [currentConfig, setCurrentConfig] = useState<PluginConfig>(() => ({
-    ...DEFAULT_CONFIG,
-    ...store.get(),
-  }));
-  void adminSettings;
+  useSelector((state: any) => state.adminSettings);
+  const useStoredConfig = store.useConfig();
+  const currentConfig = useStoredConfig() ?? DEFAULT_CONFIG;
+  const storedActions = currentConfig.allowFluxManagedActions;
+  const canRepair =
+    storedActions !== undefined &&
+    !isActionMap(storedActions) &&
+    !isManaged('allowFluxManagedActions');
 
-  // Merge into the latest stored config rather than this render's snapshot, so
-  // switches saved within the same debounce window don't overwrite each other.
+  function rejectSave() {
+    enqueueSnackbar(t('Could not save Flux settings. This change was not applied.'), {
+      variant: 'error',
+    });
+  }
+
   function handleSave(update: Partial<PluginConfig>) {
+    if (!validateSettings(update)) return rejectSave();
     store.update(update);
-    setCurrentConfig(prev => ({ ...prev, ...update }));
+  }
+
+  function repairClusterActions() {
+    if (isManaged('allowFluxManagedActions')) return rejectSave();
+    const stored = store.get()?.allowFluxManagedActions;
+    const entries =
+      stored && typeof stored === 'object' && !Array.isArray(stored)
+        ? Object.entries(stored).filter(([, value]) => typeof value === 'boolean')
+        : [];
+    handleSave({ allowFluxManagedActions: Object.fromEntries(entries) });
   }
 
   function handleClusterActionsSave(cluster: string, allowed: boolean) {
-    if (
-      isFluxSettingHiddenFor('allowFluxManagedActions', cluster) ||
-      isFluxSettingDisabledFor('allowFluxManagedActions', cluster)
-    ) {
-      return;
+    if (isManaged('allowFluxManagedActions', cluster)) return rejectSave();
+
+    // Merge with the latest user map, never with inherited values or legacy array indices.
+    const stored = store.get()?.allowFluxManagedActions;
+    if (stored !== undefined && (stored === null || typeof stored !== 'object')) {
+      return rejectSave();
     }
-    const latestStored = store.get()?.allowFluxManagedActions ?? {};
-    handleSave({
+    return handleSave({
       allowFluxManagedActions: {
-        ...latestStored,
+        ...(Array.isArray(stored) ? {} : stored),
         [cluster]: allowed,
       },
     });
@@ -313,7 +343,9 @@ export function FluxSettings() {
               label={linkHRelLabel}
               defaultValue={getFluxSetting('linkHRelToKs', currentConfig) ?? false}
               disabled={isFluxSettingDisabled('linkHRelToKs')}
-              onSave={value => handleSave({ linkHRelToKs: value })}
+              onSave={value =>
+                isManaged('linkHRelToKs') ? rejectSave() : handleSave({ linkHRelToKs: value })
+              }
             />
           ),
         },
@@ -363,6 +395,21 @@ export function FluxSettings() {
               'Changes made in Headlamp may be reverted by Flux on the next reconciliation, or leave the cluster out of sync with Git. Intended for testing in non-production clusters.'
             )}
           </Typography>
+          {canRepair && (
+            <Alert
+              severity="warning"
+              sx={{ mt: 2 }}
+              action={
+                <Button color="inherit" size="small" onClick={repairClusterActions}>
+                  {t('Repair resource actions')}
+                </Button>
+              }
+            >
+              {t(
+                'Some saved choices are invalid. Repair keeps valid on/off choices and removes the rest.'
+              )}
+            </Alert>
+          )}
           <SettingsRows rows={resourceActionsRows} />
         </Box>
       )}

@@ -28,16 +28,19 @@ import Select from '@mui/material/Select';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { pick } from 'lodash';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import {
   type ClusterData,
+  getEditableClusterConfig,
   getEffectiveClusterConfig,
   isPrometheusClusterDisabled,
   isPrometheusClusterHidden,
   isPrometheusSettingDisabled,
   isPrometheusSettingHidden,
   isValidSubPath,
+  isValidTinkerbellJob,
 } from '../../util';
 import { DiscoveryIntrospectionDialog } from './DiscoveryIntrospectionDialog';
 
@@ -84,6 +87,7 @@ export function Settings(props: SettingsProps) {
   const { data, onDataChange } = props;
   const [selectedCluster, setSelectedCluster] = useState('');
   const [addressError, setAddressError] = useState(false);
+  const [invalidJob, setInvalidJob] = useState<string>();
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [testMessage, setTestMessage] = useState('');
   const [introspectionOpen, setIntrospectionOpen] = useState(false);
@@ -111,6 +115,9 @@ export function Settings(props: SettingsProps) {
     'defaultResolution',
     'tinkerbellJob',
   ];
+  const supportedDraft = pick(draftClusterData, settingFields);
+  const hasUnsupportedFields =
+    Object.keys(supportedDraft).length < Object.keys(draftClusterData).length;
   for (const field of settingFields) {
     if (
       isPrometheusSettingHidden(selectedCluster, field) ||
@@ -139,34 +146,43 @@ export function Settings(props: SettingsProps) {
       const initialConfig = effectiveClusterData;
       onDataChange({
         ...data,
-        [selectedCluster]: {
+        [selectedCluster]: getEditableClusterConfig(selectedCluster, {
           ...initialConfig,
           isMetricsEnabled: initialConfig.isMetricsEnabled ?? true,
-          autoDetect: initialConfig.autoDetect ?? true,
           defaultTimespan: initialConfig.defaultTimespan ?? '24h',
           defaultResolution: initialConfig.defaultResolution ?? 'medium',
-        },
+        }),
       });
     }
   }, [clusterDisabled, clusterHidden, data, effectiveClusterData, onDataChange, selectedCluster]);
   const isMetricsEnabled = selectedClusterData.isMetricsEnabled ?? true;
-  const isAutoDetectEnabled = isMetricsEnabled && (selectedClusterData.autoDetect ?? true);
+  const isAutoDetectEnabled =
+    isMetricsEnabled && (selectedClusterData.autoDetect ?? !selectedClusterData.address);
   const isAddressFieldEnabled = isMetricsEnabled && !isAutoDetectEnabled;
+  const jobDisabled =
+    isPrometheusSettingDisabled(selectedCluster, 'tinkerbellJob') || !isMetricsEnabled;
+  const savedJob: unknown = selectedClusterData.tinkerbellJob;
+  const job = invalidJob ?? (savedJob === undefined ? 'tinkerbell' : savedJob);
+  const jobError =
+    typeof job !== 'string'
+      ? t('The saved Tinkerbell job must be text.')
+      : !isValidTinkerbellJob(job)
+      ? t('Use 255 characters or fewer. This value will not be saved.')
+      : undefined;
 
-  function updateSelectedCluster(patch: Partial<typeof selectedClusterData>): void {
-    const nextDraft = { ...draftClusterData, ...patch };
-    for (const field of settingFields) {
-      if (
-        isPrometheusSettingHidden(selectedCluster, field) ||
-        isPrometheusSettingDisabled(selectedCluster, field)
-      ) {
-        delete nextDraft[field];
-      }
-    }
+  useEffect(() => {
+    setInvalidJob(undefined);
+  }, [selectedCluster, selectedClusterData.tinkerbellJob, jobDisabled]);
+
+  function replaceSelectedDraft(draft: ClusterData) {
     onDataChange({
-      ...(data || {}),
-      [selectedCluster]: nextDraft,
+      ...data,
+      [selectedCluster]: getEditableClusterConfig(selectedCluster, draft),
     });
+  }
+
+  function updateSelectedCluster(patch: ClusterData) {
+    replaceSelectedDraft({ ...draftClusterData, ...patch });
   }
 
   useEffect(() => {
@@ -244,13 +260,7 @@ export function Settings(props: SettingsProps) {
           inputProps={{ 'aria-label': t('Enable Metrics') }}
           checked={isMetricsEnabled}
           disabled={isPrometheusSettingDisabled(selectedCluster, 'isMetricsEnabled')}
-          onChange={e => {
-            const newMetricsEnabled = e.target.checked;
-            updateSelectedCluster({
-              isMetricsEnabled: newMetricsEnabled,
-              autoDetect: newMetricsEnabled ? selectedClusterData.autoDetect ?? true : false,
-            });
-          }}
+          onChange={e => updateSelectedCluster({ isMetricsEnabled: e.target.checked })}
         />
       ),
     },
@@ -302,7 +312,10 @@ export function Settings(props: SettingsProps) {
               value={selectedClusterData.address || ''}
               onChange={e => {
                 const newAddress = e.target.value;
-                updateSelectedCluster({ address: newAddress });
+                updateSelectedCluster({
+                  address: newAddress,
+                  autoDetect: !newAddress,
+                });
                 setAddressError(!isValidAddress(newAddress));
               }}
             />
@@ -356,11 +369,19 @@ export function Settings(props: SettingsProps) {
       value: (
         <TextField
           inputProps={{ 'aria-label': t('Tinkerbell Scrape Job') }}
-          disabled={
-            isPrometheusSettingDisabled(selectedCluster, 'tinkerbellJob') || !isMetricsEnabled
-          }
-          value={selectedClusterData.tinkerbellJob ?? 'tinkerbell'}
-          onChange={e => updateSelectedCluster({ tinkerbellJob: e.target.value })}
+          disabled={jobDisabled}
+          value={typeof job === 'string' ? job : ''}
+          error={!!jobError}
+          helperText={jobError}
+          onChange={e => {
+            const value = e.target.value;
+            if (!isValidTinkerbellJob(value)) {
+              setInvalidJob(value);
+              return;
+            }
+            setInvalidJob(undefined);
+            updateSelectedCluster({ tinkerbellJob: value });
+          }}
         />
       ),
     },
@@ -436,6 +457,25 @@ export function Settings(props: SettingsProps) {
           ))}
         </Select>
       </Box>
+      {!clusterHidden && !clusterDisabled && hasUnsupportedFields && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => replaceSelectedDraft(supportedDraft)}
+            >
+              {t('Remove unsupported fields')}
+            </Button>
+          }
+        >
+          {t(
+            'This cluster has unsupported settings. Remove them, then save to keep the remaining settings.'
+          )}
+        </Alert>
+      )}
       {!clusterHidden && <NameValueTable rows={settingsRows} />}
       <DiscoveryIntrospectionDialog
         open={introspectionOpen}

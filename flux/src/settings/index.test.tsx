@@ -20,6 +20,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SnackbarProvider } from 'notistack';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -32,12 +33,14 @@ import {
 } from '.';
 
 const longClusterName = 'production-cluster-with-an-unbroken-context-name-'.repeat(4);
+const missingSchema = 'Plugin "@headlamp-k8s/flux" does not declare headlamp.settingsSchema';
 const { admin, clusters } = vi.hoisted(() => ({
   clusters: { qa: {}, prod: {} } as Record<string, object>,
   admin: {
     values: {} as Record<string, unknown>,
     hidden: new Set<string>(),
     disabled: new Set<string>(),
+    schemaError: null as string | null,
   },
 }));
 
@@ -53,6 +56,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       isDisabled: (_plugin: string, key: string, ...nested: string[]) =>
         admin.disabled.has([key, ...nested].join('.')),
       validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+        if (admin.schemaError) {
+          return { valid: false, errors: [{ keyword: 'schema', message: admin.schemaError }] };
+        }
         const validators: Record<string, (candidate: unknown) => boolean> = {
           linkHRelToKs: candidate => typeof candidate === 'boolean',
           overviewShowFilter: candidate => candidate === 'configured' || candidate === 'all',
@@ -70,6 +76,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
           allowFluxManagedActions: candidate =>
             typeof candidate === 'object' &&
             candidate !== null &&
+            !Array.isArray(candidate) &&
             Object.values(candidate).every(item => typeof item === 'boolean'),
         };
         return {
@@ -89,13 +96,15 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
 const theme = createMuiTheme({ name: 'light', base: 'light' });
 
 function renderSettings() {
-  return render(
-    <Provider store={hostStore}>
-      <ThemeProvider theme={theme}>
-        <FluxSettings />
-      </ThemeProvider>
-    </Provider>
-  );
+  return render(<FluxSettings />, {
+    wrapper: ({ children }) => (
+      <Provider store={hostStore}>
+        <ThemeProvider theme={theme}>
+          <SnackbarProvider>{children}</SnackbarProvider>
+        </ThemeProvider>
+      </Provider>
+    ),
+  });
 }
 
 function linkHRelSwitch() {
@@ -113,6 +122,7 @@ describe('areFluxManagedActionsAllowed', () => {
     admin.values = {};
     admin.hidden.clear();
     admin.disabled.clear();
+    admin.schemaError = null;
   });
 
   it('allows actions only in clusters that were opted in', () => {
@@ -159,6 +169,55 @@ describe('areFluxManagedActionsAllowed', () => {
       areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: 'true' } as never }, 'qa')
     ).toBe(false);
   });
+
+  it('enforces the manifest sort values when the host has no schema', () => {
+    admin.schemaError = missingSchema;
+    for (const value of [
+      'failed',
+      'failed-asc',
+      'total',
+      'total-asc',
+      'success',
+      'success-asc',
+      'alphabetical',
+      'alphabetical-desc',
+    ]) {
+      admin.values = {};
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: value })).toBe(value);
+      admin.values.overviewSortFilter = value;
+      expect(getFluxOverviewSortFilter({})).toBe(value);
+    }
+
+    for (const value of ['invalid', '', 'FAILED', null, 42, {}]) {
+      admin.values = {};
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: value as never })).toBe('failed');
+      admin.values.overviewSortFilter = value;
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: 'alphabetical' })).toBe('failed');
+    }
+  });
+
+  it('requires a cluster map rather than an array when the host has no schema', () => {
+    admin.schemaError = missingSchema;
+    expect(areFluxManagedActionsAllowed({ allowFluxManagedActions: { '0': true } }, '0')).toBe(
+      true
+    );
+    expect(areFluxManagedActionsAllowed({ allowFluxManagedActions: [true] as never }, '0')).toBe(
+      false
+    );
+
+    admin.values.allowFluxManagedActions = [true];
+    expect(areFluxManagedActionsAllowed({}, '0')).toBe(false);
+  });
+
+  it('does not allow host-rejected settings when the schema fails to compile', () => {
+    admin.schemaError = 'Invalid plugin settings schema';
+    expect(areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: true } }, 'qa')).toBe(
+      false
+    );
+
+    admin.values.allowFluxManagedActions = { qa: true };
+    expect(areFluxManagedActionsAllowed({}, 'qa')).toBe(false);
+  });
 });
 
 describe('FluxSettings', () => {
@@ -167,11 +226,13 @@ describe('FluxSettings', () => {
     admin.values = {};
     admin.hidden.clear();
     admin.disabled.clear();
+    admin.schemaError = null;
     store.set({} as PluginConfig);
   });
 
   afterEach(() => {
     cleanup();
+    delete clusters['0'];
     delete clusters[longClusterName];
     vi.useRealTimers();
   });
@@ -198,6 +259,127 @@ describe('FluxSettings', () => {
 
     expect(areFluxManagedActionsAllowed(store.get(), 'qa')).toBe(true);
     expect(areFluxManagedActionsAllowed(store.get(), 'prod')).toBe(false);
+  });
+
+  it('does not turn a rejected array into cluster opt-ins when saving another switch', () => {
+    admin.schemaError = missingSchema;
+    clusters['0'] = {};
+    store.set({ ...store.get(), allowFluxManagedActions: [true] as never });
+    const view = renderSettings();
+    expect(clusterSwitch('0')).toHaveProperty('checked', false);
+
+    fireEvent.click(clusterSwitch('qa'));
+    act(() => vi.advanceTimersByTime(100));
+    view.unmount();
+    renderSettings();
+
+    expect(store.get().allowFluxManagedActions).toEqual({ qa: true });
+    expect(clusterSwitch('0')).toHaveProperty('checked', false);
+    expect(clusterSwitch('qa')).toHaveProperty('checked', true);
+  });
+
+  it.each([
+    {
+      reason: 'another entry is invalid',
+      map: { qa: true, old: 'invalid' as never },
+      error: missingSchema,
+    },
+    {
+      reason: 'the schema fails to compile',
+      map: { qa: true },
+      error: 'Invalid plugin settings schema',
+    },
+  ])('rolls back the switch without replacing saved opt-ins when $reason', ({ map, error }) => {
+    admin.schemaError = error;
+    store.set({ ...store.get(), allowFluxManagedActions: map });
+    const saved = store.get();
+    renderSettings();
+
+    fireEvent.click(clusterSwitch('prod'));
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(store.get()).toBe(saved);
+    expect(clusterSwitch('prod')).toHaveProperty('checked', false);
+    expect(screen.getByText(/could not save flux settings/i)).toBeTruthy();
+  });
+
+  it('can repair the selected entry without discarding other opt-ins', () => {
+    admin.schemaError = missingSchema;
+    store.set({ ...store.get(), allowFluxManagedActions: { qa: true, prod: 'invalid' as never } });
+    renderSettings();
+
+    fireEvent.click(clusterSwitch('prod'));
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(store.get().allowFluxManagedActions).toEqual({ qa: true, prod: true });
+    expect(clusterSwitch('qa')).toHaveProperty('checked', true);
+  });
+
+  it('shows the latest effective value when a pending save is rejected', () => {
+    admin.schemaError = missingSchema;
+    store.set({ ...store.get(), allowFluxManagedActions: { old: 'invalid' as never } });
+    const saved = store.get();
+    const view = renderSettings();
+    expect(clusterSwitch('qa')).toHaveProperty('checked', false);
+
+    fireEvent.click(clusterSwitch('qa'));
+    admin.values.allowFluxManagedActions = { qa: true };
+    view.rerender(<FluxSettings />);
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(store.get()).toBe(saved);
+    expect(screen.getByText(/could not save flux settings/i)).toBeTruthy();
+    expect(clusterSwitch('qa')).toHaveProperty('checked', true);
+  });
+
+  it('repairs multiple invalid entries without copying administrator values or losing boolean choices', () => {
+    admin.schemaError = missingSchema;
+    admin.values.allowFluxManagedActions = { prod: true };
+    const map = { qa: true, offline: false, old: 'yes' as never, other: 1 as never };
+    store.set({ ...store.get(), allowFluxManagedActions: map, linkHRelToKs: true });
+    const view = renderSettings();
+
+    expect(store.get().allowFluxManagedActions).toEqual(map);
+    fireEvent.click(screen.getByRole('button', { name: 'Repair resource actions' }));
+
+    expect(store.get()).toMatchObject({ linkHRelToKs: true });
+    expect(store.get().allowFluxManagedActions).toEqual({ qa: true, offline: false });
+    expect(screen.queryByRole('button', { name: 'Repair resource actions' })).toBeNull();
+    admin.values = {};
+    view.rerender(<FluxSettings />);
+    expect(clusterSwitch('qa')).toHaveProperty('checked', true);
+    expect(clusterSwitch('prod')).toHaveProperty('checked', false);
+    fireEvent.click(clusterSwitch('prod'));
+    act(() => vi.advanceTimersByTime(100));
+    expect(store.get().allowFluxManagedActions).toEqual({ qa: true, offline: false, prod: true });
+  });
+
+  it.each([{ value: null }, { value: 'legacy' }, { value: 1 }, { value: [true] }])(
+    'resets a legacy map ($value) only on request',
+    ({ value }) => {
+      store.set({ ...store.get(), allowFluxManagedActions: value as never });
+      renderSettings();
+      expect(store.get().allowFluxManagedActions).toEqual(value);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Repair resource actions' }));
+      expect(store.get().allowFluxManagedActions).toEqual({});
+      fireEvent.click(clusterSwitch('qa'));
+      act(() => vi.advanceTimersByTime(100));
+      expect(store.get().allowFluxManagedActions).toEqual({ qa: true });
+    }
+  );
+
+  it('preserves the original map on failed repair and does not offer repair for a locked map', () => {
+    admin.schemaError = 'Invalid plugin settings schema';
+    store.set({ ...store.get(), allowFluxManagedActions: { qa: true, old: 'yes' as never } });
+    const saved = store.get();
+    const view = renderSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Repair resource actions' }));
+    expect(screen.getByText(/could not save flux settings/i)).toBeTruthy();
+    expect(store.get()).toBe(saved);
+    admin.disabled.add('allowFluxManagedActions');
+    view.rerender(<FluxSettings />);
+    expect(screen.queryByRole('button', { name: 'Repair resource actions' })).toBeNull();
   });
 
   it('keeps both settings when switches are toggled within the save delay', () => {
@@ -308,13 +490,7 @@ describe('FluxSettings', () => {
     expect((linkHRelSwitch() as HTMLInputElement).checked).toBe(false);
 
     admin.values.linkHRelToKs = true;
-    view.rerender(
-      <Provider store={hostStore}>
-        <ThemeProvider theme={theme}>
-          <FluxSettings />
-        </ThemeProvider>
-      </Provider>
-    );
+    view.rerender(<FluxSettings />);
     expect((linkHRelSwitch() as HTMLInputElement).checked).toBe(true);
   });
 

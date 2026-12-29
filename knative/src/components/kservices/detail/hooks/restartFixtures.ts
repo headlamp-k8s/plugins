@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
+import type Deployment from '@kinvolk/headlamp-plugin/lib/k8s/deployment';
 import type { KubeDeployment } from '@kinvolk/headlamp-plugin/lib/k8s/deployment';
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import { RESTARTED_AT_ANNOTATION } from './rollout';
 
 /** An API error with an HTTP status, like the ones Headlamp's API calls reject with. */
@@ -81,7 +82,7 @@ type MockFields = {
     }>;
   };
   /** Mock of the Deployment's `patch`. */
-  patch: ReturnType<typeof vi.fn>;
+  patch: Mock<Deployment['patch']>;
 };
 
 /**
@@ -136,7 +137,7 @@ export function makeDeployment(
       },
     },
     status: fullStatus,
-    patch: vi.fn().mockResolvedValue({}),
+    patch: vi.fn<Deployment['patch']>().mockResolvedValue({}),
   } as MockDeployment;
 }
 

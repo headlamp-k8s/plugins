@@ -239,7 +239,7 @@ export function getGpuQuantity(resources?: {
 /**
  * Summarizes aggregated child job state for a TrainJob row.
  */
-export function summarizeJobsStatus(job: TrainJobClass, t?: TFunction) {
+export function summarizeJobsStatus(job: TrainJobClass, t?: TFunction): string {
   if (job.jobsStatus.length === 0) {
     return '-';
   }
@@ -257,7 +257,9 @@ export function summarizeJobsStatus(job: TrainJobClass, t?: TFunction) {
   );
 
   if (t) {
-    return t('ready:{{ready}} active:{{active}} ok:{{succeeded}} failed:{{failed}}', totals as any);
+    return String(
+      t('ready:{{ready}} active:{{active}} ok:{{succeeded}} failed:{{failed}}', totals as any)
+    );
   }
 
   return `ready:${totals.ready} active:${totals.active} ok:${totals.succeeded} failed:${totals.failed}`;

@@ -229,5 +229,8 @@
   "Digest": "",
   "Last Updated Time": "",
   "Size": "",
-  "Workspace": ""
+  "Workspace": "",
+  "Could not save Flux settings. This change was not applied.": "",
+  "Repair resource actions": "",
+  "Some saved choices are invalid. Repair keeps valid on/off choices and removes the rest.": ""
 }

@@ -67,7 +67,11 @@ describe('VolcanoChart', () => {
     vi.clearAllMocks();
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(() => ({ observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() }))
+      class ResizeObserver {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
     );
     vi.mocked(ApiProxy.request).mockImplementation(async (url: string) =>
       url.includes('/query_range')

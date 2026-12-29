@@ -29,9 +29,9 @@ import {
 } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Machine } from 'src/resources/machine';
 import { Cluster } from '../../resources/cluster';
 import { KubeadmControlPlane } from '../../resources/kubeadmcontrolplane';
+import { Machine } from '../../resources/machine';
 import { MachineDeployment } from '../../resources/machinedeployment';
 import { MachineHealthCheck } from '../../resources/machinehealthcheck';
 import { MachinePool } from '../../resources/machinepool';

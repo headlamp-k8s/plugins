@@ -14,6 +14,15 @@ value. Hidden clusters are omitted and disabled clusters are read-only.
 Malformed or administrator-managed values without a usable default fail closed
 instead of reviving stale user state. Older hosts retain ConfigStore behavior.
 
+Showing or hiding metrics does not copy inherited defaults into your settings.
+On first use, the plugin tries auto-detection unless a service address or
+an administrator policy says otherwise. You can correct a non-text Tinkerbell
+scrape job in the plugin settings.
+
+If a cluster has unsupported fields, select it in the plugin settings, choose
+**Remove unsupported fields**, then **Save**. This keeps supported settings
+such as the service address and leaves other clusters unchanged.
+
 These settings only select Prometheus endpoints and presentation. They do not
 grant backend privilege or bypass Kubernetes RBAC.
 

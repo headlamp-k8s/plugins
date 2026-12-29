@@ -74,7 +74,7 @@ or delay the operation.
 
 ## Prerequisites
 
-- Node.js (v20.11.1 or later)
+- The latest Node.js 22.x release (at least 22.13.0)
 - npm
 - Headlamp running locally (desktop or in-cluster)
 - A local Kubernetes cluster with Argo CD installed

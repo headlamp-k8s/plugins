@@ -129,7 +129,7 @@ Headlamp Backend -> Kubernetes API Server -> kubeflow.org/v1beta1
 
 - kind or minikube
 - kubectl configured
-- Node.js 18+
+- The latest Node.js 22.x release (at least 22.13.0)
 
 ### Step 1: Create a Local Cluster
 

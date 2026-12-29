@@ -210,5 +210,10 @@
   "Requeued": "",
   "Reconciles per second": "",
   "Could not find {{kind}} {{name}}.": "",
-  "Could not read {{kind}} {{name}}: namespace {{namespace}} is not in the allowed namespaces.": ""
+  "Could not read {{kind}} {{name}}: namespace {{namespace}} is not in the allowed namespaces.": "",
+  "Use 255 characters or fewer. This value will not be saved.": "",
+  "Could not change metrics visibility. Check the Prometheus settings for this cluster.": "",
+  "Remove unsupported fields": "",
+  "This cluster has unsupported settings. Remove them, then save to keep the remaining settings.": "",
+  "The saved Tinkerbell job must be text.": ""
 }
