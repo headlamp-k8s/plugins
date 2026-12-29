@@ -27,6 +27,7 @@ import {
   DialogTitle,
   Typography,
 } from '@mui/material';
+import yaml from 'js-yaml';
 import { useSnackbar } from 'notistack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cluster } from '../../resources/cluster';
@@ -63,12 +64,30 @@ export function getErrorMessage(error: unknown): string {
 }
 
 /**
+ * Whether a base64 value decodes to a kubeconfig that Headlamp can read back.
+ *
+ * Headlamp stores the value in the browser before the backend validates it, and
+ * some versions fail every cluster request while an unreadable one is stored.
+ */
+function isKubeconfig(kubeconfigBase64: string): boolean {
+  try {
+    const bytes = Uint8Array.from(atob(kubeconfigBase64), c => c.charCodeAt(0));
+    const kubeconfig = yaml.load(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as any;
+    return (
+      kubeconfig.contexts.length > 0 &&
+      kubeconfig.contexts.every((entry: any) => entry.name && entry.context)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Connect a Cluster to Headlamp using its kubeconfig Secret.
  *
  * Contract: secret.jsonData.data.value is a base64-encoded kubeconfig YAML
- * (standard Kubernetes Secret encoding). We decode it via TextDecoder so that
- * binary cert bytes in the base64 payload do not cause atob() to throw
- * InvalidCharacterError.
+ * (standard Kubernetes Secret encoding). Headlamp.setCluster() expects the same
+ * encoding, so the value is passed on unchanged.
  */
 async function connectClusterToHeadlamp(
   resource: Cluster,
@@ -112,10 +131,15 @@ async function connectClusterToHeadlamp(
     loadingRef.current = true;
     enqueueSnackbar('Connecting to cluster...', { variant: 'info' });
 
-    const bytes = Uint8Array.from(atob(kubeconfigBase64), c => c.charCodeAt(0));
-    const kubeconfig = new TextDecoder('utf-8').decode(bytes);
+    if (!isKubeconfig(kubeconfigBase64)) {
+      throw new Error(`Secret "${secretName}" does not contain a valid kubeconfig`);
+    }
 
-    await Headlamp.setCluster({ kubeconfig });
+    // Some Headlamp versions log a failure and return undefined instead of throwing.
+    const config = await Headlamp.setCluster({ kubeconfig: kubeconfigBase64 });
+    if (!config) {
+      throw new Error('Headlamp could not add the cluster');
+    }
     enqueueSnackbar('Cluster connected successfully', { variant: 'success' });
   } catch (error) {
     enqueueSnackbar(`Failed to connect: ${getErrorMessage(error)}`, { variant: 'error' });
