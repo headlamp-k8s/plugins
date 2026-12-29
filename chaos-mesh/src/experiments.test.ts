@@ -204,3 +204,58 @@ it('keeps remote record evidence without creating links to local pods', () => {
   expect(result.records[0].pod).toBeUndefined();
   expect(result.targetSummary).toContain('dr');
 });
+
+it.each([
+  ['Not Injected/Wait', 'Run', 'Injecting'],
+  ['Not Injected/Wait', 'Stop', 'Injecting'],
+  ['Injected/Wait', 'Stop', 'Recovering'],
+  ['Injected/Wait', 'Run', 'Recovering'],
+])(
+  'uses the in-flight record %s even when the requested phase is %s',
+  (phase, desiredPhase, expected) => {
+    const status = {
+      conditions: [
+        { type: 'Selected', status: 'True' },
+        { type: 'AllInjected', status: 'True' },
+      ],
+      experiment: { desiredPhase, containerRecords: [{ id: 'shop/cart-0', phase }] },
+    };
+    expect(describeExperiment({ ...experiment, kind: 'NetworkChaos', status }).phase).toBe(
+      expected
+    );
+  }
+);
+
+it('does not report an unscheduled or aborted workflow as running or successful', () => {
+  const workflow = { ...experiment, kind: 'Workflow', spec: { entry: 'start' } };
+  const startTime = '2026-05-20T12:00:00Z';
+  expect(
+    describeExperiment({
+      ...workflow,
+      status: { startTime, conditions: [{ type: 'Scheduled', status: 'False' }] },
+    }).phase
+  ).toBe('Pending');
+  const aborted = {
+    ...workflow,
+    metadata: {
+      ...workflow.metadata,
+      annotations: { 'workflow.chaos-mesh.org/abort': 'true' },
+    },
+  };
+  expect(describeExperiment({ ...aborted, status: { startTime } }).phase).toBe('Aborting');
+  expect(describeExperiment({ ...aborted, status: { startTime, endTime: startTime } }).phase).toBe(
+    'Aborted'
+  );
+});
+
+it('reports named containers in an embedded experiment and ignores them on pod actions', () => {
+  const spec = { ...experiment.spec, containerNames: ['proxy'] };
+  expect(describeExperiment({ ...experiment, spec }).targets[0].containerNames).toBeUndefined();
+  const scheduled = describeExperiment({
+    ...experiment,
+    kind: 'Schedule',
+    spec: { type: 'PodChaos', podChaos: { ...spec, action: 'container-kill' } },
+  });
+  expect(scheduled.targets[0].containerNames).toEqual(['proxy']);
+  expect(scheduled.targetSummary).toContain('proxy');
+});

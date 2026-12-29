@@ -16,21 +16,9 @@
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 import { QueryClient, useQueries } from '@tanstack/react-query';
+import { kinds, type ResourceName } from './experiments';
 
 export const apiVersion = 'chaos-mesh.org/v1alpha1';
-export const kinds = {
-  podchaos: 'PodChaos',
-  networkchaos: 'NetworkChaos',
-  iochaos: 'IOChaos',
-  stresschaos: 'StressChaos',
-  timechaos: 'TimeChaos',
-  dnschaos: 'DNSChaos',
-  httpchaos: 'HTTPChaos',
-  schedules: 'Schedule',
-  workflows: 'Workflow',
-} as const;
-
-export type ResourceName = keyof typeof kinds;
 const client = new QueryClient();
 
 async function discover(cluster: string) {

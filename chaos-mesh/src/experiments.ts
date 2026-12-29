@@ -32,6 +32,7 @@ interface PodTarget {
   selector?: Selector;
   mode?: string;
   value?: string;
+  containerNames?: string[];
 }
 
 export interface Target extends PodTarget {
@@ -52,16 +53,31 @@ interface ChaosSpec extends PodTarget {
   [field: string]: unknown;
 }
 
-const templateKeys = [
-  'podChaos',
-  'networkChaos',
-  'ioChaos',
-  'stressChaos',
-  'timeChaos',
-  'dnsChaos',
-  'httpChaos',
-] as const;
-type EmbeddedChaos = Partial<Record<(typeof templateKeys)[number], ChaosSpec>>;
+// API resource names and embedded spec keys have different casing, e.g.
+// httpchaos, HTTPChaos and httpChaos. Keep the mapping beside the schema.
+export const kinds = {
+  podchaos: 'PodChaos',
+  networkchaos: 'NetworkChaos',
+  iochaos: 'IOChaos',
+  stresschaos: 'StressChaos',
+  timechaos: 'TimeChaos',
+  dnschaos: 'DNSChaos',
+  httpchaos: 'HTTPChaos',
+  schedules: 'Schedule',
+  workflows: 'Workflow',
+} as const;
+export type ResourceName = keyof typeof kinds;
+type FaultKind = Exclude<(typeof kinds)[ResourceName], 'Schedule' | 'Workflow'>;
+const templateKeys = {
+  PodChaos: 'podChaos',
+  NetworkChaos: 'networkChaos',
+  IOChaos: 'ioChaos',
+  StressChaos: 'stressChaos',
+  TimeChaos: 'timeChaos',
+  DNSChaos: 'dnsChaos',
+  HTTPChaos: 'httpChaos',
+} as const satisfies Record<FaultKind, string>;
+type EmbeddedChaos = Partial<Record<(typeof templateKeys)[FaultKind], ChaosSpec>>;
 type ScheduleSpec = EmbeddedChaos & { type?: string; schedule?: string };
 interface WorkflowSpec {
   entry?: string;
@@ -157,12 +173,24 @@ function observedPhase({ kind, metadata, status }: Experiment) {
     return 'Paused';
   if (kind === 'Schedule') return status?.active?.length ? 'Active' : 'Scheduled';
   if (kind === 'Workflow') {
-    if (isTrue('Accomplished') || status?.endTime) return 'Accomplished';
+    const finished = isTrue('Accomplished') || !!status?.endTime;
+    // A workflow whose entry node was aborted also receives Accomplished.
+    if (metadata.annotations?.['workflow.chaos-mesh.org/abort'] === 'true') {
+      return finished ? 'Aborted' : 'Aborting';
+    }
+    if (finished) return 'Accomplished';
+    if (status?.conditions?.some(c => c.type === 'Scheduled' && c.status === 'False')) {
+      return 'Pending';
+    }
     if (status?.startTime) return 'Running';
     if (isTrue('Scheduled')) return 'Scheduled';
   }
   const records = status?.experiment?.containerRecords ?? [];
   if (records.some(({ events }) => events?.[events.length - 1]?.type === 'Failed')) return 'Failed';
+  // The controller completes the current operation even if desiredPhase
+  // changes mid-flight. Its intermediate phases describe the previous state.
+  if (records.some(r => r.phase.startsWith('Injected/'))) return 'Recovering';
+  if (records.some(r => r.phase.startsWith('Not Injected/'))) return 'Injecting';
   // Chaos Mesh also sets AllRecovered when every selected record is still
   // "Not Injected" before the first successful Apply.
   const untouched = records.length > 0 && records.every(r => r.injectedCount === 0);
@@ -192,21 +220,36 @@ function actionFor(chaos?: ChaosSpec) {
 }
 
 function embeddedSpec(parent: EmbeddedChaos, kind?: string) {
-  const key = templateKeys.find(k => k.toLowerCase() === kind?.toLowerCase());
-  return key ? parent[key] : undefined;
+  if (!kind || !Object.prototype.hasOwnProperty.call(templateKeys, kind)) return;
+  return parent[templateKeys[kind as FaultKind]];
 }
 
 export function describeExperiment(experiment: Experiment) {
   const { kind, metadata, spec, status } = experiment;
   const targets: Target[] = [];
 
-  function addTargets(chaos: ChaosSpec | undefined, name?: string) {
+  function addTargets(chaos: ChaosSpec | undefined, targetKind: string, name?: string) {
     if (!chaos) return;
     function add(source: PodTarget, label: string) {
       const { selector, mode, value } = source;
       if (!selector) return;
-      const summary = summarize(selector, metadata.namespace);
-      targets.push({ label, selector, mode, value, remoteCluster: chaos.remoteCluster, summary });
+      const containerNames =
+        targetKind === 'PodChaos' && chaos.action !== 'container-kill'
+          ? undefined
+          : source.containerNames;
+      const containers = containerNames?.length
+        ? ` · containers: ${containerNames.join(', ')}`
+        : '';
+      const summary = summarize(selector, metadata.namespace) + containers;
+      targets.push({
+        label,
+        selector,
+        mode,
+        value,
+        containerNames,
+        remoteCluster: chaos.remoteCluster,
+        summary,
+      });
     }
     add(chaos, name ?? 'Selector');
     if (chaos.target && typeof chaos.target === 'object') {
@@ -229,18 +272,17 @@ export function describeExperiment(experiment: Experiment) {
       template.children?.forEach(child => names.add(child));
       template.conditionalBranches?.forEach(branch => names.add(branch.target));
       const step = template.schedule ?? template;
-      addTargets(
-        embeddedSpec(step, template.schedule?.type ?? template.templateType),
-        template.name
-      );
+      const stepKind = template.schedule?.type ?? template.templateType;
+      addTargets(embeddedSpec(step, stepKind), stepKind, template.name);
     }
   } else {
-    addTargets(chaos);
+    addTargets(chaos, kind === 'Schedule' ? spec.type : kind);
   }
   const first = targets[0];
   const scope = first?.remoteCluster ? `${first.remoteCluster} / ` : '';
   const extra = targets.length > 1 ? ` (+${targets.length - 1})` : '';
   return {
+    workflow,
     phase: observedPhase(experiment),
     action: actionFor(chaos) ?? workflow?.entry ?? spec.type ?? '—',
     duration: duration ?? '—',

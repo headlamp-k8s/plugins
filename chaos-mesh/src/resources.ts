@@ -15,8 +15,8 @@
  */
 
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
-import { apiVersion, kinds, ResourceName, useDiscovery } from './discovery';
-import { describeExperiment, Experiment } from './experiments';
+import { apiVersion, useDiscovery } from './discovery';
+import { describeExperiment, Experiment, kinds, ResourceName } from './experiments';
 
 export const listRoute = 'chaos-mesh-experiments';
 export const listPath = '/chaos-mesh/experiments';
