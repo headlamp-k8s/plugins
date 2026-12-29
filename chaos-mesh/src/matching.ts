@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describeExperiment, type Experiment, type Selector } from './experiments';
+import { describeExperiment, type Experiment, type Selector, type Target } from './experiments';
 
 export const workloadKinds = ['Pod', 'Deployment', 'StatefulSet', 'Namespace'];
 
@@ -51,6 +51,7 @@ export function ownedPods(
 }
 
 interface PodSpec {
+  containers?: { name: string }[];
   nodeName?: string;
   restartPolicy?: string;
   schedulerName?: string;
@@ -61,25 +62,53 @@ export interface Workload {
   kind: string;
   metadata: PodMetadata & { name: string; namespace?: string };
   spec?: PodSpec & { template?: { metadata?: PodMetadata; spec?: PodSpec } };
-  status?: { phase?: string; podIP?: string; nominatedNodeName?: string };
+  status?: {
+    phase?: string;
+    podIP?: string;
+    podIPs?: { ip: string }[];
+    nominatedNodeName?: string;
+  };
 }
+
+type NodeLabels = ReadonlyMap<string, Record<string, string>>;
 
 function matchesMap(actual?: Record<string, string>, required?: Record<string, string>) {
   return Object.entries(required ?? {}).every(([key, value]) => actual?.[key] === value);
 }
 
-function matchesPod(selector: Selector, workload: Workload) {
+function matchesPhase(phase?: string, phases?: string[]) {
+  // Chaos Mesh skips terminated pods only when the selector omits phase requirements.
+  if (!phases?.length) return phase !== 'Succeeded' && phase !== 'Failed';
+  if (!phase || phases.includes(`!${phase}`)) return false;
+  return phases.includes(phase) || phases.every(p => p.startsWith('!'));
+}
+
+function matchesNode({ nodes, nodeSelectors }: Selector, name?: string, labels?: NodeLabels) {
+  // Chaos Mesh combines the nodes named explicitly with those selected by label.
+  const byLabel = Object.keys(nodeSelectors ?? {}).length > 0;
+  if (!nodes?.length && !byLabel) return true;
+  if (!name) return false;
+  return nodes?.includes(name) || (byLabel && matchesMap(labels?.get(name), nodeSelectors));
+}
+
+function matchesPod(
+  { selector, containerNames }: Target,
+  workload: Workload,
+  nodeLabels?: NodeLabels,
+  namedPods?: string[]
+) {
   const isPod = workload.kind === 'Pod';
-  const metadata = isPod ? workload.metadata : workload.spec?.template?.metadata;
   const spec = isPod ? workload.spec : workload.spec?.template?.spec;
-  const status = isPod ? workload.status : undefined;
-  const labels = metadata?.labels ?? {};
-  // Node labels belong to a separate resource. Never assume they match.
-  if (Object.keys(selector.nodeSelectors ?? {}).length) return false;
-  if (selector.nodes?.length && !selector.nodes.includes(spec?.nodeName)) return false;
-  if (selector.podPhaseSelectors?.length && !selector.podPhaseSelectors.includes(status?.phase)) {
+  // Container selection is applied even to pods selected by name.
+  if (containerNames?.length && !spec?.containers?.some(c => containerNames.includes(c.name))) {
     return false;
   }
+  if (namedPods) return isPod && namedPods.includes(workload.metadata.name);
+  const metadata = isPod ? workload.metadata : workload.spec?.template?.metadata;
+  const status = isPod ? workload.status : undefined;
+  const labels = metadata?.labels ?? {};
+  if (!matchesNode(selector, spec?.nodeName, nodeLabels)) return false;
+  if (!matchesPhase(status?.phase, selector.podPhaseSelectors)) return false;
   const fields = {
     'metadata.name': isPod ? workload.metadata.name : undefined,
     'metadata.namespace': workload.metadata.namespace,
@@ -88,7 +117,7 @@ function matchesPod(selector: Selector, workload: Workload) {
     'spec.schedulerName': spec?.schedulerName,
     'spec.serviceAccountName': spec?.serviceAccountName,
     'status.phase': status?.phase,
-    'status.podIP': status?.podIP,
+    'status.podIP': status?.podIPs?.[0]?.ip ?? status?.podIP,
     'status.nominatedNodeName': status?.nominatedNodeName,
   };
   if (!matchesMap(fields, selector.fieldSelectors)) return false;
@@ -116,13 +145,14 @@ function matchesPod(selector: Selector, workload: Workload) {
 export function matchWorkload(
   experiment: Experiment,
   workload: Workload,
-  children: Workload[] = []
+  children: Workload[] = [],
+  { targets, records } = describeExperiment(experiment),
+  nodeLabels?: NodeLabels
 ): 'Selected' | 'Recorded' | undefined {
   const { kind, metadata } = workload;
   const namespace = kind === 'Namespace' ? metadata.name : metadata.namespace;
   if (!namespace || !workloadKinds.includes(kind) || experiment.spec.remoteCluster) return;
 
-  const { targets, records } = describeExperiment(experiment);
   const recorded = records.some(
     record =>
       record.namespace === namespace &&
@@ -132,32 +162,23 @@ export function matchWorkload(
   );
   if (recorded) return 'Recorded';
 
-  for (const { selector, remoteCluster } of targets) {
-    if (remoteCluster) continue;
+  for (const target of targets) {
+    if (target.remoteCluster) continue;
+    const { selector } = target;
+    let namedPods: string[] | undefined;
     // An explicit pod list takes precedence even over the namespace selector.
     if (selector.pods && Object.keys(selector.pods).length) {
-      const names = selector.pods[namespace];
-      if (!Array.isArray(names) || !names.length) continue;
-      if (
-        kind === 'Namespace' ||
-        (kind === 'Pod' && names.includes(metadata.name)) ||
-        children.some(pod => names.includes(pod.metadata.name))
-      ) {
-        return 'Selected';
-      }
-      continue;
+      namedPods = selector.pods[namespace];
+      if (!Array.isArray(namedPods) || !namedPods.length) continue;
+    } else {
+      const namespaces = selector.namespaces?.length
+        ? selector.namespaces
+        : [experiment.metadata.namespace];
+      if (!namespaces.includes(namespace)) continue;
+      const fieldNamespace = selector.fieldSelectors?.['metadata.namespace'];
+      if (fieldNamespace !== undefined && fieldNamespace !== namespace) continue;
     }
-    const namespaces = selector.namespaces?.length
-      ? selector.namespaces
-      : [experiment.metadata.namespace];
-    if (!namespaces.includes(namespace)) continue;
-    const fieldNamespace = selector.fieldSelectors?.['metadata.namespace'];
-    if (fieldNamespace !== undefined && fieldNamespace !== namespace) continue;
-    if (
-      kind === 'Namespace' ||
-      matchesPod(selector, workload) ||
-      children.some(pod => matchesPod(selector, pod))
-    )
-      return 'Selected';
+    const matches = (pod: Workload) => matchesPod(target, pod, nodeLabels, namedPods);
+    if (kind === 'Namespace' || matches(workload) || children.some(matches)) return 'Selected';
   }
 }

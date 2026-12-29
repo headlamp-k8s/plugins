@@ -34,7 +34,7 @@ const pod: Workload = {
     labels: { app: 'cart', env: 'test' },
     annotations: { team: 'store' },
   },
-  spec: { nodeName: 'worker' },
+  spec: { nodeName: 'worker', containers: [{ name: 'api' }] },
   status: { phase: 'Running' },
 };
 
@@ -57,6 +57,8 @@ describe('matchWorkload', () => {
       pods: { shop: ['cart-0'] },
       namespaces: ['other'],
       labelSelectors: { app: 'db' },
+      nodeSelectors: { role: 'db' },
+      podPhaseSelectors: ['Pending'],
     });
     expect(matchWorkload(explicit, pod)).toBe('Selected');
     expect(matchWorkload(explicit, namespace)).toBe('Selected');
@@ -64,6 +66,54 @@ describe('matchWorkload', () => {
       matchWorkload(explicit, { ...pod, metadata: { ...pod.metadata, name: 'cart-1' } })
     ).toBeUndefined();
     expect(matchWorkload(experiment({ pods: { other: ['cart-0'] } }), pod)).toBeUndefined();
+  });
+
+  it.each(['Succeeded', 'Failed'])('skips %s pods unless selected explicitly', phase => {
+    const finished = { ...pod, status: { phase } };
+    expect(matchWorkload(experiment({}), finished)).toBeUndefined();
+    expect(matchWorkload(experiment({ podPhaseSelectors: [phase] }), finished)).toBe('Selected');
+    expect(matchWorkload(experiment({ pods: { shop: ['cart-0'] } }), finished)).toBe('Selected');
+  });
+
+  it('applies phase exclusions even when a phase is also included', () => {
+    const match = (...podPhaseSelectors: string[]) =>
+      matchWorkload(experiment({ podPhaseSelectors }), pod);
+    expect(match('!Failed')).toBe('Selected');
+    expect(match('Pending', 'Running', '!Failed')).toBe('Selected');
+    expect(match('Pending', '!Failed')).toBeUndefined();
+    expect(match('Running', '!Running')).toBeUndefined();
+  });
+
+  it('combines named nodes with nodes matching every required label', () => {
+    const labels = new Map([['worker', { role: 'app', zone: 'west' }]]);
+    const match = (selector: Selector) =>
+      matchWorkload(experiment(selector), pod, [], undefined, labels);
+    expect(match({ nodeSelectors: { role: 'app', zone: 'west' } })).toBe('Selected');
+    expect(match({ nodeSelectors: { role: 'app', zone: 'east' } })).toBeUndefined();
+    expect(match({ nodes: ['other'], nodeSelectors: { zone: 'west' } })).toBe('Selected');
+    const byName = experiment({ nodes: ['worker'], nodeSelectors: { zone: 'east' } });
+    expect(matchWorkload(byName, pod)).toBe('Selected');
+  });
+
+  it('requires an eligible container even when a pod is explicitly named', () => {
+    const stress = (containerNames: string[], selector: Selector = {}) => ({
+      ...experiment(selector),
+      kind: 'StressChaos',
+      spec: { selector, mode: 'all', containerNames, stressors: { cpu: { workers: 1 } } },
+    });
+    const controller = {
+      kind: 'Deployment',
+      metadata: { name: 'cart', namespace: 'shop' },
+      spec: { template: { spec: { containers: [{ name: 'web' }] } } },
+    };
+    const explicit = { pods: { shop: ['cart-0'] } };
+    expect(matchWorkload(stress(['web']), pod)).toBeUndefined();
+    expect(matchWorkload(stress(['web'], explicit), pod)).toBeUndefined();
+    expect(matchWorkload(stress(['web', 'api'], explicit), pod)).toBe('Selected');
+    expect(matchWorkload(stress(['web']), controller)).toBe('Selected');
+    expect(matchWorkload(stress(['api']), controller)).toBeUndefined();
+    expect(matchWorkload(stress(['api']), controller, [pod])).toBe('Selected');
+    expect(matchWorkload(stress(['api'], explicit), controller, [pod])).toBe('Selected');
   });
 
   it.each(['Deployment', 'StatefulSet'])(
@@ -135,6 +185,16 @@ describe('matchWorkload', () => {
     expect(matchWorkload(experiment({ podPhaseSelectors: ['Pending'] }), pod)).toBeUndefined();
   });
 
+  it('uses the primary pod IP for field selectors', () => {
+    const dualStack = {
+      ...pod,
+      status: { phase: 'Running', podIPs: [{ ip: '10.0.0.1' }, { ip: 'fd00::1' }] },
+    };
+    const selectIP = (ip: string) => experiment({ fieldSelectors: { 'status.podIP': ip } });
+    expect(matchWorkload(selectIP('10.0.0.1'), dualStack)).toBe('Selected');
+    expect(matchWorkload(selectIP('fd00::1'), dualStack)).toBeUndefined();
+  });
+
   it('keeps exact status records when labels change and excludes remote experiments', () => {
     const result = {
       ...experiment({ labelSelectors: { app: 'previous' } }),
@@ -145,6 +205,7 @@ describe('matchWorkload', () => {
       },
     };
     expect(matchWorkload(result, pod)).toBe('Recorded');
+    expect(matchWorkload(result, { ...pod, status: { phase: 'Failed' } })).toBe('Recorded');
     expect(matchWorkload(result, namespace)).toBe('Recorded');
     expect(
       matchWorkload(result, { ...pod, metadata: { name: 'cart-0', namespace: 'other' } })
