@@ -165,7 +165,7 @@ describe('handleActualApiRequest resource links', () => {
     async (url, cleanedUrl) => {
       mocks.clusterRequest.mockResolvedValue({
         kind: 'Table',
-        columnDefinitions: [{ name: 'Node' }, { name: 'Status' }, { name: 'Pool' }],
+        columnDefinitions: [{ name: 'Name' }, { name: 'Status' }, { name: 'Pool' }],
         rows: [
           {
             cells: ['aks-agentpool-000001', 'Ready', 'agentpool'],
@@ -228,6 +228,87 @@ describe('handleActualApiRequest resource links', () => {
 
     expect(result).toContain(
       'https://headlamp/resource-details?cluster=Headlamp&kind=pods&resource=test-pod&ns=default'
+    );
+  });
+
+  async function listAsTable(url: string, columns: Array<[string, number?]>, cells: unknown[]) {
+    mocks.clusterRequest.mockResolvedValue({
+      kind: 'Table',
+      columnDefinitions: columns.map(([name, priority = 0]) => ({ name, priority })),
+      rows: [{ cells, object: { kind: 'PartialObjectMetadata', metadata: { namespace: 'demo' } } }],
+    });
+    const result = await handleActualApiRequest(
+      url,
+      'GET',
+      '',
+      vi.fn(),
+      { history: [] },
+      '',
+      'Headlamp'
+    );
+    return String(result).split('\n').slice(1);
+  }
+
+  // Column order and priorities of eventColumnDefinitions in Kubernetes' printers.go.
+  const eventColumns: Array<[string, number?]> = [
+    ['Last Seen'],
+    ['Type'],
+    ['Reason'],
+    ['Object'],
+    ['Subobject', 1],
+    ['Source', 1],
+    ['Message'],
+    ['First Seen', 1],
+    ['Count', 1],
+    ['Name', 1],
+  ];
+  const eventCells = (message: string) => [
+    '2m',
+    'Warning',
+    'BackOff',
+    'pod/web-1',
+    'spec.containers{app}',
+    'kubelet',
+    message,
+    '10m',
+    5,
+    'web-1.17a',
+  ];
+
+  it('keeps Object and Message in event tables and does not link the age', async () => {
+    const [header, , row] = await listAsTable(
+      '/api/v1/namespaces/demo/events',
+      eventColumns,
+      eventCells('Back-off restarting failed container')
+    );
+
+    expect(header).toBe('| Last Seen | Type | Reason | Object | Message |');
+    expect(row).toBe(
+      '| 2m | Warning | BackOff | pod/web-1 | Back-off restarting failed container |'
+    );
+  });
+
+  it('keeps a message with pipes and newlines inside its table cell', async () => {
+    const lines = await listAsTable(
+      '/api/v1/namespaces/demo/events',
+      eventColumns,
+      eventCells('probe failed: a|b\\|c\r\nexit 1')
+    );
+
+    expect(lines.slice(2)).toEqual([
+      String.raw`| 2m | Warning | BackOff | pod/web-1 | probe failed: a\|b\\\|c exit 1 |`,
+    ]);
+  });
+
+  it('links only the Name column and prints a numeric zero', async () => {
+    const [, , row] = await listAsTable(
+      '/apis/apps/v1/namespaces/demo/deployments',
+      [['Name'], ['Ready'], ['Up-to-date']],
+      ['web', '0/3', 0]
+    );
+
+    expect(row).toBe(
+      '| [web](https://headlamp/resource-details?cluster=Headlamp&kind=deployments&resource=web&ns=demo) | 0/3 | 0 |'
     );
   });
 });

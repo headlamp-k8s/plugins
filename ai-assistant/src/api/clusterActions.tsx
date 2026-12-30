@@ -640,9 +640,13 @@ export const handleActualApiRequest = async (
 
       const resourceKind = extractKindFromUrl(url);
 
-      // Get column headers - limit to first 3 columns
-      const allColumnHeaders = response.columnDefinitions.map(col => col.name);
-      const columnHeaders = allColumnHeaders.slice(0, 3);
+      // Limit to the first 3 columns. Events keep all the server's default (priority 0)
+      // columns, because Object and Message come after the third one.
+      const columns = response.columnDefinitions
+        .map((col, index) => ({ ...col, index }))
+        .filter(col => (resourceKind === 'events' ? !col.priority : col.index < 3));
+      const columnHeaders = columns.map(col => col.name);
+      const nameIndex = response.columnDefinitions.findIndex(col => col.name === 'Name');
 
       // Create table header
       const tableHeader = `| ${columnHeaders.join(' | ')} |`;
@@ -651,7 +655,7 @@ export const handleActualApiRequest = async (
       const itemsToShow = response.rows;
       const totalItems = response.rows.length;
 
-      // Create table rows - only show first 3 columns
+      // Create table rows
       const tableRows = itemsToShow.map((row: any) => {
         const cells = row.cells || [];
         const namespace = row.object?.metadata?.namespace;
@@ -659,11 +663,15 @@ export const handleActualApiRequest = async (
         const kind =
           objectKind && objectKind !== 'PartialObjectMetadata' ? objectKind : resourceKind;
 
-        const paddedCells = columnHeaders.map((_, index) => {
-          let cellValue = cells[index] || '-';
+        const paddedCells = columns.map(({ index }) => {
+          // A pipe or newline would break the Markdown row.
+          let cellValue =
+            String(cells[index] ?? '')
+              .replace(/[\r\n]+/g, ' ')
+              .replace(/(\\*)\|/g, '$1$1\\|') || '-';
 
-          // For the name column (first column), create a special link marker
-          if (index === 0 && kind && cellValue !== '-') {
+          // For the name column, create a special link marker
+          if (index === nameIndex && kind && cellValue !== '-') {
             const linkData = {
               kind,
               name: cellValue,
