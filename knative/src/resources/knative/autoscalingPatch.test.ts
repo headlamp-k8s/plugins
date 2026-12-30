@@ -161,4 +161,15 @@ describe('caller helpers: annNumOrClear / annStrOrClear / specNumOrClear', () =>
       null
     );
   });
+
+  it('returns undefined for a field the user did not change, even when it is set now', () => {
+    const prevAnns: Record<string, string> = {
+      'autoscaling.knative.dev/min-scale': '2',
+      'autoscaling.knative.dev/window': '60s',
+    };
+
+    expect(annNumOrClear(prevAnns, 'autoscaling.knative.dev/min-scale', undefined)).toBeUndefined();
+    expect(annStrOrClear(prevAnns, 'autoscaling.knative.dev/window', undefined)).toBeUndefined();
+    expect(specNumOrClear(10, undefined)).toBeUndefined();
+  });
 });

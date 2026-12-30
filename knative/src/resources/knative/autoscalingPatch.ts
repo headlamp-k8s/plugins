@@ -68,15 +68,17 @@ export type AutoscalingPatchBody = {
  *
  * @param prevAnns - The annotations the Service has now.
  * @param key - The annotation the field edits.
- * @param val - The text in the field.
+ * @param val - The text in the field, or undefined when the user did not change it.
  * @returns The number for a non-empty field. For an empty field, `null` when the annotation is set
  * now, so the patch removes it, and undefined when it is not, so the patch leaves it out.
+ * An unchanged field is left out too.
  */
 export function annNumOrClear(
   prevAnns: Record<string, string>,
   key: string,
-  val: string
+  val: string | undefined
 ): number | null | undefined {
+  if (val === undefined) return undefined;
   return val === '' ? (key in prevAnns ? null : undefined) : Number(val);
 }
 
@@ -85,15 +87,17 @@ export function annNumOrClear(
  *
  * @param prevAnns - The annotations the Service has now.
  * @param key - The annotation the field edits.
- * @param val - The text in the field.
+ * @param val - The text in the field, or undefined when the user did not change it.
  * @returns The text for a non-empty field. For an empty field, `null` when the annotation is set
  * now, so the patch removes it, and undefined when it is not, so the patch leaves it out.
+ * An unchanged field is left out too.
  */
 export function annStrOrClear(
   prevAnns: Record<string, string>,
   key: string,
-  val: string
+  val: string | undefined
 ): string | null | undefined {
+  if (val === undefined) return undefined;
   return val === '' ? (key in prevAnns ? null : undefined) : val;
 }
 
@@ -101,11 +105,16 @@ export function annStrOrClear(
  * Turns a numeric spec field from a form into a patch value.
  *
  * @param prev - The value the Service has now.
- * @param val - The text in the field.
+ * @param val - The text in the field, or undefined when the user did not change it.
  * @returns The number for a non-empty field. For an empty field, `null` when a value is set now,
  * so the patch removes it, and undefined when it is not, so the patch leaves it out.
+ * An unchanged field is left out too.
  */
-export function specNumOrClear(prev: number | undefined, val: string): number | null | undefined {
+export function specNumOrClear(
+  prev: number | undefined,
+  val: string | undefined
+): number | null | undefined {
+  if (val === undefined) return undefined;
   return val === '' ? (typeof prev === 'number' ? null : undefined) : Number(val);
 }
 
