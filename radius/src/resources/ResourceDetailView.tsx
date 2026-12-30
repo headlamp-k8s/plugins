@@ -208,7 +208,12 @@ export default function ResourceDetailView() {
                   <Typography variant="subtitle2" color="textSecondary">
                     {t('Application')}
                   </Typography>
-                  <Link routeName="application-detail" params={{ applicationName }}>
+                  <Link
+                    routeName="application-detail"
+                    params={{
+                      applicationId: encodeURIComponent(resource.properties.application ?? ''),
+                    }}
+                  >
                     {applicationName}
                   </Link>
                 </Box>
@@ -218,7 +223,12 @@ export default function ResourceDetailView() {
                   <Typography variant="subtitle2" color="textSecondary">
                     {t('Environment')}
                   </Typography>
-                  <Link routeName="environment-detail" params={{ environmentName }}>
+                  <Link
+                    routeName="environment-detail"
+                    params={{
+                      environmentId: encodeURIComponent(resource.properties.environment ?? ''),
+                    }}
+                  >
                     {environmentName}
                   </Link>
                 </Box>

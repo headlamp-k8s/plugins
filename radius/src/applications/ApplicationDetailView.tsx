@@ -20,6 +20,7 @@ import { Box, Button, Chip, CircularProgress, Grid, Typography } from '@mui/mate
 import { useParams } from 'react-router-dom';
 import { translateRadiusStatus } from '../components/RadiusStatusLabel';
 import {
+  isSameResourceId,
   UCPApplication,
   UCPResource,
   useApplicationResources,
@@ -27,7 +28,7 @@ import {
 } from '../models/radius';
 
 interface RouteParams {
-  applicationName: string;
+  applicationId: string;
   [key: string]: string | undefined;
 }
 
@@ -43,8 +44,9 @@ interface ApplicationResourceCellProps {
  */
 export default function ApplicationDetailView() {
   const { t } = useTranslation();
-  const { applicationName } = useParams<RouteParams>();
+  const { applicationId } = useParams<RouteParams>();
   const [applications, error, loading] = useRadiusApplications();
+  const decodedApplicationId = applicationId ? decodeURIComponent(applicationId) : '';
 
   // Show loading state
   if (loading) {
@@ -75,8 +77,8 @@ export default function ApplicationDetailView() {
   }
 
   // Find the selected application
-  const application: UCPApplication | undefined = applications?.find(
-    app => app.name === applicationName
+  const application: UCPApplication | undefined = applications?.find(app =>
+    isSameResourceId(app.id, decodedApplicationId)
   );
 
   // Application not found
@@ -87,7 +89,9 @@ export default function ApplicationDetailView() {
           {t('Application Not Found')}
         </Typography>
         <Typography color="textSecondary" gutterBottom>
-          {t('The application "{{name}}" could not be found.', { name: applicationName })}
+          {t('The application "{{name}}" could not be found.', {
+            name: decodedApplicationId.split('/').pop(),
+          })}
         </Typography>
         <Button
           onClick={() => window.history.back()}
@@ -211,7 +215,12 @@ function ApplicationContent({
                 {environmentName === 'N/A' ? (
                   <Typography variant="body1">{t('N/A')}</Typography>
                 ) : (
-                  <Link routeName="environment-detail" params={{ environmentName }}>
+                  <Link
+                    routeName="environment-detail"
+                    params={{
+                      environmentId: encodeURIComponent(application.properties.environment ?? ''),
+                    }}
+                  >
                     {environmentName}
                   </Link>
                 )}

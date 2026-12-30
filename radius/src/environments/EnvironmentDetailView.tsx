@@ -38,7 +38,12 @@ import {
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { RadiusStatusLabel } from '../components/RadiusStatusLabel';
-import { UCPEnvironment, useRadiusApplications, useRadiusEnvironments } from '../models/radius';
+import {
+  isSameResourceId,
+  UCPEnvironment,
+  useRadiusApplications,
+  useRadiusEnvironments,
+} from '../models/radius';
 
 interface TabPanelProps {
   readonly children?: React.ReactNode;
@@ -59,7 +64,7 @@ function TabPanel({ children, value, index }: TabPanelProps) {
 }
 
 interface RouteParams {
-  environmentName: string;
+  environmentId: string;
   [key: string]: string | undefined;
 }
 
@@ -69,8 +74,9 @@ interface RouteParams {
  */
 export default function EnvironmentDetailView() {
   const { t } = useTranslation();
-  const { environmentName } = useParams<RouteParams>();
+  const { environmentId } = useParams<RouteParams>();
   const [environments, error, loading] = useRadiusEnvironments();
+  const decodedEnvironmentId = environmentId ? decodeURIComponent(environmentId) : '';
   const [applications, appsError] = useRadiusApplications();
   const [tabValue, setTabValue] = React.useState(0);
 
@@ -107,8 +113,8 @@ export default function EnvironmentDetailView() {
   }
 
   // Find the selected environment
-  const environment: UCPEnvironment | undefined = environments?.find(
-    env => env.name === environmentName
+  const environment: UCPEnvironment | undefined = environments?.find(env =>
+    isSameResourceId(env.id, decodedEnvironmentId)
   );
 
   // Environment not found
@@ -119,7 +125,9 @@ export default function EnvironmentDetailView() {
           {t('Environment Not Found')}
         </Typography>
         <Typography color="textSecondary" gutterBottom>
-          {t('The environment "{{name}}" could not be found.', { name: environmentName })}
+          {t('The environment "{{name}}" could not be found.', {
+            name: decodedEnvironmentId.split('/').pop(),
+          })}
         </Typography>
         <Button
           onClick={() => window.history.back()}
@@ -134,10 +142,7 @@ export default function EnvironmentDetailView() {
 
   // Filter applications for this environment
   const environmentApps =
-    applications?.filter(app => {
-      const envId = environment.id;
-      return app.properties.environment === envId;
-    }) || [];
+    applications?.filter(app => isSameResourceId(app.properties.environment, environment.id)) || [];
 
   const recipes = environment.properties.recipes || {};
 
@@ -392,7 +397,10 @@ export default function EnvironmentDetailView() {
                 return (
                   <TableRow key={app.id}>
                     <TableCell>
-                      <Link routeName="application-detail" params={{ applicationName: app.name }}>
+                      <Link
+                        routeName="application-detail"
+                        params={{ applicationId: encodeURIComponent(app.id) }}
+                      >
                         {app.name}
                       </Link>
                     </TableCell>

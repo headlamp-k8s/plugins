@@ -214,7 +214,7 @@ if (!hasSchemaSettingsAPI()) {
 
 // Register environment detail route
 registerRoute({
-  path: '/environments/:environmentName',
+  path: '/environments/:environmentId',
   sidebar: 'environments',
   name: 'environment-detail',
   exact: true,
@@ -223,7 +223,7 @@ registerRoute({
 
 // Register application detail route
 registerRoute({
-  path: '/applications/:applicationName',
+  path: '/applications/:applicationId',
   sidebar: 'applications',
   name: 'application-detail',
   exact: true,

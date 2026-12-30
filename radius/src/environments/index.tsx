@@ -20,6 +20,8 @@ import { RadiusStatusLabel } from '../components/RadiusStatusLabel';
 import { useRadiusEnvironments } from '../models/radius';
 
 interface EnvironmentTableData {
+  /** Full Radius resource ID of the environment. */
+  id: string;
   name: string;
   namespace: string;
   provisioningState: string;
@@ -86,6 +88,7 @@ export default function Environments() {
         : 'Unknown';
 
     return {
+      id: env.id,
       name: env.name,
       namespace,
       provisioningState,
@@ -106,7 +109,10 @@ export default function Environments() {
             Cell: ({ row }: TableRowProps) => {
               const envName = row.original.name;
               return (
-                <Link routeName="environment-detail" params={{ environmentName: envName }}>
+                <Link
+                  routeName="environment-detail"
+                  params={{ environmentId: encodeURIComponent(row.original.id) }}
+                >
                   {envName}
                 </Link>
               );
