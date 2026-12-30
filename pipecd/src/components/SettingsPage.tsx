@@ -29,6 +29,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { PipeCDConfig } from '../api/pipecd';
 import { isConfigured, listApplications, loadConfig, saveConfig } from '../api/pipecd';
+import { REQUEST_TIMEOUT_MS, withTimeout } from '../utils/timeout';
 
 interface TestResult {
   ok: boolean;
@@ -119,7 +120,11 @@ export function SettingsPage(): JSX.Element {
     try {
       // One application is enough to prove the key works. With no limit
       // PipeCD returns every application in the project.
-      await listApplications(config, { pageSize: 1 });
+      await withTimeout(
+        listApplications(config, { pageSize: 1 }),
+        REQUEST_TIMEOUT_MS,
+        t('The request timed out.')
+      );
       if (testedConfig.current !== tested) return;
       setTestResult({ ok: true });
     } catch (err) {
