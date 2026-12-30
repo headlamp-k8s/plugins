@@ -24,7 +24,9 @@ import { Application } from './resources/application';
 import { ApplicationRevision } from './resources/applicationRevision';
 import { DEFINITION_KINDS } from './resources/definition';
 
+/** URL of the Applications list; Application details pages are below it. */
 const APPLICATIONS_PATH = '/kubevela/applications';
+/** URL of the Definitions page; definition details pages are below it. */
 const DEFINITIONS_PATH = '/kubevela/definitions';
 
 registerSidebarEntry({

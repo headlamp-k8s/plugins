@@ -18,8 +18,17 @@ import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { Link } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { AppliedResource } from '../../resources/applicationStatus';
 
+/** Constructor of a Headlamp resource class. */
 type ResourceClass = new (jsonData: K8s.cluster.KubeObjectInterface) => K8s.cluster.KubeObject;
 
+/**
+ * Links an applied resource to its Headlamp details page. Resources in
+ * other clusters, and kinds Headlamp has no class for, are shown as plain
+ * text.
+ *
+ * @param props.resource - The resource from `status.appliedResources`.
+ * @returns A link, or the resource name.
+ */
 export function AppliedResourceLink(props: { resource: AppliedResource }) {
   const { resource } = props;
   const isLocal = !resource.cluster || resource.cluster === 'local';

@@ -31,8 +31,17 @@ import { getApplicationsUsingDefinition } from '../../resources/definitionUsage'
 import KubeVelaInstallGuard from '../common/KubeVelaInstallGuard';
 import { PhaseLabel } from '../common/PhaseLabel';
 
+/** An instance of any of the definition classes. */
 type DefinitionItem = InstanceType<DefinitionKind['resourceClass']>;
 
+/**
+ * The Used By section: Applications that use the definition, resolved the
+ * way KubeVela does (see getApplicationsUsingDefinition).
+ *
+ * @param props.kind - The definition kind.
+ * @param props.definition - The definition.
+ * @returns The section.
+ */
 function UsedBySection(props: { kind: DefinitionKind; definition: DefinitionItem }) {
   const { kind, definition } = props;
   const [apps, appsError] = Application.useList();
@@ -70,6 +79,12 @@ function UsedBySection(props: { kind: DefinitionKind; definition: DefinitionItem
   );
 }
 
+/**
+ * The Template section: the definition's CUE template.
+ *
+ * @param props.template - The CUE template, if the definition has one.
+ * @returns The section.
+ */
 function TemplateSection(props: { template?: string }) {
   return (
     <SectionBox title="Template">
@@ -87,6 +102,14 @@ function TemplateSection(props: { template?: string }) {
   );
 }
 
+/**
+ * The details page of a definition, for the namespace and name in the
+ * route. Shows the fields that apply to its kind, the Applications that use
+ * it, its CUE template and its conditions.
+ *
+ * @param props.kind - The definition kind of the route.
+ * @returns The details view, or a pointer to the installation guide.
+ */
 export default function DefinitionDetail(props: { kind: DefinitionKind }) {
   const { kind } = props;
   const { namespace, name } = useParams<{ namespace: string; name: string }>();

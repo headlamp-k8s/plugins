@@ -17,6 +17,12 @@
 import { decompress } from 'fzstd';
 import type { KubeVelaApplicationRevision, RevisionFields } from './revisionChanges';
 
+/**
+ * Decodes a base64 string into bytes.
+ *
+ * @param data - The base64 data.
+ * @returns The decoded bytes.
+ */
 function base64ToBytes(data: string): Uint8Array {
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
@@ -26,6 +32,12 @@ function base64ToBytes(data: string): Uint8Array {
   return bytes;
 }
 
+/**
+ * Decompresses gzip data with the browser's DecompressionStream.
+ *
+ * @param bytes - The gzip-compressed bytes.
+ * @returns The decompressed bytes.
+ */
 async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   const input = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -47,6 +59,18 @@ async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   return output;
 }
 
+/**
+ * Returns the contents of an ApplicationRevision spec. KubeVela 1.12 stores
+ * revisions compressed by default (`spec.compression` with base64 `data`),
+ * so zstd and gzip data is decoded here; an uncompressed spec is returned
+ * as is.
+ *
+ * @param revision - The ApplicationRevision to read.
+ * @returns The spec fields: application, and the definitions it used.
+ * @throws If the compression type is not zstd or gzip, or the data cannot
+ *   be decoded.
+ * @see https://github.com/kubevela/kubevela/blob/master/apis/core.oam.dev/v1beta1/applicationrevision_types.go
+ */
 export async function getRevisionFields(
   revision: KubeVelaApplicationRevision
 ): Promise<RevisionFields> {

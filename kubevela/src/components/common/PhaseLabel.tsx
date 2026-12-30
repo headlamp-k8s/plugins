@@ -17,10 +17,23 @@
 import { StatusLabel } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { StatusLevel } from '../../resources/applicationStatus';
 
+/**
+ * Shows a phase as a colored status label.
+ *
+ * @param props.phase - The phase text; "-" is shown when it is empty.
+ * @param props.level - The label color.
+ * @returns The label.
+ */
 export function PhaseLabel(props: { phase?: string; level: StatusLevel }) {
   return props.phase ? <StatusLabel status={props.level}>{props.phase}</StatusLabel> : <>-</>;
 }
 
+/**
+ * Shows "Healthy" or "Unhealthy" as a status label.
+ *
+ * @param props.healthy - The health; "-" is shown when it is not known.
+ * @returns The label.
+ */
 export function HealthLabel(props: { healthy?: boolean }) {
   if (props.healthy === undefined) {
     return <>-</>;

@@ -38,15 +38,26 @@ import { getRevisionFields } from '../../resources/revisionContents';
 import KubeVelaInstallGuard from '../common/KubeVelaInstallGuard';
 import { SucceededLabel } from './RevisionsSection';
 
+/** A component in a revision's Application spec. */
 type RevisionComponent = NonNullable<
   NonNullable<NonNullable<RevisionFields['application']>['spec']>['components']
 >[number];
 
+/** Result of reading a revision's spec. */
 interface DecodedFields {
+  /** The decompressed spec, when reading worked. */
   fields?: RevisionFields;
+  /** Why reading failed, when it did. */
   error?: string;
 }
 
+/**
+ * Reads a revision's spec, decompressing it when needed. A result from an
+ * earlier revision is never returned for a newer one.
+ *
+ * @param revision - The revision to read, if it is loaded.
+ * @returns The fields or an error, or undefined while reading.
+ */
 function useRevisionFields(revision?: ApplicationRevision): DecodedFields | undefined {
   const jsonData = revision?.jsonData;
   const [state, setState] = useState<{ source?: object; result: DecodedFields }>();
@@ -68,6 +79,13 @@ function useRevisionFields(revision?: ApplicationRevision): DecodedFields | unde
   return state && state.source === jsonData ? state.result : undefined;
 }
 
+/**
+ * The Components section: the components recorded in the revision, with
+ * their types and traits.
+ *
+ * @param props.fields - The decompressed revision spec.
+ * @returns The section.
+ */
 function ComponentsSection(props: { fields: RevisionFields }) {
   const components = props.fields.application?.spec?.components ?? [];
 
@@ -90,6 +108,16 @@ function ComponentsSection(props: { fields: RevisionFields }) {
   );
 }
 
+/**
+ * The Changes section: what changed in the Application spec since the
+ * previous revision KubeVela still keeps.
+ *
+ * @param props.fields - The decompressed spec of this revision.
+ * @param props.previous - The previous kept revision, if there is one.
+ * @param props.listed - Whether the revision list has loaded, so a missing
+ *   previous revision means this is the oldest one kept.
+ * @returns The section.
+ */
 function ChangesSection(props: {
   fields: RevisionFields;
   previous?: ApplicationRevision;
@@ -128,6 +156,13 @@ function ChangesSection(props: {
   );
 }
 
+/**
+ * The Definitions Used section: the definitions recorded in the revision,
+ * grouped by kind.
+ *
+ * @param props.fields - The decompressed revision spec.
+ * @returns The section.
+ */
 function DefinitionsSection(props: { fields: RevisionFields }) {
   const groups = getDefinitionNames(props.fields);
 
@@ -148,6 +183,14 @@ function DefinitionsSection(props: { fields: RevisionFields }) {
   );
 }
 
+/**
+ * The sections built from a revision's spec: changes, components and
+ * definitions. Shows a loader while the spec is read and a message if it
+ * cannot be read.
+ *
+ * @param props.revision - The revision.
+ * @returns The sections, a loader, or an error message.
+ */
 function RevisionContents(props: { revision: ApplicationRevision }) {
   const { revision } = props;
   const decoded = useRevisionFields(revision);
@@ -178,6 +221,13 @@ function RevisionContents(props: { revision: ApplicationRevision }) {
   );
 }
 
+/**
+ * The ApplicationRevision details page, for the namespace and name in the
+ * route: its Application, revision number, status, publish version and
+ * storage, then its contents.
+ *
+ * @returns The details view, or a pointer to the installation guide.
+ */
 export default function ApplicationRevisionDetail() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
 

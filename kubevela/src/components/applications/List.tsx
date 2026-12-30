@@ -20,6 +20,12 @@ import { getApplicationPhaseLevel, getHealthSummary } from '../../resources/appl
 import KubeVelaInstallGuard from '../common/KubeVelaInstallGuard';
 import { PhaseLabel } from '../common/PhaseLabel';
 
+/**
+ * The Applications list page: phase, components, component health and
+ * workflow status of each Application.
+ *
+ * @returns The list view, or a pointer to the installation guide.
+ */
 export default function ApplicationList() {
   return (
     <KubeVelaInstallGuard>

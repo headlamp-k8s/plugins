@@ -19,8 +19,16 @@ import { useHistory, useLocation } from 'react-router-dom';
 import { DEFINITION_KINDS, DefinitionKind } from '../../resources/definition';
 import KubeVelaInstallGuard from '../common/KubeVelaInstallGuard';
 
+/** An instance of any of the definition classes. */
 type DefinitionItem = InstanceType<DefinitionKind['resourceClass']>;
 
+/**
+ * Returns the list columns that only one definition kind has: Workload for
+ * components, Applies To for traits and Category for workflow steps.
+ *
+ * @param kind - The definition kind.
+ * @returns The extra columns, or none for policies.
+ */
 function kindColumns(kind: DefinitionKind) {
   if (kind.type === 'component') {
     return [
@@ -53,6 +61,12 @@ function kindColumns(kind: DefinitionKind) {
   return [];
 }
 
+/**
+ * Lists the definitions of one kind.
+ *
+ * @param props.kind - The definition kind.
+ * @returns The list view.
+ */
 function DefinitionTable(props: { kind: DefinitionKind }) {
   const { kind } = props;
 
@@ -75,6 +89,12 @@ function DefinitionTable(props: { kind: DefinitionKind }) {
   );
 }
 
+/**
+ * The Definitions page: one tab per definition kind. The selected tab is
+ * kept in the `type` URL query parameter, so links can open a given tab.
+ *
+ * @returns The tabs, or a pointer to the installation guide.
+ */
 export default function DefinitionList() {
   const history = useHistory();
   const location = useLocation();

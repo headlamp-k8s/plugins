@@ -24,6 +24,12 @@ import { Application } from '../../resources/application';
 import { ApplicationRevision } from '../../resources/applicationRevision';
 import { APP_NAME_LABEL, getRevisionsOfApplication } from '../../resources/revisionChanges';
 
+/**
+ * Shows whether a revision was applied successfully.
+ *
+ * @param props.succeeded - The revision's `status.succeeded`.
+ * @returns A "Succeeded" or "Not succeeded" label.
+ */
 export function SucceededLabel(props: { succeeded?: boolean }) {
   return (
     <StatusLabel status={props.succeeded ? 'success' : 'warning'}>
@@ -32,6 +38,14 @@ export function SucceededLabel(props: { succeeded?: boolean }) {
   );
 }
 
+/**
+ * The Revisions section of the Application details page: the revisions
+ * KubeVela keeps for the Application, newest first, with the latest one
+ * marked.
+ *
+ * @param props.app - The Application.
+ * @returns The section.
+ */
 export default function RevisionsSection(props: { app: Application }) {
   const { app } = props;
   const [revisions, error] = ApplicationRevision.useList({

@@ -38,6 +38,13 @@ import { HealthLabel, PhaseLabel } from '../common/PhaseLabel';
 import RevisionsSection from '../revisions/RevisionsSection';
 import { AppliedResourceLink } from './AppliedResourceLink';
 
+/**
+ * The Components section: each component with its type, cluster, health
+ * and traits.
+ *
+ * @param props.app - The Application.
+ * @returns The section.
+ */
 function ComponentsSection(props: { app: Application }) {
   return (
     <SectionBox title="Components">
@@ -63,6 +70,13 @@ function ComponentsSection(props: { app: Application }) {
   );
 }
 
+/**
+ * The Workflow section: each step and sub-step with its phase and
+ * duration, including steps that have not run yet.
+ *
+ * @param props.app - The Application.
+ * @returns The section.
+ */
 function WorkflowSection(props: { app: Application }) {
   return (
     <SectionBox title="Workflow">
@@ -94,6 +108,13 @@ function WorkflowSection(props: { app: Application }) {
   );
 }
 
+/**
+ * The Applied Resources section: the resources KubeVela created for the
+ * Application, linked to their details pages.
+ *
+ * @param props.resources - The Application's `status.appliedResources`.
+ * @returns The section.
+ */
 function AppliedResourcesSection(props: { resources: AppliedResource[] }) {
   return (
     <SectionBox title="Applied Resources">
@@ -114,6 +135,13 @@ function AppliedResourcesSection(props: { resources: AppliedResource[] }) {
   );
 }
 
+/**
+ * The Application details page, for the namespace and name in the route.
+ * Shows the phase, workflow, latest revision and policies, then the
+ * components, workflow steps, applied resources, revisions and conditions.
+ *
+ * @returns The details view, or a pointer to the installation guide.
+ */
 export default function ApplicationDetail() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
 
