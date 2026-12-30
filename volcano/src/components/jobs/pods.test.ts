@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import { groupJobPodIssues, type JobPodIssue } from './pods';
+import {
+  areAllJobPodsUnscheduled,
+  getJobPodIssues,
+  groupJobPodIssues,
+  type JobPodIssue,
+} from './pods';
 
 function makeIssue({
   podName,
@@ -35,6 +40,131 @@ function makeIssue({
     message,
   };
 }
+
+type TestPod = JobPodIssue['pod'];
+
+const gangMessage =
+  'Pod volcano-lab/gang-too-big-worker-0 can possibly be assigned to volcano-dev-worker2, once minAvailable is satisfied';
+
+function makePod({
+  name,
+  nodeName,
+  reason,
+  conditions = [],
+}: {
+  name: string;
+  nodeName?: string;
+  reason: string;
+  conditions?: Array<{ type: string; status: string; reason?: string; message?: string }>;
+}): TestPod {
+  return {
+    metadata: { name },
+    spec: { nodeName },
+    status: { conditions },
+    getName: () => name,
+    getDetailedStatus: () => ({ reason, message: undefined }),
+  } as unknown as TestPod;
+}
+
+function makeUnscheduledPod(name: string, conditionReason = 'Schedulable') {
+  return makePod({
+    name,
+    reason: 'Pending',
+    conditions: [
+      { type: 'PodScheduled', status: 'False', reason: conditionReason, message: gangMessage },
+    ],
+  });
+}
+
+describe('getJobPodIssues', () => {
+  it("reports a never-scheduled pod with Volcano's PodScheduled message", () => {
+    const podIssues = getJobPodIssues([makeUnscheduledPod('gang-too-big-worker-0')]);
+
+    expect(podIssues).toHaveLength(1);
+    expect(podIssues[0]).toMatchObject({
+      podName: 'gang-too-big-worker-0',
+      reason: 'Unschedulable',
+      message: gangMessage,
+    });
+    expect(podIssues[0].containerName).toBeUndefined();
+  });
+
+  it('uses the same reason whether Volcano marks the condition Schedulable or Unschedulable', () => {
+    const podIssues = getJobPodIssues([
+      makeUnscheduledPod('job-worker-0', 'Schedulable'),
+      makeUnscheduledPod('job-worker-1', 'Unschedulable'),
+    ]);
+
+    expect(podIssues.map(issue => issue.reason)).toEqual(['Unschedulable', 'Unschedulable']);
+  });
+
+  it('ignores a scheduled running pod', () => {
+    const podIssues = getJobPodIssues([
+      makePod({
+        name: 'job-worker-0',
+        nodeName: 'volcano-dev-worker',
+        reason: 'Running',
+        conditions: [{ type: 'PodScheduled', status: 'True' }],
+      }),
+    ]);
+
+    expect(podIssues).toEqual([]);
+  });
+
+  it('ignores a pending pod that already has a node assigned', () => {
+    const podIssues = getJobPodIssues([
+      makePod({
+        name: 'job-worker-0',
+        nodeName: 'volcano-dev-worker',
+        reason: 'Pending',
+        conditions: [{ type: 'PodScheduled', status: 'False', message: gangMessage }],
+      }),
+    ]);
+
+    expect(podIssues).toEqual([]);
+  });
+
+  it('groups unscheduled pods that share the same message', () => {
+    const groupedIssues = groupJobPodIssues(
+      getJobPodIssues([
+        makeUnscheduledPod('gang-too-big-worker-0'),
+        makeUnscheduledPod('gang-too-big-worker-1'),
+      ])
+    );
+
+    expect(groupedIssues).toHaveLength(1);
+    expect(groupedIssues[0].reason).toBe('Unschedulable');
+    expect(groupedIssues[0].message).toBe(gangMessage);
+    expect(groupedIssues[0].pods.map(pod => pod.podName)).toEqual([
+      'gang-too-big-worker-0',
+      'gang-too-big-worker-1',
+    ]);
+  });
+});
+
+describe('areAllJobPodsUnscheduled', () => {
+  it('returns true when no pod has a node assigned', () => {
+    expect(
+      areAllJobPodsUnscheduled([
+        makeUnscheduledPod('job-worker-0'),
+        makeUnscheduledPod('job-worker-1'),
+      ])
+    ).toBe(true);
+  });
+
+  it('returns false when any pod has a node assigned', () => {
+    expect(
+      areAllJobPodsUnscheduled([
+        makeUnscheduledPod('job-worker-0'),
+        makePod({ name: 'job-worker-1', nodeName: 'volcano-dev-worker', reason: 'Running' }),
+      ])
+    ).toBe(false);
+  });
+
+  it('returns false when there are no pods', () => {
+    expect(areAllJobPodsUnscheduled([])).toBe(false);
+  });
+});
 
 describe('groupJobPodIssues', () => {
   it('groups issues with the same reason and message', () => {
