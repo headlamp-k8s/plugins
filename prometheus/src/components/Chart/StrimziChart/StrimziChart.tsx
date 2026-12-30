@@ -15,9 +15,8 @@
  */
 
 import { Icon } from '@iconify/react';
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { useCluster } from '@kinvolk/headlamp-plugin/lib/k8s';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -77,13 +76,20 @@ interface StrimziChartProps {
  * Queries are scoped by namespace only. A Strimzi deployment normally runs a
  * single Kafka cluster per namespace, and namespace scoping keeps the queries
  * working whether or not the `strimzi_io_cluster` label made it through the
- * Prometheus relabeling. They target the kafka-exporter and JMX exporter
- * scrape outputs that ship with the standard Strimzi monitoring stack.
+ * Prometheus relabeling. They target the kafka-exporter output and the broker
+ * metrics of either the JMX exporter or the Strimzi Metrics Reporter.
  *
  * @param namespace - Namespace of the Kafka cluster being viewed.
  */
 export function getKafkaChartConfigs(namespace: string): KafkaChartConfig[] {
   const ns = `namespace="${namespace}"`;
+  // Strimzi's JMX exporter example config names the broker topic counters
+  // `…_bytesin_total`, while the Strimzi Metrics Reporter names them
+  // `…_bytesinpersec_total`, so match both. Each broker also exports a series
+  // without a topic label that totals all topics; skip it so that traffic
+  // isn't counted twice.
+  const brokerTopicRate = (meter: string) =>
+    `sum(rate({__name__=~"kafka_server_brokertopicmetrics_${meter}(persec)?_total",topic!="",${ns}}[5m]))`;
 
   return [
     {
@@ -93,13 +99,13 @@ export function getKafkaChartConfigs(namespace: string): KafkaChartConfig[] {
       bytes: true,
       plots: [
         {
-          query: `sum(rate(kafka_server_brokertopicmetrics_bytesinpersec_count{${ns}}[5m]))`,
+          query: brokerTopicRate('bytesin'),
           name: 'Bytes in / sec',
           strokeColor: alpha(blue[600], 0.8),
           fillColor: alpha(blue[400], 0.1),
         },
         {
-          query: `sum(rate(kafka_server_brokertopicmetrics_bytesoutpersec_count{${ns}}[5m]))`,
+          query: brokerTopicRate('bytesout'),
           name: 'Bytes out / sec',
           strokeColor: alpha(green[600], 0.8),
           fillColor: alpha(green[400], 0.1),
@@ -112,7 +118,7 @@ export function getKafkaChartConfigs(namespace: string): KafkaChartConfig[] {
       icon: 'mdi:email-fast-outline',
       plots: [
         {
-          query: `sum(rate(kafka_server_brokertopicmetrics_messagesinpersec_count{${ns}}[5m]))`,
+          query: brokerTopicRate('messagesin'),
           name: 'Messages in / sec',
           strokeColor: alpha(purple[600], 0.8),
           fillColor: alpha(purple[400], 0.1),
@@ -170,7 +176,7 @@ export function StrimziChart(props: StrimziChartProps) {
     INSTALLED,
   }
 
-  const cluster = useCluster();
+  const cluster = K8s.useCluster();
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();
   const clusterConfig = useClusterConfig();
