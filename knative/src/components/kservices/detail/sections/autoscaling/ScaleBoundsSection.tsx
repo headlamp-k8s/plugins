@@ -23,6 +23,7 @@ import { useNotify } from '../../../../common/notifications/useNotify';
 import { useKServiceEditMode } from '../../hooks/useKServiceEditMode';
 import { useKServicePermissions } from '../../permissions/KServicePermissionsProvider';
 import type { AutoscalingDefaults } from './AutoscalingSettings';
+import { type ServiceSnapshot, useAutoscalingForm } from './useAutoscalingForm';
 
 /**
  * Represents the fallback scale bound constraints utilized when explicit values are left blank by the user.
@@ -70,6 +71,24 @@ export interface PureScaleBoundsSectionProps {
   defaults?: ScaleBoundsDefaultsData;
 }
 
+/**
+ * Reads the scale bounds from a Knative Service as form text.
+ *
+ * @param service - The Knative Service.
+ * @returns The text for each field; blank when the annotation is not set.
+ */
+function readScaleBounds(service: ServiceSnapshot) {
+  const anns = service.spec.template.metadata?.annotations ?? {};
+  return {
+    minScale: anns['autoscaling.knative.dev/min-scale'] ?? '',
+    maxScale: anns['autoscaling.knative.dev/max-scale'] ?? '',
+    initialScale: anns['autoscaling.knative.dev/initial-scale'] ?? '',
+    activationScale: anns['autoscaling.knative.dev/activation-scale'] ?? '',
+    scaleDownDelay: anns['autoscaling.knative.dev/scale-down-delay'] ?? '',
+    stableWindow: anns['autoscaling.knative.dev/window'] ?? '',
+  };
+}
+
 export default function ScaleBoundsSection({
   kservice,
   defaults,
@@ -83,38 +102,12 @@ export default function ScaleBoundsSection({
   const { canPatchKService, isLoading } = useKServicePermissions();
   const { isEditMode } = useKServiceEditMode();
   const isReadOnly = !isEditMode || canPatchKService !== true || isLoading;
-  const anns = kservice.spec.template.metadata?.annotations ?? {};
-
-  const [minScale, setMinScale] = React.useState<string>(
-    anns['autoscaling.knative.dev/min-scale'] ?? ''
-  );
-  const [maxScale, setMaxScale] = React.useState<string>(
-    anns['autoscaling.knative.dev/max-scale'] ?? ''
-  );
-  const [initialScale, setInitialScale] = React.useState<string>(
-    anns['autoscaling.knative.dev/initial-scale'] ?? ''
-  );
-  const [activationScale, setActivationScale] = React.useState<string>(
-    anns['autoscaling.knative.dev/activation-scale'] ?? ''
-  );
-  const [scaleDownDelay, setScaleDownDelay] = React.useState<string>(
-    anns['autoscaling.knative.dev/scale-down-delay'] ?? ''
-  );
-  const [stableWindow, setStableWindow] = React.useState<string>(
-    anns['autoscaling.knative.dev/window'] ?? ''
-  );
+  const { latest, values, changes, hasChanges, setField, resetEdits, markSaved } =
+    useAutoscalingForm(kservice, readScaleBounds, isEditMode, saving);
+  const { minScale, maxScale, initialScale, activationScale, scaleDownDelay, stableWindow } =
+    values;
 
   const { notifySuccess, notifyError } = useNotify();
-
-  function resetSection() {
-    const a = kservice.spec.template.metadata?.annotations ?? {};
-    setMinScale(a['autoscaling.knative.dev/min-scale'] ?? '');
-    setMaxScale(a['autoscaling.knative.dev/max-scale'] ?? '');
-    setInitialScale(a['autoscaling.knative.dev/initial-scale'] ?? '');
-    setActivationScale(a['autoscaling.knative.dev/activation-scale'] ?? '');
-    setScaleDownDelay(a['autoscaling.knative.dev/scale-down-delay'] ?? '');
-    setStableWindow(a['autoscaling.knative.dev/window'] ?? '');
-  }
 
   function isValid(): boolean {
     const numericOrEmpty = (v: string, min?: number) =>
@@ -134,31 +127,35 @@ export default function ScaleBoundsSection({
     try {
       setSaving(true);
 
-      const prevAnns = kservice.spec.template.metadata?.annotations ?? {};
+      const prevAnns = latest.spec.template.metadata?.annotations ?? {};
 
       const patchBody = KService.buildAutoscalingPatch({
-        minScale: annNumOrClear(prevAnns, 'autoscaling.knative.dev/min-scale', minScale),
-        maxScale: annNumOrClear(prevAnns, 'autoscaling.knative.dev/max-scale', maxScale),
+        minScale: annNumOrClear(prevAnns, 'autoscaling.knative.dev/min-scale', changes.minScale),
+        maxScale: annNumOrClear(prevAnns, 'autoscaling.knative.dev/max-scale', changes.maxScale),
         initialScale: annNumOrClear(
           prevAnns,
           'autoscaling.knative.dev/initial-scale',
-          initialScale
+          changes.initialScale
         ),
         activationScale: annNumOrClear(
           prevAnns,
           'autoscaling.knative.dev/activation-scale',
-          activationScale
+          changes.activationScale
         ),
         scaleDownDelay: annStrOrClear(
           prevAnns,
           'autoscaling.knative.dev/scale-down-delay',
-          scaleDownDelay
+          changes.scaleDownDelay
         ),
-        stableWindow: annStrOrClear(prevAnns, 'autoscaling.knative.dev/window', stableWindow),
+        stableWindow: annStrOrClear(
+          prevAnns,
+          'autoscaling.knative.dev/window',
+          changes.stableWindow
+        ),
       });
 
       if (patchBody) {
-        await kservice.patch(patchBody);
+        markSaved(changes, await kservice.patch(patchBody));
       }
 
       notifySuccess('Scale bounds updated');
@@ -168,12 +165,6 @@ export default function ScaleBoundsSection({
       setSaving(false);
     }
   }
-
-  React.useEffect(() => {
-    if (!isEditMode) {
-      resetSection();
-    }
-  }, [isEditMode]);
 
   const resolvedMinScale = defaults?.minScale;
   const resolvedMaxScale = defaults?.maxScale;
@@ -213,7 +204,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   type="number"
                   value={minScale}
-                  onChange={e => setMinScale(e.target.value)}
+                  onChange={e => setField('minScale', e.target.value)}
                   inputProps={{ min: 0, step: 1, inputMode: 'numeric' }}
                   helperText={
                     resolvedMinScale !== undefined ? `Default: ${resolvedMinScale}` : undefined
@@ -234,7 +225,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   type="number"
                   value={maxScale}
-                  onChange={e => setMaxScale(e.target.value)}
+                  onChange={e => setField('maxScale', e.target.value)}
                   inputProps={{ min: 0, step: 1, inputMode: 'numeric' }}
                   helperText={
                     resolvedMaxScale !== undefined
@@ -266,7 +257,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   type="number"
                   value={initialScale}
-                  onChange={e => setInitialScale(e.target.value)}
+                  onChange={e => setField('initialScale', e.target.value)}
                   inputProps={{ min: 0, step: 1, inputMode: 'numeric' }}
                   helperText={
                     resolvedInitialScale !== undefined
@@ -292,7 +283,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   type="number"
                   value={activationScale}
-                  onChange={e => setActivationScale(e.target.value)}
+                  onChange={e => setField('activationScale', e.target.value)}
                   inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
                   helperText={
                     defaults?.activationScaleDefault !== undefined
@@ -314,7 +305,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   placeholder="e.g., 60s"
                   value={stableWindow}
-                  onChange={e => setStableWindow(e.target.value)}
+                  onChange={e => setField('stableWindow', e.target.value)}
                   helperText={`Default: ${resolvedStableWindow ?? '60s'} (6s to 1h)`}
                 />
               ),
@@ -331,7 +322,7 @@ export default function ScaleBoundsSection({
                   size="small"
                   placeholder="e.g., 15m"
                   value={scaleDownDelay}
-                  onChange={e => setScaleDownDelay(e.target.value)}
+                  onChange={e => setField('scaleDownDelay', e.target.value)}
                   helperText={`Default: ${resolvedScaleDownDelay ?? '0s'} (0s to 1h)`}
                 />
               ),
@@ -345,13 +336,13 @@ export default function ScaleBoundsSection({
               {isValid() ? 'All inputs valid' : 'Fix invalid inputs'}
             </Typography>
             <Box display="flex" gap={1}>
-              <Button variant="text" onClick={resetSection} aria-label="Reset (scale bounds)">
+              <Button variant="text" onClick={resetEdits} aria-label="Reset (scale bounds)">
                 Reset
               </Button>
               <Button
                 variant="contained"
                 onClick={onSave}
-                disabled={!isValid() || saving}
+                disabled={!hasChanges || !isValid() || saving}
                 aria-label="Save autoscaling (scale bounds)"
               >
                 {saving ? 'Saving…' : 'Save'}

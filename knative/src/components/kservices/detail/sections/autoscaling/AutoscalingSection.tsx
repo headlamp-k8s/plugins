@@ -93,7 +93,7 @@ export function AutoscalingSection({ kservice }: KServiceSectionProps) {
   }, [autoscalerConfig, defaultsConfig]);
 
   return (
-    <Stack spacing={2}>
+    <Stack key={kservice.metadata.uid} spacing={2}>
       <AutoscalingSettings cluster={cluster} kservice={kservice} defaults={autoDefaults} />
       <ScaleBoundsSection kservice={kservice} defaults={autoDefaults} cluster={cluster} />
     </Stack>

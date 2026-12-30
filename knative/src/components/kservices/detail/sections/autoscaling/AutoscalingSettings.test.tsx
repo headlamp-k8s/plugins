@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   notifySuccess: vi.fn(),
   notifyError: vi.fn(),
+  isEditMode: true,
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
@@ -42,7 +43,7 @@ vi.mock('../../../../common/notifications/useNotify', () => ({
 }));
 
 vi.mock('../../hooks/useKServiceEditMode', () => ({
-  useKServiceEditMode: () => ({ isEditMode: true, setIsEditMode: vi.fn() }),
+  useKServiceEditMode: () => ({ isEditMode: mocks.isEditMode, setIsEditMode: vi.fn() }),
 }));
 
 vi.mock('../../permissions/KServicePermissionsProvider', () => ({
@@ -66,13 +67,22 @@ vi.mock('../../../../../resources/knative', async () => {
  *
  * @param annotations - The template annotations.
  * @param containerConcurrency - The template's hard limit, if it has one.
+ * @param generation - The Service's generation, which the cluster raises on every spec change.
  * @returns The Knative Service, with a mocked `patch`.
  */
 function makeKservice(
   annotations: Record<string, string>,
-  containerConcurrency?: number
+  containerConcurrency?: number,
+  generation = 1
 ): KService {
   const kservice = {
+    metadata: {
+      name: 'hello',
+      namespace: 'default',
+      uid: 'hello-uid',
+      creationTimestamp: '2025-01-01T00:00:00Z',
+      generation,
+    },
     spec: {
       template: {
         metadata: { annotations },
@@ -85,7 +95,7 @@ function makeKservice(
       },
     },
     patch: mocks.patch,
-  } satisfies Pick<KService, 'spec' | 'patch'>;
+  } satisfies Pick<KService, 'metadata' | 'spec' | 'patch'>;
 
   return kservice as unknown as KService;
 }
@@ -121,6 +131,7 @@ function savedAnnotations(): Record<string, string | null> {
 }
 
 beforeEach(() => {
+  mocks.isEditMode = true;
   mocks.patch.mockReset();
   mocks.patch.mockResolvedValue(undefined);
   mocks.notifySuccess.mockReset();
@@ -143,12 +154,13 @@ describe('AutoscalingSettings metric clearing', () => {
 
     const annotations = savedAnnotations();
     expect(annotations['autoscaling.knative.dev/metric']).toBeNull();
-    expect(annotations['autoscaling.knative.dev/target']).toBe('100');
+    expect(annotations).not.toHaveProperty('autoscaling.knative.dev/target');
   });
 
   it('omits the metric annotation when it was never set and stays unset', async () => {
-    const { saveButton } = renderSection({ 'autoscaling.knative.dev/target': '100' });
+    const { targetInput, saveButton } = renderSection({ 'autoscaling.knative.dev/target': '100' });
 
+    fireEvent.change(targetInput, { target: { value: '90' } });
     fireEvent.click(saveButton);
     await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
 
@@ -173,7 +185,7 @@ describe('AutoscalingSettings target clearing', () => {
 
     const annotations = savedAnnotations();
     expect(annotations['autoscaling.knative.dev/target']).toBeNull();
-    expect(annotations['autoscaling.knative.dev/metric']).toBe('concurrency');
+    expect(annotations).not.toHaveProperty('autoscaling.knative.dev/metric');
   });
 
   it('keeps the target field editable and clearable when no metric annotation is set', async () => {
@@ -196,6 +208,8 @@ describe('AutoscalingSettings target clearing', () => {
 
   it('omits the target annotation when it was never set and stays blank', async () => {
     const { saveButton } = renderSection({ 'autoscaling.knative.dev/metric': 'concurrency' });
+
+    fireEvent.change(screen.getAllByRole('spinbutton')[1], { target: { value: '70' } });
 
     await waitFor(() => expect(saveButton.disabled).toBe(false));
     fireEvent.click(saveButton);
@@ -253,5 +267,134 @@ describe('AutoscalingSettings utilization and hard limit clearing', () => {
     await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
 
     expect(mocks.patch.mock.calls[0][0].spec.template.spec.containerConcurrency).toBeNull();
+  });
+});
+
+describe('AutoscalingSettings external updates', () => {
+  /**
+   * Builds the section for the given settings. Rendering it again with other settings acts like a
+   * cluster update that arrives while the page is open.
+   *
+   * @param annotations - The template annotations now in the cluster.
+   * @param containerConcurrency - The template's hard limit, if it has one.
+   * @param generation - The Service's generation.
+   * @returns The section element.
+   */
+  function sectionWith(
+    annotations: Record<string, string>,
+    containerConcurrency?: number,
+    generation?: number
+  ) {
+    return (
+      <AutoscalingSettings
+        cluster="cluster-a"
+        kservice={makeKservice(annotations, containerConcurrency, generation)}
+        defaults={null}
+      />
+    );
+  }
+
+  /**
+   * Finds the controls the tests use.
+   *
+   * @returns The target, utilization and hard limit inputs and the Save button.
+   */
+  function getControls() {
+    const [targetInput, utilInput, hardInput] = screen.getAllByRole(
+      'spinbutton'
+    ) as HTMLInputElement[];
+    const saveButton = screen.getByRole('button', {
+      name: 'Save autoscaling',
+    }) as HTMLButtonElement;
+    return { targetInput, utilInput, hardInput, saveButton };
+  }
+
+  it('shows settings that were changed outside the page', () => {
+    mocks.isEditMode = false;
+    const { rerender } = render(sectionWith({ 'autoscaling.knative.dev/target': '80' }, 2));
+    expect(screen.getByText('80')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+
+    rerender(sectionWith({ 'autoscaling.knative.dev/target': '90' }, 4));
+
+    expect(screen.getByText('90')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+  });
+
+  it('leaves externally added settings out of the patch when only the target is edited', async () => {
+    const { rerender } = render(sectionWith({}));
+    rerender(sectionWith({ 'autoscaling.knative.dev/target-utilization-percentage': '70' }, 4));
+
+    const { targetInput, saveButton } = getControls();
+    fireEvent.change(targetInput, { target: { value: '50' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+
+    expect(savedAnnotations()).toEqual({ 'autoscaling.knative.dev/target': '50' });
+    expect(mocks.patch.mock.calls[0][0].spec.template).not.toHaveProperty('spec');
+  });
+
+  it('keeps an unsaved edit while untouched fields follow the cluster', () => {
+    const { rerender } = render(sectionWith({}, 2));
+    fireEvent.change(getControls().targetInput, { target: { value: '50' } });
+
+    rerender(sectionWith({ 'autoscaling.knative.dev/target-utilization-percentage': '70' }, 4));
+
+    const { targetInput, utilInput, hardInput } = getControls();
+    expect(targetInput.value).toBe('50');
+    expect(utilInput.value).toBe('70');
+    expect(hardInput.value).toBe('4');
+  });
+
+  it('keeps the edit when saving fails', async () => {
+    mocks.patch.mockRejectedValue(new Error('denied'));
+    render(sectionWith({ 'autoscaling.knative.dev/target': '80' }));
+
+    const { targetInput, saveButton } = getControls();
+    fireEvent.change(targetInput, { target: { value: '50' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.notifyError).toHaveBeenCalled());
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+
+    expect(targetInput.value).toBe('50');
+    expect(mocks.notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps showing the saved hard limit until the cluster update arrives', async () => {
+    mocks.patch.mockResolvedValue(makeKservice({}, 4, 2));
+    const { rerender } = render(sectionWith({}, 2, 1));
+
+    const { hardInput, saveButton } = getControls();
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.change(hardInput, { target: { value: '4' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.notifySuccess).toHaveBeenCalled());
+
+    rerender(sectionWith({}, 2, 1));
+    expect(getControls().hardInput.value).toBe('4');
+    expect(getControls().saveButton.disabled).toBe(true);
+
+    rerender(sectionWith({}, 8, 3));
+    expect(getControls().hardInput.value).toBe('8');
+  });
+
+  it('keeps the old value typed back while a save is running', async () => {
+    let finishSave = () => {};
+    mocks.patch.mockReturnValue(
+      new Promise(resolve => {
+        finishSave = () => resolve(makeKservice({}, 4, 2));
+      })
+    );
+    render(sectionWith({}, 2, 1));
+
+    const { hardInput, saveButton } = getControls();
+    fireEvent.change(hardInput, { target: { value: '4' } });
+    fireEvent.click(saveButton);
+    fireEvent.change(hardInput, { target: { value: '2' } });
+    finishSave();
+    await waitFor(() => expect(mocks.notifySuccess).toHaveBeenCalled());
+
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+    expect(hardInput.value).toBe('2');
   });
 });

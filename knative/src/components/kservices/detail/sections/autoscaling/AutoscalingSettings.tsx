@@ -33,6 +33,7 @@ import { errorDetail, withDetail } from '../../../../../utils/error';
 import { useNotify } from '../../../../common/notifications/useNotify';
 import { useKServiceEditMode } from '../../hooks/useKServiceEditMode';
 import { useKServicePermissions } from '../../permissions/KServicePermissionsProvider';
+import { type ServiceSnapshot, useAutoscalingForm } from './useAutoscalingForm';
 
 export type MetricType = '' | 'concurrency' | 'rps';
 
@@ -100,6 +101,23 @@ type AutoscalingSettingsProps = {
   defaults: AutoscalingDefaults | null;
 };
 
+/**
+ * Reads the autoscaling settings from a Knative Service as form text.
+ *
+ * @param service - The Knative Service.
+ * @returns The text for each field; blank when the setting is not set.
+ */
+function readAutoscalingSettings(service: ServiceSnapshot) {
+  const anns = service.spec.template?.metadata?.annotations ?? {};
+  const containerConcurrency = service.spec.template?.spec?.containerConcurrency;
+  return {
+    metric: (anns['autoscaling.knative.dev/metric'] ?? '') as MetricType,
+    target: anns['autoscaling.knative.dev/target'] ?? '',
+    util: anns['autoscaling.knative.dev/target-utilization-percentage'] ?? '',
+    hard: typeof containerConcurrency === 'number' ? String(containerConcurrency) : '',
+  };
+}
+
 export default function AutoscalingSettings({
   cluster,
   kservice,
@@ -109,35 +127,11 @@ export default function AutoscalingSettings({
   const { canPatchKService, isLoading } = useKServicePermissions();
   const { isEditMode } = useKServiceEditMode();
   const isReadOnly = !isEditMode || canPatchKService !== true || isLoading;
-  const anns = kservice.spec.template?.metadata?.annotations ?? {};
-  const templateSpec = kservice.spec.template?.spec;
-
-  const [metric, setMetric] = React.useState<MetricType>(
-    (anns['autoscaling.knative.dev/metric'] as MetricType) || ''
-  );
-  const [target, setTarget] = React.useState<string>(anns['autoscaling.knative.dev/target'] ?? '');
-  const [util, setUtil] = React.useState<string>(
-    anns['autoscaling.knative.dev/target-utilization-percentage'] ?? ''
-  );
-  const [hard, setHard] = React.useState<string>(
-    typeof templateSpec?.containerConcurrency === 'number'
-      ? String(templateSpec.containerConcurrency)
-      : ''
-  );
+  const { latest, values, changes, hasChanges, setField, resetEdits, markSaved } =
+    useAutoscalingForm(kservice, readAutoscalingSettings, isEditMode, saving);
+  const { metric, target, util, hard } = values;
 
   const { notifySuccess, notifyError } = useNotify();
-
-  function resetSection() {
-    const a = kservice.spec.template?.metadata?.annotations ?? {};
-    setMetric((a['autoscaling.knative.dev/metric'] as MetricType) || '');
-    setTarget(a['autoscaling.knative.dev/target'] || '');
-    setUtil(a['autoscaling.knative.dev/target-utilization-percentage'] || '');
-    setHard(
-      typeof templateSpec?.containerConcurrency === 'number'
-        ? String(templateSpec.containerConcurrency)
-        : ''
-    );
-  }
 
   function isValid(): boolean {
     if (hard !== '') {
@@ -160,28 +154,22 @@ export default function AutoscalingSettings({
     try {
       setSaving(true);
 
-      const prevAnns = kservice.spec.template?.metadata?.annotations ?? {};
-      const prevHard = kservice.spec.template?.spec?.containerConcurrency;
-
-      const metricToSave: 'concurrency' | 'rps' | null | undefined = metric
-        ? (metric as 'concurrency' | 'rps')
-        : 'autoscaling.knative.dev/metric' in prevAnns
-        ? null
-        : undefined;
+      const prevAnns = latest.spec.template?.metadata?.annotations ?? {};
+      const prevHard = latest.spec.template?.spec?.containerConcurrency;
 
       const patchBody = KService.buildAutoscalingPatch({
-        metric: metricToSave,
-        target: annNumOrClear(prevAnns, 'autoscaling.knative.dev/target', target),
+        metric: changes.metric === '' ? null : changes.metric,
+        target: annNumOrClear(prevAnns, 'autoscaling.knative.dev/target', changes.target),
         targetUtilization: annNumOrClear(
           prevAnns,
           'autoscaling.knative.dev/target-utilization-percentage',
-          util
+          changes.util
         ),
-        containerConcurrency: specNumOrClear(prevHard, hard),
+        containerConcurrency: specNumOrClear(prevHard, changes.hard),
       });
 
       if (patchBody) {
-        await kservice.patch(patchBody);
+        markSaved(changes, await kservice.patch(patchBody));
       }
 
       notifySuccess('Autoscaling updated');
@@ -191,12 +179,6 @@ export default function AutoscalingSettings({
       setSaving(false);
     }
   }
-
-  React.useEffect(() => {
-    if (!isEditMode) {
-      resetSection();
-    }
-  }, [isEditMode]);
 
   const effectiveMetric = metric || 'concurrency';
   const resolvedDefaultTarget =
@@ -244,7 +226,7 @@ export default function AutoscalingSettings({
                     label="Metric"
                     value={metric}
                     onChange={(e: SelectChangeEvent<string>) =>
-                      setMetric((e.target.value as MetricType) || '')
+                      setField('metric', (e.target.value as MetricType) || '')
                     }
                   >
                     <MenuItem value="">
@@ -275,7 +257,7 @@ export default function AutoscalingSettings({
                   size="small"
                   type="number"
                   value={target}
-                  onChange={e => setTarget(e.target.value)}
+                  onChange={e => setField('target', e.target.value)}
                   inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
                   helperText={
                     metric
@@ -302,7 +284,7 @@ export default function AutoscalingSettings({
                   size="small"
                   type="number"
                   value={util}
-                  onChange={e => setUtil(e.target.value)}
+                  onChange={e => setField('util', e.target.value)}
                   inputProps={{ min: 1, max: 100, step: 1, inputMode: 'numeric' }}
                   helperText={
                     resolvedDefaultUtil !== undefined
@@ -325,7 +307,7 @@ export default function AutoscalingSettings({
                   size="small"
                   type="number"
                   value={hard}
-                  onChange={e => setHard(e.target.value)}
+                  onChange={e => setField('hard', e.target.value)}
                   inputProps={{ min: 0, step: 1, inputMode: 'numeric' }}
                   helperText={
                     resolvedDefaultHard !== undefined
@@ -345,13 +327,13 @@ export default function AutoscalingSettings({
               {isValid() ? 'All inputs valid' : 'Fix invalid inputs'}
             </Typography>
             <Box display="flex" gap={1}>
-              <Button variant="text" onClick={resetSection} aria-label="Reset autoscaling">
+              <Button variant="text" onClick={resetEdits} aria-label="Reset autoscaling">
                 Reset
               </Button>
               <Button
                 variant="contained"
                 onClick={onSave}
-                disabled={!isValid() || saving}
+                disabled={!hasChanges || !isValid() || saving}
                 aria-label="Save autoscaling"
               >
                 {saving ? 'Saving…' : 'Save'}
