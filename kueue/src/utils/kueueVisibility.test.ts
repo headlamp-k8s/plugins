@@ -19,6 +19,7 @@
  */
 import { request } from '@kinvolk/headlamp-plugin/lib/ApiProxy';
 import { renderHook, waitFor } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchPendingWorkloads, usePendingWorkloads } from './kueueVisibility';
 
@@ -67,6 +68,41 @@ describe('fetchPendingWorkloads', () => {
 describe('usePendingWorkloads', () => {
   beforeEach(() => {
     mockedRequest.mockReset();
+  });
+
+  it.each([
+    { path: 'clusterqueues/other/pendingworkloads', cluster: 'east' },
+    { path: 'clusterqueues/main/pendingworkloads', cluster: 'west' },
+    { path: null, cluster: 'east' },
+  ])('does not show the previous list on the first render of $path in $cluster', async next => {
+    const first = { path: 'clusterqueues/main/pendingworkloads', cluster: 'east' };
+    const workload = { metadata: { name: 'old-workload' } };
+    mockedRequest.mockResolvedValueOnce({ items: [workload] }).mockResolvedValue({ items: [] });
+    const snapshots: unknown[] = [];
+    const view = renderHook(
+      ({ path, cluster }: { path: string | null; cluster: string }) => {
+        const items = usePendingWorkloads(path, cluster);
+        useLayoutEffect(() => {
+          snapshots.push(items);
+        });
+        return items;
+      },
+      { initialProps: first }
+    );
+
+    try {
+      await waitFor(() => expect(view.result.current).toEqual([workload]));
+      snapshots.length = 0;
+      view.rerender(next);
+      expect(snapshots[0]).toBeNull();
+      if (next.path) {
+        await waitFor(() => expect(view.result.current).toEqual([]));
+      } else {
+        expect(mockedRequest).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      view.unmount();
+    }
   });
 
   it('shares one request between components asking for the same list', async () => {
