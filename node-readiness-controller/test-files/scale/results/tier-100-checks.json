@@ -1,0 +1,36 @@
+{
+  "tier": 100,
+  "mode": "live-controller",
+  "capturedFrom": "scale-harness.mjs check-tier 100 NotAvailable --live & check-rules",
+  "checkTier": {
+    "workers": 100,
+    "totalNREs": 103,
+    "complete": 100,
+    "firstIncomplete": null
+  },
+  "checkRules": {
+    "ruleCount": 20,
+    "minNodeEvaluations": 100,
+    "maxNodeEvaluations": 100,
+    "totalNodeEvaluations": 2000,
+    "minFailedNodes": 0,
+    "maxFailedNodes": 0,
+    "perRuleSample": [
+      {
+        "name": "ux-scale-1",
+        "nodeEvaluations": 100,
+        "failedNodes": 0
+      },
+      {
+        "name": "ux-scale-10",
+        "nodeEvaluations": 100,
+        "failedNodes": 0
+      },
+      {
+        "name": "ux-scale-11",
+        "nodeEvaluations": 100,
+        "failedNodes": 0
+      }
+    ]
+  }
+}

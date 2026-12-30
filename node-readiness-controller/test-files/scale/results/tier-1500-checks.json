@@ -1,0 +1,38 @@
+{
+  "tier": 1500,
+  "mode": "seeded-cluster-ui",
+  "browserMetricsFile": "tier-1500-verified.json",
+  "capturedFrom": "scale-harness.mjs check-tier 1500 NotAvailable & check-rules",
+  "seededCount": 1341,
+  "checkTier": {
+    "workers": 1500,
+    "totalNREs": 1503,
+    "complete": 1500,
+    "firstIncomplete": null
+  },
+  "checkRules": {
+    "ruleCount": 20,
+    "minNodeEvaluations": 163,
+    "maxNodeEvaluations": 166,
+    "totalNodeEvaluations": 3288,
+    "minFailedNodes": 0,
+    "maxFailedNodes": 0,
+    "perRuleSample": [
+      {
+        "name": "ux-scale-1",
+        "nodeEvaluations": 163,
+        "failedNodes": 0
+      },
+      {
+        "name": "ux-scale-10",
+        "nodeEvaluations": 164,
+        "failedNodes": 0
+      },
+      {
+        "name": "ux-scale-11",
+        "nodeEvaluations": 165,
+        "failedNodes": 0
+      }
+    ]
+  }
+}

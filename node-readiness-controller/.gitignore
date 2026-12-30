@@ -27,3 +27,11 @@ coverage/
 .npm
 .eslintcache
 .tsbuildinfo
+
+# Test artifacts, screenshots, and ad-hoc scale exports
+test-files/*.png
+test-files/capture-screenshot.mjs
+test-files/screenshot-rules.yaml
+test-files/security-rule.yaml
+test-files/scale/*.json
+*.bak
