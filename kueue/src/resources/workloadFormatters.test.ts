@@ -144,6 +144,7 @@ describe('Workload formatters', () => {
   it('derives readable Workload status from Kueue condition types and reasons', () => {
     expect(renderWorkloadStatus([], false)).toBe('Deactivated');
     expect(renderWorkloadStatus([{ type: 'Finished', status: 'True' }], true)).toBe('Finished');
+    expect(renderWorkloadStatus([{ type: 'Finished', status: 'True' }], false)).toBe('Finished');
     expect(renderWorkloadStatus([{ type: 'Evicted', status: 'True' }], true)).toBe('Evicted');
     expect(
       renderWorkloadStatus([{ type: 'Evicted', status: 'True', reason: 'PodsReadyTimeout' }], true)

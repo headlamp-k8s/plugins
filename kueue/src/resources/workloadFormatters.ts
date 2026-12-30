@@ -152,12 +152,12 @@ export function renderFinishedStatus(conditions: WorkloadConditionLike[] = []) {
 
 /** Render a readable Workload status from Kueue condition types and reasons. */
 export function renderWorkloadStatus(conditions: WorkloadConditionLike[] = [], active?: boolean) {
-  if (active === false) {
-    return 'Deactivated';
-  }
-
   if (isConditionTrue(conditions, CONDITION_TYPES.finished)) {
     return 'Finished';
+  }
+
+  if (active === false) {
+    return 'Deactivated';
   }
 
   const evictedCondition = findWorkloadCondition(conditions, CONDITION_TYPES.evicted);
