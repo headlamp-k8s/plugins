@@ -481,8 +481,8 @@ export function FluxOverview() {
               description={t('Flux Settings')}
               icon="mdi:cog"
               onClick={() => {
-                const settingsUrl = Router.createRouteURL('pluginSettings', {
-                  pluginName: '@headlamp-k8s/flux',
+                const settingsUrl = Router.createRouteURL('pluginDetails', {
+                  name: '@headlamp-k8s/flux',
                 });
                 history.push(settingsUrl);
               }}
