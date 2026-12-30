@@ -99,6 +99,39 @@ describe('clusterPipeds', () => {
     });
   });
 
+  it.each(['False', 'Unknown'])('respects Pod Ready=%s even with ready containers', status => {
+    const gated = pod('gated', 'piped', 'piped', {
+      ...RUNNING,
+      conditions: [
+        { type: 'ContainersReady', status: 'True' },
+        { type: 'Ready', status },
+      ],
+    });
+
+    expect(clusterPipeds([gated], cms).get(ID)).toMatchObject({
+      running: false,
+      reason: 'NotReady',
+    });
+  });
+
+  it('prefers a ready replacement over a gated pod during a rollout', () => {
+    const gated = pod('old', 'piped', 'piped', {
+      ...RUNNING,
+      conditions: [{ type: 'Ready', status: 'False' }],
+    });
+    const ready = pod('new', 'piped', 'piped', {
+      ...RUNNING,
+      conditions: [{ type: 'Ready', status: 'True' }],
+    });
+
+    for (const pods of [
+      [gated, ready],
+      [ready, gated],
+    ]) {
+      expect(clusterPipeds(pods, cms).get(ID)).toMatchObject({ running: true, pod: 'new' });
+    }
+  });
+
   it('reports why a piped is not running', () => {
     const result = clusterPipeds([pod('piped-1', 'piped', 'piped', CRASHING)], cms);
 
