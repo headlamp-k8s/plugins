@@ -28,8 +28,8 @@
     "lint-fix": "headlamp-plugin lint --fix",
     "package": "headlamp-plugin package",
     "tsc": "headlamp-plugin tsc",
-    "storybook": "headlamp-plugin storybook",
-    "storybook-build": "headlamp-plugin storybook-build",
+    "storybook": "storybook dev -p 6007 -c .storybook",
+    "storybook-build": "storybook build -c .storybook",
     "test": "headlamp-plugin test",
     "i18n": "headlamp-plugin i18n"
   },
@@ -61,6 +61,7 @@
     "@babel/core@^7.0.0": "7.29.17",
     "@babel/helpers@^7.0.0": "7.29.17",
     "crypto-browserify": "npm:dry-uninstall",
+    "html-minifier-terser": "npm:dry-uninstall@^0.3.0",
     "typescript": "5.6.2",
     "vitest": "^5.0.4",
     "@vitest/coverage-istanbul": "^5.0.4",
