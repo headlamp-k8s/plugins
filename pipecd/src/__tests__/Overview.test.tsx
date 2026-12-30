@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as pipecdApi from '../api/pipecd';
 import { Overview } from '../components/Overview';
 import type { Application, Deployment, DeploymentStatus, Piped } from '../types/pipecd';
+import type { PodLike } from '../utils/pipedPods';
 import {
   appCloudRunDeploying,
   appKubernetesSynced,
@@ -34,7 +35,7 @@ import {
 // `unlabelled` holds ConfigMaps without the chart labels, which only a lookup by
 // name finds.
 const cluster = vi.hoisted(() => ({
-  pods: [] as unknown[],
+  pods: [] as PodLike[],
   configMaps: [] as unknown[],
   unlabelled: [] as unknown[],
   // True while the labelled ConfigMap list has not arrived yet.
@@ -416,6 +417,24 @@ describe('Overview', () => {
     const table = await screen.findByRole('table', { name: 'pipecd-pipeds-table' });
     const row = [...table.querySelectorAll('tr')].find(r => r.textContent?.includes('old-vm'))!;
     expect(row.textContent).toContain('—');
+  });
+
+  it('counts a piped with ready containers but a failed readiness gate as not running', async () => {
+    setupConfigured();
+    mockSuccess([]);
+    runInCluster('piped-prod-001', true);
+    cluster.pods[0].status!.conditions = [
+      { type: 'ContainersReady', status: 'True' },
+      { type: 'Ready', status: 'False' },
+    ];
+
+    renderOverview();
+
+    const table = await screen.findByRole('table', { name: 'pipecd-pipeds-table' });
+    const row = [...table.querySelectorAll('tr')].find(r => r.textContent?.includes('prod'))!;
+    expect(row.textContent).toContain('Not running');
+    expect(screen.getByText('1 not running')).toBeTruthy();
+    expect(screen.getByText('0 running in this cluster')).toBeTruthy();
   });
 
   it('shows whether each piped runs in this cluster', async () => {

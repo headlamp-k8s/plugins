@@ -32,6 +32,7 @@ export interface PodLike {
   spec?: { volumes?: { configMap?: { name?: string } }[] };
   status?: {
     phase?: string;
+    conditions?: { type: string; status: string }[];
     containerStatuses?: { ready?: boolean; state?: { waiting?: { reason?: string } } }[];
   };
 }
@@ -58,8 +59,14 @@ export function pipedIdFromConfig(config: string): string | undefined {
 }
 
 function isReady(pod: PodLike): boolean {
-  const containers = pod.status?.containerStatuses ?? [];
-  return pod.status?.phase === 'Running' && containers.length > 0 && containers.every(c => c.ready);
+  if (pod.status?.phase !== 'Running') return false;
+
+  // Readiness gates can keep a Pod unready even when every container is ready.
+  const ready = pod.status.conditions?.find(condition => condition.type === 'Ready');
+  if (ready) return ready.status === 'True';
+
+  const containers = pod.status.containerStatuses ?? [];
+  return containers.length > 0 && containers.every(c => c.ready);
 }
 
 function notRunningReason(pod: PodLike): string {
