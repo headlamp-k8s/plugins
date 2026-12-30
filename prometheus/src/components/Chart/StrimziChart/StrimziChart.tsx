@@ -52,6 +52,8 @@ interface KafkaChartPlot {
   name: string;
   strokeColor: string;
   fillColor: string;
+  /** `null` draws the plot at its own value, for values that don't add up. */
+  stackId?: null;
 }
 
 /**
@@ -129,12 +131,14 @@ export function getKafkaChartConfigs(namespace: string): KafkaChartConfig[] {
           name: 'Under-replicated partitions',
           strokeColor: alpha(orange[700], 0.8),
           fillColor: alpha(orange[400], 0.1),
+          stackId: null,
         },
         {
           query: `sum(kafka_controller_kafkacontroller_offlinepartitionscount{${ns}}) or vector(0)`,
           name: 'Offline partitions',
           strokeColor: alpha(red[600], 0.8),
           fillColor: alpha(red[400], 0.1),
+          stackId: null,
         },
       ],
     },
@@ -389,6 +393,7 @@ export function StrimziChart(props: StrimziChartProps) {
                   name: translatePlotName(plot.name),
                   strokeColor: plot.strokeColor,
                   fillColor: plot.fillColor,
+                  stackId: plot.stackId,
                   dataProcessor: dataProcessor,
                 }))}
                 xAxisProps={xAxisProps}

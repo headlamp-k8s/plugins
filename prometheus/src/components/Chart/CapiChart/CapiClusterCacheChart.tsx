@@ -47,6 +47,7 @@ export const CapiClusterCacheChart = (props: CapiClusterCacheChartProps) => {
       strokeColor: alpha(green[600], 0.8),
       fillColor: alpha(green[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.healthcheckQuery,
@@ -54,6 +55,7 @@ export const CapiClusterCacheChart = (props: CapiClusterCacheChartProps) => {
       strokeColor: alpha(blue[600], 0.8),
       fillColor: alpha(blue[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.healthcheckSuccessRateQuery,
@@ -61,6 +63,7 @@ export const CapiClusterCacheChart = (props: CapiClusterCacheChartProps) => {
       strokeColor: alpha(green[600], 0.8),
       fillColor: alpha(green[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.healthcheckFailureRateQuery,
@@ -68,6 +71,7 @@ export const CapiClusterCacheChart = (props: CapiClusterCacheChartProps) => {
       strokeColor: alpha(red[600], 0.8),
       fillColor: alpha(red[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
     {
       query: props.clientCacheWaitQuery,
@@ -75,6 +79,7 @@ export const CapiClusterCacheChart = (props: CapiClusterCacheChartProps) => {
       strokeColor: alpha(orange[600], 0.8),
       fillColor: alpha(orange[400], 0.1),
       dataProcessor: dataProcessor,
+      stackId: null,
     },
   ];
 
