@@ -1,0 +1,33 @@
+# Two-tier network topology: rack-a groups two nodes, and spine groups rack-a.
+# Replace worker-1 and worker-2 with node names from your cluster
+# (kubectl get nodes). On a kind cluster named volcano-dev they are
+# volcano-dev-worker and volcano-dev-worker2.
+apiVersion: topology.volcano.sh/v1alpha1
+kind: HyperNode
+metadata:
+  name: rack-a
+spec:
+  tier: 1
+  tierName: rack
+  members:
+    - type: Node
+      selector:
+        exactMatch:
+          name: worker-1
+    - type: Node
+      selector:
+        exactMatch:
+          name: worker-2
+---
+apiVersion: topology.volcano.sh/v1alpha1
+kind: HyperNode
+metadata:
+  name: spine
+spec:
+  tier: 2
+  tierName: spine
+  members:
+    - type: HyperNode
+      selector:
+        exactMatch:
+          name: rack-a

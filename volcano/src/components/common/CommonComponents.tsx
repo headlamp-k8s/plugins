@@ -19,6 +19,7 @@ import { ReactNode } from 'react';
 import {
   useVolcanoCoreInstalled,
   useVolcanoFlowInstalled,
+  useVolcanoTopologyInstalled,
 } from '../../hooks/useVolcanoInstallChecks';
 
 interface NotInstalledBannerProps {
@@ -89,6 +90,25 @@ export function VolcanoFlowInstallCheck({ children, fallback }: VolcanoApiInstal
           isLoading={isVolcanoFlowCheckLoading}
           message="Volcano Flow API was not detected on this cluster. Install or enable the JobFlow and JobTemplate CRDs to view these resources."
           linkText="Volcano Flow"
+        />
+      )
+    );
+  }
+
+  return <>{children}</>;
+}
+
+export function VolcanoTopologyInstallCheck({ children, fallback }: VolcanoApiInstallCheckProps) {
+  const { isVolcanoTopologyInstalled, isVolcanoTopologyCheckLoading } =
+    useVolcanoTopologyInstalled();
+
+  if (!isVolcanoTopologyInstalled) {
+    return (
+      fallback || (
+        <NotInstalledBanner
+          isLoading={isVolcanoTopologyCheckLoading}
+          message="Volcano Topology API was not detected on this cluster. Install or enable the HyperNode CRD to view these resources."
+          linkText="Volcano Topology"
         />
       )
     );

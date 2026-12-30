@@ -24,6 +24,8 @@ export const volcanoRouteNames = {
   jobFlowDetail: 'volcano-jobflow-detail',
   queuesList: 'volcano-queues-list',
   queueDetail: 'volcano-queue-detail',
+  hyperNodesList: 'volcano-hypernodes-list',
+  hyperNodeDetail: 'volcano-hypernode-detail',
   podGroupsList: 'volcano-podgroups-list',
   podGroupDetail: 'volcano-podgroup-detail',
 } as const;
@@ -38,6 +40,8 @@ export const volcanoRoutePaths = {
   jobFlowDetail: '/volcano/jobflows/:namespace/:name',
   queuesList: '/volcano/queues',
   queueDetail: '/volcano/queues/:name',
+  hyperNodesList: '/volcano/hypernodes',
+  hyperNodeDetail: '/volcano/hypernodes/:name',
   podGroupsList: '/volcano/podgroups',
   podGroupDetail: '/volcano/podgroups/:namespace/:name',
 } as const;
