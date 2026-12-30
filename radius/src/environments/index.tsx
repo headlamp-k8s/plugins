@@ -123,9 +123,9 @@ export default function Environments() {
           {
             header: t('Provisioning State'),
             accessorKey: 'provisioningState',
-            accessorFn: item => {
-              return <RadiusStatusLabel status={item.provisioningState} />;
-            },
+            Cell: ({ row }: TableRowProps) => (
+              <RadiusStatusLabel status={row.original.provisioningState} />
+            ),
           },
           {
             header: t('Recipes'),
