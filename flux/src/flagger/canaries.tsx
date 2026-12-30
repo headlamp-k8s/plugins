@@ -159,6 +159,9 @@ function CanaryList({ canaryResourceClass }) {
               const kind = item?.spec?.targetRef?.kind;
               const namespace = item?.spec?.targetRef?.namespace || item?.metadata?.namespace;
               const name = item?.spec?.targetRef?.name;
+              if (!kind || !name) {
+                return name || '-';
+              }
               return (
                 <Link routeName={`${kind.toLowerCase()}`} params={{ name, namespace }}>
                   {name}
