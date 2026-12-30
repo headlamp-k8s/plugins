@@ -18,9 +18,15 @@ import { useParams } from 'react-router-dom';
 import { ClusterTriggerAuthentication } from '../../resources/clusterTriggerAuthentication';
 import { BaseKedaAuthenticationDetail } from '../common/CommonComponents';
 
-export function ClusterTriggerAuthenticationDetail(props: { name?: string }) {
+export function ClusterTriggerAuthenticationDetail(props: { name?: string; cluster?: string }) {
   const params = useParams<{ namespace: string; name: string }>();
-  const { name = params.name } = props;
+  const { name = params.name, cluster } = props;
 
-  return <BaseKedaAuthenticationDetail resourceType={ClusterTriggerAuthentication} name={name} />;
+  return (
+    <BaseKedaAuthenticationDetail
+      resourceType={ClusterTriggerAuthentication}
+      name={name}
+      cluster={cluster}
+    />
+  );
 }

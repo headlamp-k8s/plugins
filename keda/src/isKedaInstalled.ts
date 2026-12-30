@@ -16,10 +16,11 @@
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 
-export async function isKedaInstalled(): Promise<boolean> {
+export async function isKedaInstalled(cluster?: string): Promise<boolean> {
   try {
     const response = await ApiProxy.request('/apis/keda.sh/v1alpha1', {
       method: 'GET',
+      ...(cluster ? { cluster } : {}),
     });
     return !!response;
   } catch (error) {

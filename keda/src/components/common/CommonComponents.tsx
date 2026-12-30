@@ -94,10 +94,11 @@ export function NotInstalledBanner({ isLoading = false }: NotInstalledBannerProp
 interface KedaInstallCheckProps {
   children: React.ReactNode;
   fallback?: React.ReactNode;
+  cluster?: string;
 }
 
-export function KedaInstallCheck({ children, fallback }: KedaInstallCheckProps) {
-  const { isKedaInstalled, isKedaCheckLoading } = useKedaInstalled();
+export function KedaInstallCheck({ children, fallback, cluster }: KedaInstallCheckProps) {
+  const { isKedaInstalled, isKedaCheckLoading } = useKedaInstalled(cluster);
 
   if (!isKedaInstalled) {
     return fallback || <NotInstalledBanner isLoading={isKedaCheckLoading} />;
@@ -111,12 +112,14 @@ interface BaseKedaAuthenticationProps {
   resourceType: typeof TriggerAuthentication | typeof ClusterTriggerAuthentication;
   namespace?: string;
   name?: string;
+  cluster?: string;
 }
 
 export function BaseKedaAuthenticationDetail({
   resourceType,
   namespace,
   name,
+  cluster,
 }: BaseKedaAuthenticationProps) {
   const { t } = useTranslation();
 
@@ -133,7 +136,7 @@ export function BaseKedaAuthenticationDetail({
     );
   }
 
-  const renderValue = (value: any): ReactNode => {
+  const renderValue = (value: any, activeCluster?: string): ReactNode => {
     if (Array.isArray(value)) {
       if (value.every(item => isAuthTargetRef(item))) {
         return value.map((item, index) => (
@@ -147,6 +150,7 @@ export function BaseKedaAuthenticationDetail({
                   <Link
                     routeName={K8s.ResourceClasses.Secret.kind}
                     params={{ name: item.name, namespace }}
+                    activeCluster={activeCluster}
                   >
                     {item.name}
                   </Link>
@@ -164,7 +168,7 @@ export function BaseKedaAuthenticationDetail({
             key={index}
             rows={Object.entries(item).map(([k, v]) => ({
               name: k,
-              value: renderValue(v),
+              value: renderValue(v, activeCluster),
             }))}
           />
         ));
@@ -176,7 +180,7 @@ export function BaseKedaAuthenticationDetail({
         <NameValueTable
           rows={Object.entries(value).map(([k, v]) => ({
             name: k,
-            value: renderValue(v),
+            value: renderValue(v, activeCluster),
           }))}
         />
       );
@@ -186,10 +190,11 @@ export function BaseKedaAuthenticationDetail({
   };
 
   return (
-    <KedaInstallCheck>
+    <KedaInstallCheck cluster={cluster}>
       <DetailsGrid
         resourceType={resourceType}
         name={name}
+        cluster={cluster}
         withEvents
         namespace={resourceType.isNamespaced ? namespace : undefined}
         extraInfo={item =>
@@ -208,7 +213,7 @@ export function BaseKedaAuthenticationDetail({
                     {Object.entries(item.spec).map(([key, value]) => (
                       <Fragment key={key}>
                         <h2>{key}</h2>
-                        {renderValue(value)}
+                        {renderValue(value, item.cluster ?? cluster)}
                       </Fragment>
                     ))}
                   </SectionBox>
@@ -233,6 +238,7 @@ export function BaseKedaAuthenticationDetail({
                                       name: objName,
                                       namespace: item.metadata.namespace,
                                     }}
+                                    activeCluster={item.cluster}
                                   >
                                     {objName}
                                   </Link>
@@ -260,6 +266,7 @@ export function BaseKedaAuthenticationDetail({
                                       name: objName,
                                       namespace: item.metadata.namespace,
                                     }}
+                                    activeCluster={item.cluster}
                                   >
                                     {objName}
                                   </Link>
@@ -377,6 +384,7 @@ export function TriggersSection(props: TriggersSectionProps) {
                       name: trigger.authenticationRef.name,
                       namespace: resource.metadata.namespace,
                     }}
+                    activeCluster={resource.cluster}
                   >
                     {trigger.authenticationRef.kind ?? TriggerAuthentication.kind}/
                     {trigger.authenticationRef.name}
