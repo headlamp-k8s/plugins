@@ -131,15 +131,20 @@ function subscribePendingWorkloads(
  * Returns null until loaded, and when the API is not served or access is denied.
  */
 export function usePendingWorkloads(path: string | null, cluster?: string) {
-  const [items, setItems] = useState<PendingWorkloads>(null);
+  const [result, setResult] = useState<{
+    path: string;
+    cluster?: string;
+    items: PendingWorkloads;
+  }>();
 
   useEffect(() => {
-    setItems(null);
     if (!path) {
+      setResult(undefined);
       return;
     }
-    return subscribePendingWorkloads(path, cluster, setItems);
+    return subscribePendingWorkloads(path, cluster, items => setResult({ path, cluster, items }));
   }, [path, cluster]);
 
-  return items;
+  // Effects run after render. Never show a previous queue's items during that first render.
+  return result && result.path === path && result.cluster === cluster ? result.items : null;
 }
