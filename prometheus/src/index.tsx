@@ -51,6 +51,7 @@ import { VisibilityButton } from './components/VisibilityButton/VisibilityButton
 import {
   getNodeClaimChartConfigs,
   getNodePoolChartConfigs,
+  jobPodNamePattern,
   PLUGIN_NAME,
   supportsPrometheusMetrics,
 } from './util';
@@ -75,7 +76,7 @@ function PrometheusMetrics(resource: KubeObject) {
     return <TinkerbellChart controller={tinkerbellController} />;
   }
 
-  if (resourceKind === 'Pod' || resourceKind === 'Job' || resourceKind === 'CronJob') {
+  if (resourceKind === 'Pod') {
     return (
       <GenericMetricsChart
         cpuQuery={`sum(rate(container_cpu_usage_seconds_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod='${resource.jsonData.metadata.name}'}[1m])) by (pod,namespace)`}
@@ -87,20 +88,26 @@ function PrometheusMetrics(resource: KubeObject) {
       />
     );
   }
+  const isJob = resourceKind === 'Job' || resourceKind === 'CronJob';
   if (
     resource.kind === 'Deployment' ||
     resource.kind === 'StatefulSet' ||
     resource.kind === 'DaemonSet' ||
-    resource.kind === 'ReplicaSet'
+    resource.kind === 'ReplicaSet' ||
+    isJob
   ) {
+    const pods = isJob
+      ? jobPodNamePattern(resourceKind, resource.jsonData)
+      : `${resource.jsonData.metadata.name}-.*`;
+
     return (
       <GenericMetricsChart
-        cpuQuery={`sum(rate(container_cpu_usage_seconds_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        memoryQuery={`sum(container_memory_working_set_bytes{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}) by (pod,namespace)`}
-        networkRxQuery={`sum(rate(container_network_receive_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        networkTxQuery={`sum(rate(container_network_transmit_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
-        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${resource.jsonData.metadata.name}-.*'}[1m])) by (pod,namespace)`}
+        cpuQuery={`sum(rate(container_cpu_usage_seconds_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}[1m])) by (pod,namespace)`}
+        memoryQuery={`sum(container_memory_working_set_bytes{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}) by (pod,namespace)`}
+        networkRxQuery={`sum(rate(container_network_receive_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}[1m])) by (pod,namespace)`}
+        networkTxQuery={`sum(rate(container_network_transmit_bytes_total{namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}[1m])) by (pod,namespace)`}
+        filesystemReadQuery={`sum(rate(container_fs_reads_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}[1m])) by (pod,namespace)`}
+        filesystemWriteQuery={`sum(rate(container_fs_writes_bytes_total{container!='',namespace='${resource.jsonData.metadata.namespace}',pod=~'${pods}'}[1m])) by (pod,namespace)`}
       />
     );
   }

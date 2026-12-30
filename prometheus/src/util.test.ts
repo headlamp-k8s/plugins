@@ -18,6 +18,7 @@ import {
   escapePrometheusLabelValue,
   getTimeRangeAndStepSize,
   isArgoCDApplication,
+  jobPodNamePattern,
   supportsPrometheusMetrics,
 } from './util';
 
@@ -251,5 +252,74 @@ describe('isArgoCDApplication', () => {
     ['rejects an Application without an API version', { kind: 'Application' }, false],
   ])('%s', (_, resource, expected) => {
     expect(isArgoCDApplication(resource)).toBe(expected);
+  });
+});
+
+describe('jobPodNamePattern', () => {
+  // PromQL regex matchers are fully anchored.
+  const matches = (pattern: string, pod: string) => new RegExp(`^(?:${pattern})$`).test(pod);
+  const job = (name: string, completionMode = 'NonIndexed') => ({
+    apiVersion: 'batch/v1',
+    kind: 'Job',
+    metadata: { name },
+    spec: { completionMode },
+  });
+  const cronJob = (name: string, completionMode = 'NonIndexed') => ({
+    apiVersion: 'batch/v1',
+    kind: 'CronJob',
+    metadata: { name },
+    spec: { jobTemplate: { spec: { completionMode } } },
+  });
+
+  it.each([
+    ['a Job', job('pi'), 'pi-5rwd7'],
+    ['an Indexed Job', job('pi', 'Indexed'), 'pi-12-5rwd7'],
+    ['a Job created by a CronJob', cronJob('hello'), 'hello-29012345-x7bqz'],
+    ['an Indexed Job created by a CronJob', cronJob('hello', 'Indexed'), 'hello-29012345-0-x7bqz'],
+    // A CronJob's template can change completion mode, while its existing Jobs keep theirs.
+    [
+      'an Indexed Job created by a CronJob that is no longer Indexed',
+      cronJob('hello'),
+      'hello-29012345-0-x7bqz',
+    ],
+    [
+      'a Job created by a CronJob that is now Indexed',
+      cronJob('hello', 'Indexed'),
+      'hello-29012345-x7bqz',
+    ],
+    ['a Job with a dot in its name', job('batch.v1'), 'batch.v1-x7bqz'],
+  ])('matches the pods of %s', (_, resource, pod) => {
+    expect(matches(jobPodNamePattern(resource.kind as 'Job' | 'CronJob', resource), pod)).toBe(
+      true
+    );
+  });
+
+  it.each([
+    ['a Deployment named with the Job as prefix', job('pi'), 'pi-web-7d9f8b6c5-x7bqz'],
+    ['a Job named with the Job as prefix', job('pi'), 'pi-report-x7bqz'],
+    ['a numbered Job named with the Job as prefix', job('pi'), 'pi-2-x7bqz'],
+    [
+      'a Deployment named with the CronJob as prefix',
+      cronJob('hello'),
+      'hello-web-7d9f8b6c5-x7bqz',
+    ],
+    ['a CronJob named with the CronJob as prefix', cronJob('hello'), 'hello-web-29012345-x7bqz'],
+    [
+      'a numbered CronJob named with the CronJob as prefix',
+      cronJob('hello'),
+      'hello-2-29012345-x7bqz',
+    ],
+    ['a Job with the CronJob name', cronJob('hello'), 'hello-x7bqz'],
+    // A dot in a name is a regex wildcard unless it's escaped.
+    ['a Job named like a dotted Job', job('batch.v1'), 'batch-v1-x7bqz'],
+    [
+      'a CronJob named like a dotted CronJob',
+      cronJob('nightly.backup'),
+      'nightly-backup-29012345-x7bqz',
+    ],
+  ])('does not match the pods of %s', (_, resource, pod) => {
+    expect(matches(jobPodNamePattern(resource.kind as 'Job' | 'CronJob', resource), pod)).toBe(
+      false
+    );
   });
 });
