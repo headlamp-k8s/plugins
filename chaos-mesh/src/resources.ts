@@ -16,7 +16,7 @@
 
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { apiVersion, useDiscovery } from './discovery';
-import { describeExperiment, Experiment, kinds, ResourceName } from './experiments';
+import { describeExperiment, Experiment, kinds, ResourceName, resourceNames } from './experiments';
 
 export const listRoute = 'chaos-mesh-experiments';
 export const listPath = '/chaos-mesh/experiments';
@@ -49,27 +49,11 @@ function resource(apiName: ResourceName) {
   };
 }
 
-const PodChaos = resource('podchaos');
-const NetworkChaos = resource('networkchaos');
-const IOChaos = resource('iochaos');
-const StressChaos = resource('stresschaos');
-const TimeChaos = resource('timechaos');
-const DNSChaos = resource('dnschaos');
-const HTTPChaos = resource('httpchaos');
-const Schedule = resource('schedules');
-const Workflow = resource('workflows');
-
-export const resources = [
-  PodChaos,
-  NetworkChaos,
-  IOChaos,
-  StressChaos,
-  TimeChaos,
-  DNSChaos,
-  HTTPChaos,
-  Schedule,
-  Workflow,
-];
+const byName = Object.fromEntries(resourceNames.map(name => [name, resource(name)])) as Record<
+  ResourceName,
+  ReturnType<typeof resource>
+>;
+export const resources = Object.values(byName);
 
 type Discovery = ReturnType<typeof useDiscovery>;
 
@@ -90,9 +74,10 @@ export function incompleteList(result: Pick<ListResult, 'isError' | 'isPartial' 
   return result.isError || result.isPartial || !!result.watchErrors?.length;
 }
 
-function useKind(Resource: (typeof resources)[number], discovery: Discovery, namespace?: string[]) {
+function useKind(name: ResourceName, discovery: Discovery, namespace?: string[]) {
+  const Resource = byName[name];
   // An empty cluster list creates no requests, even on partially installed clusters.
-  const clusters = discovery.clustersFor(Resource.apiName);
+  const clusters = discovery.clustersFor(name);
   const result = Resource.useList({ clusters, namespace });
   return {
     // The generic CRD browser can populate the same query key. Restore the
@@ -112,15 +97,15 @@ function useKind(Resource: (typeof resources)[number], discovery: Discovery, nam
 export function useExperiments(discovery: Discovery, namespace?: string[]) {
   // Keep hook order independent of which CRDs each cluster serves.
   const lists = [
-    useKind(PodChaos, discovery, namespace),
-    useKind(NetworkChaos, discovery, namespace),
-    useKind(IOChaos, discovery, namespace),
-    useKind(StressChaos, discovery, namespace),
-    useKind(TimeChaos, discovery, namespace),
-    useKind(DNSChaos, discovery, namespace),
-    useKind(HTTPChaos, discovery, namespace),
-    useKind(Schedule, discovery, namespace),
-    useKind(Workflow, discovery, namespace),
+    useKind('podchaos', discovery, namespace),
+    useKind('networkchaos', discovery, namespace),
+    useKind('iochaos', discovery, namespace),
+    useKind('stresschaos', discovery, namespace),
+    useKind('timechaos', discovery, namespace),
+    useKind('dnschaos', discovery, namespace),
+    useKind('httpchaos', discovery, namespace),
+    useKind('schedules', discovery, namespace),
+    useKind('workflows', discovery, namespace),
   ];
   return {
     items: lists.flatMap(list => list.items),

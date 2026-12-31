@@ -21,10 +21,8 @@ import {
   registerRoute,
   registerSidebarEntry,
   registerSidebarEntryFilter,
-  Router,
   Utils,
 } from '@kinvolk/headlamp-plugin/lib';
-import { matchPath } from 'react-router-dom';
 import { onDiscoveryChange, sidebarInstalled } from './discovery';
 import { ExperimentDetail } from './ExperimentDetail';
 import { ExperimentList } from './ExperimentList';
@@ -44,9 +42,7 @@ const root = {
 onDiscoveryChange(() => registerSidebarEntry(root));
 registerSidebarEntryFilter(entry => {
   if (entry.name !== root.name && entry.parent !== root.name) return entry;
-  const route = Router.createRouteURL(listRoute);
-  const match = matchPath<{ cluster: string }>(route, Utils.getClusterPrefixedPath());
-  return match && sidebarInstalled(match.params.cluster.split('+')) ? entry : null;
+  return sidebarInstalled(Utils.getClusterGroup()) ? entry : null;
 });
 registerSidebarEntry(root);
 registerSidebarEntry({ parent: root.name, name: listRoute, label: 'Experiments', url: listPath });

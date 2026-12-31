@@ -26,6 +26,7 @@ import { WorkloadExperiments } from './WorkloadExperiments';
 
 const host = vi.hoisted(() => ({
   ready: true,
+  discovery: { installed: true, loading: false, unavailable: [] as string[] },
   cached: undefined as Experiment | undefined,
   list: vi.fn(),
   events: vi.fn(),
@@ -37,10 +38,8 @@ const host = vi.hoisted(() => ({
 vi.mock('./discovery', () => ({
   apiVersion: 'chaos-mesh.org/v1alpha1',
   useDiscovery: () => ({
-    installed: true,
-    loading: false,
-    unavailable: [],
-    clustersFor: () => ['lab'],
+    ...host.discovery,
+    clustersFor: () => (host.discovery.installed ? ['lab'] : []),
   }),
 }));
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
@@ -74,6 +73,7 @@ vi.mock('react-redux', () => ({ useSelector: () => new Set(['shop']) }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ namespace: 'shop', name: 'trial' }) }));
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
   Link: () => null,
+  EmptyContent: 'div',
   Loader: () => <div role="progressbar" />,
   SectionBox: ({ title, children }: { title: string; children: ReactNode }) => (
     <section>
@@ -155,6 +155,7 @@ const workload = (resource = pod) => (
 
 beforeEach(() => {
   host.ready = true;
+  host.discovery = { installed: true, loading: false, unavailable: [] };
   for (const fn of [host.pods, host.sets, host.nodes, host.events, host.list])
     fn.mockReset().mockReturnValue(empty);
 });
@@ -172,6 +173,20 @@ it('waits for translations and pending snapshots before showing an empty list', 
   view.rerender(<ExperimentList />);
   expect(screen.getByText('Loading')).toBeTruthy();
   view.rerender(<ExperimentList />);
+  expect(screen.getByText('0 rows')).toBeTruthy();
+});
+
+it('waits for a served kind on direct visits and keeps partially discovered lists', () => {
+  host.discovery = { installed: false, loading: true, unavailable: [] };
+  const view = render(<ExperimentList />);
+  expect(screen.getByRole('progressbar')).toBeTruthy();
+  host.discovery = { installed: false, loading: false, unavailable: ['denied'] };
+  view.rerender(<ExperimentList />);
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('0 rows')).toBeNull();
+  host.discovery.installed = true;
+  view.rerender(<ExperimentList />);
+  expect(screen.getByRole('alert')).toBeTruthy();
   expect(screen.getByText('0 rows')).toBeTruthy();
 });
 

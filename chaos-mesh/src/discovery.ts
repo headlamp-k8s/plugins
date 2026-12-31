@@ -16,7 +16,7 @@
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 import { QueryClient, useQueries } from '@tanstack/react-query';
-import { kinds, type ResourceName } from './experiments';
+import { kinds, type ResourceName, resourceNames } from './experiments';
 
 export const apiVersion = 'chaos-mesh.org/v1alpha1';
 const client = new QueryClient();
@@ -26,7 +26,7 @@ async function discover(cluster: string) {
     // API discovery does not require permission to read the CRDs themselves.
     const { resources }: { resources: { name: string; kind: string; namespaced: boolean }[] } =
       await ApiProxy.request(`/apis/${apiVersion}`, { cluster }, false);
-    return (Object.keys(kinds) as ResourceName[]).filter(name =>
+    return resourceNames.filter(name =>
       resources.some(r => r.namespaced && r.name === name && r.kind === kinds[name])
     );
   } catch (error) {

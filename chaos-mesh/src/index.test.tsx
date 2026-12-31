@@ -37,8 +37,7 @@ const host = vi.hoisted(() => ({
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ApiProxy: { request: host.request },
-  Router: { createRouteURL: () => '/c/' + host.cluster + '/chaos-mesh/experiments' },
-  Utils: { getClusterPrefixedPath: () => '/c/:cluster' },
+  Utils: { getClusterGroup: () => host.cluster.split('+') },
   K8s: {
     cluster: { KubeObject: class {} },
     useCluster: () => host.cluster,

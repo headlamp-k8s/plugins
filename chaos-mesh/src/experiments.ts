@@ -67,6 +67,7 @@ export const kinds = {
   workflows: 'Workflow',
 } as const;
 export type ResourceName = keyof typeof kinds;
+export const resourceNames = Object.keys(kinds) as ResourceName[];
 type FaultKind = Exclude<(typeof kinds)[ResourceName], 'Schedule' | 'Workflow'>;
 const templateKeys = {
   PodChaos: 'podChaos',

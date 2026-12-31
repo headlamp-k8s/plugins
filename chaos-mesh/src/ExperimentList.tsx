@@ -36,19 +36,24 @@ export function ExperimentList() {
   );
   const { items, loading, failures, stale } = useExperiments(discovery, [...namespaces]);
 
-  if (!ready) return <Loader title="" />;
-  if (!discovery.loading && !discovery.installed && !discovery.unavailable.length) {
-    return <EmptyContent>{t('No supported Chaos Mesh resources are installed.')}</EmptyContent>;
+  if (!ready || (!discovery.installed && discovery.loading)) return <Loader title="" />;
+  const warning = discovery.unavailable.length > 0 && (
+    <Alert severity="warning">
+      {t('Could not discover Chaos Mesh resources in {{clusters}}.', {
+        clusters: discovery.unavailable.join(', '),
+      })}
+    </Alert>
+  );
+  if (!discovery.installed) {
+    return (
+      warning || (
+        <EmptyContent>{t('No supported Chaos Mesh resources are installed.')}</EmptyContent>
+      )
+    );
   }
   return (
     <>
-      {!!discovery.unavailable.length && (
-        <Alert severity="warning">
-          {t('Could not discover Chaos Mesh resources in {{clusters}}.', {
-            clusters: discovery.unavailable.join(', '),
-          })}
-        </Alert>
-      )}
+      {warning}
       <ListWarnings failures={failures} stale={stale} />
       <ResourceListView<ExperimentResource>
         key={i18n?.language}
