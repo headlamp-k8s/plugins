@@ -15,7 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -27,6 +27,7 @@ import Select from '@mui/material/Select';
 import { useTheme } from '@mui/material/styles';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useEffect, useState } from 'react';
+import { useMetricsCluster } from '../../../metricsCluster';
 import {
   createTickTimestampFormatter,
   escapePrometheusLabelValue,
@@ -146,7 +147,7 @@ export function getVolcanoQueueChartConfigs(queueName: string): ChartConfig[] {
  */
 export function VolcanoChart(props: VolcanoChartProps) {
   const { t } = useTranslation();
-  const currentCluster = K8s.useCluster();
+  const currentCluster = useMetricsCluster();
   const cluster = props.cluster || currentCluster;
   const configStore = getConfigStore();
   const useClusterConfig = configStore.useConfig();

@@ -17,7 +17,7 @@
 import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { EmptyContent, Loader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, useTheme } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -29,6 +29,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { MetricsClusterContext } from '../../../metricsCluster';
 import { ChartDataPoint, getTimeRangeAndStepSize } from '../../../util';
 
 /**
@@ -105,6 +106,8 @@ export default function Chart(props: ChartProps) {
     SUCCESS,
   }
   const { fetchMetrics, xAxisProps, yAxisProps } = props;
+  const metricsCluster = useContext(MetricsClusterContext);
+  const cluster = props.cluster || metricsCluster;
   const [metrics, setMetrics] = useState<Array<any>>([]);
   const [state, setState] = useState<ChartState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +147,7 @@ export default function Chart(props: ChartProps) {
           to: currentTimeRange.to,
           step: currentTimeRange.step,
           subPath: props.subPath,
-          cluster: props.cluster,
+          cluster,
         });
       } catch (e) {
         fetchedMetrics[plot.name] = { data: [], state: ChartState.ERROR };
@@ -215,7 +218,7 @@ export default function Chart(props: ChartProps) {
     props.resolution,
     props.prometheusPrefix,
     props.subPath,
-    props.cluster,
+    cluster,
     JSON.stringify(props.plots),
   ]);
 
@@ -241,7 +244,7 @@ export default function Chart(props: ChartProps) {
     props.resolution,
     props.prometheusPrefix,
     props.subPath,
-    props.cluster,
+    cluster,
     JSON.stringify(props.plots),
   ]);
 

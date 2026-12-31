@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Button, Grid, Link, Paper, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useHistory } from 'react-router-dom';
 import skeletonImg from '../../../assets/chart-skeleton.png';
+import { useMetricsCluster } from '../../metricsCluster';
 import { formatBytes, PLUGIN_NAME, useMetricsVisibility } from '../../util';
 
 const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/prometheus#readme';
@@ -52,7 +53,7 @@ export function PrometheusNotFoundBanner(props: {
   cluster?: string;
 }) {
   const { t } = useTranslation();
-  const currentCluster = K8s.useCluster();
+  const currentCluster = useMetricsCluster();
   const cluster = props.cluster || currentCluster;
   const setVisible = useMetricsVisibility(cluster);
   const history = useHistory();

@@ -15,7 +15,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import { Loader, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -24,6 +24,7 @@ import ListSubheader from '@mui/material/ListSubheader';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import { useEffect, useState } from 'react';
+import { useMetricsCluster } from '../../../metricsCluster';
 import {
   getConfigStore,
   getPrometheusInterval,
@@ -46,7 +47,7 @@ interface DiskMetricsChartProps {
 }
 
 export function DiskMetricsChart(props: DiskMetricsChartProps) {
-  const cluster = K8s.useCluster();
+  const cluster = useMetricsCluster();
   return <ClusterDiskMetricsChart key={cluster} {...props} cluster={cluster} />;
 }
 
