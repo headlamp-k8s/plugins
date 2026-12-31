@@ -17,6 +17,7 @@
 import { StatusLabel } from '@kinvolk/headlamp-plugin/lib/components/common';
 import type { GraphNode } from '@kinvolk/headlamp-plugin/lib/components/resourceMap/graph/graphModel';
 import { Box } from '@mui/system';
+import { AdmissionCheck } from '../resources/admissionCheck';
 import { ClusterQueue } from '../resources/clusterQueue';
 import { LocalQueue } from '../resources/localQueue';
 import { Workload } from '../resources/workload';
@@ -40,10 +41,17 @@ export function getKueueGlanceLabels(object: unknown): string[] | null {
     ];
   }
 
+  if (object instanceof AdmissionCheck) {
+    return [
+      `Status: ${object.statusDisplay || 'Unknown'}`,
+      `Controller: ${object.controllerName || '-'}`,
+    ];
+  }
+
   return null;
 }
 
-/** Glance for Workload, LocalQueue and ClusterQueue nodes. Other nodes get nothing. */
+/** Glance for Workload, LocalQueue, ClusterQueue and AdmissionCheck nodes. Other nodes get nothing. */
 export function KueueGlance({ node }: { node: GraphNode }) {
   const labels = getKueueGlanceLabels(node.kubeObject);
 

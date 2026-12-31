@@ -55,6 +55,21 @@ describe('getReferenceEdges', () => {
       { id: 'wl-lq-a', source: 'wl', target: 'lq-a' },
     ]);
   });
+
+  it('links ClusterQueues to matching AdmissionChecks in the same cluster and ignores missing ones', () => {
+    const clusterQueue = object('cq-1', 'team-a', {
+      cluster: 'main',
+      target: ['prov-req', 'missing-check'],
+    });
+    const checks = [
+      object('ac-main', 'prov-req', { cluster: 'main' }),
+      object('ac-other', 'prov-req', { cluster: 'other' }),
+    ];
+
+    expect(getReferenceEdges([clusterQueue], checks, cq => cq.target)).toEqual([
+      { id: 'cq-1-ac-main', source: 'cq-1', target: 'ac-main' },
+    ]);
+  });
 });
 
 describe('getOwnerEdges', () => {
