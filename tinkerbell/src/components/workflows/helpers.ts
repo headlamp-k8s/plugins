@@ -76,7 +76,9 @@ export function getTaskState(task: WorkflowTaskStatus): string {
   const actionStates = task.actions?.map(action => normalizeState(action.state)) ?? [];
   const running = normalizeState('RUNNING');
   const failed = normalizeState('FAILED');
+  const timeout = normalizeState('TIMEOUT');
   const success = normalizeState('SUCCESS');
+  const pending = normalizeState('PENDING');
 
   if (actionStates.includes(running)) {
     return running;
@@ -84,9 +86,27 @@ export function getTaskState(task: WorkflowTaskStatus): string {
   if (actionStates.includes(failed)) {
     return failed;
   }
+  // An action that ran past its timeout ends the workflow like a failed one.
+  if (actionStates.includes(timeout)) {
+    return timeout;
+  }
   if (actionStates.length && actionStates.every(state => state === success)) {
     return success;
   }
+  // The remaining actions wait for the agent to pick them up.
+  if (actionStates.includes(pending)) {
+    return pending;
+  }
 
   return normalizeState(undefined);
+}
+
+/**
+ * Reports whether an action ended without success: it failed, or it ran past its timeout.
+ *
+ * @param state - Raw action state.
+ * @returns True for failed and timed-out actions.
+ */
+export function isFailedActionState(state: unknown): boolean {
+  return ['Failed', 'Timeout'].includes(normalizeState(state));
 }
