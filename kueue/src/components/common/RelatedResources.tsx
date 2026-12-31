@@ -214,7 +214,7 @@ export function AdmissionCheckClusterQueuesSection({
   const rows = useMemo(
     () =>
       (clusterQueues || []).flatMap(clusterQueue => {
-        const rule = findAdmissionCheckRule(clusterQueue.spec.admissionChecksStrategy, checkName);
+        const rule = findAdmissionCheckRule(clusterQueue.admissionChecksStrategy, checkName);
         return rule ? [{ clusterQueue, onFlavors: rule.onFlavors }] : [];
       }),
     [clusterQueues, checkName]
