@@ -85,17 +85,23 @@ export function getSubResourceHealth(kind: string, resource: any): SubResourceHe
       };
     }
     case 'Job': {
-      const succeeded = resource?.status?.succeeded ?? 0;
+      // A Job has finished only once its controller sets the Complete or
+      // Failed condition. Until then failed pods are retried up to the
+      // backoffLimit, and a Job with several completions still runs after
+      // its first pod succeeds.
       const failed = resource?.status?.failed ?? 0;
       const active = resource?.status?.active ?? 0;
-      if (succeeded > 0) {
-        return { status: 'success', label: 'Succeeded' };
-      }
-      if (failed > 0) {
+      if (findCondition(resource, 'Failed')?.status === 'True') {
         return { status: 'error', label: `Failed (${failed})` };
       }
+      if (findCondition(resource, 'Complete')?.status === 'True') {
+        return { status: 'success', label: 'Succeeded' };
+      }
       if (active > 0) {
-        return { status: 'warning', label: 'Running' };
+        return { status: 'warning', label: failed > 0 ? `Running (${failed} failed)` : 'Running' };
+      }
+      if (failed > 0) {
+        return { status: 'warning', label: `Retrying (${failed} failed)` };
       }
       return { status: 'warning', label: 'Pending' };
     }
