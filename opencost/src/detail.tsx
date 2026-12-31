@@ -90,17 +90,30 @@ export function OpencostDetailSection({ resource, type }) {
   const resourceName = resource.jsonData?.metadata?.name;
   const [accumulatedData, setAccumulatedData] = useState(null);
   const [tsData, setTsData] = useState(null);
-  const [installed, setInstalled] = useState(true);
+  const [installed, setInstalled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [displayTimespanOverride, setDisplayTimespanOverride] = useState<string>();
   const effectiveDisplayTimespan = getDisplayTimespan(cluster);
   const displayTimespan = displayTimespanOverride ?? effectiveDisplayTimespan;
 
   useEffect(() => {
     let cancelled = false;
+    setInstalled(null);
+    setError(null);
+    setAccumulatedData(null);
+    setTsData(null);
+
     const fetchData = async () => {
-      const [isInstalled] = await isOpenCostInstalled(cluster);
-      if (!cancelled) {
-        setInstalled(isInstalled);
+      try {
+        const [isInstalled] = await isOpenCostInstalled(cluster);
+        if (!cancelled) {
+          setInstalled(isInstalled);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to check OpenCost installation.');
+          setInstalled(false);
+        }
       }
     };
 
@@ -111,69 +124,89 @@ export function OpencostDetailSection({ resource, type }) {
   }, [cluster]);
 
   useEffect(() => {
-    if (!installed) {
+    if (installed !== true) {
       return;
     }
     let cancelled = false;
-    const fetchData = async () => {
-      const [namespace, serviceName] = await getServiceDetails(cluster);
-      if (cancelled) return;
-      const accumulatedData = await fetchOpencostData(
-        namespace,
-        serviceName,
-        displayTimespan,
-        type,
-        true,
-        cluster
-      );
-      if (cancelled) return;
-      if (accumulatedData?.data[0]?.[resourceName]) {
-        setAccumulatedData(accumulatedData?.data[0]?.[resourceName]);
-      } else {
-        setAccumulatedData({});
-      }
-      const tsData = await fetchOpencostData(
-        namespace,
-        serviceName,
-        displayTimespan,
-        type,
-        false,
-        cluster
-      );
-      if (cancelled) return;
-      const processedData = [];
-      const currentDate = new Date();
-      let startDate = new Date(currentDate);
-      if (displayTimespan === 'yesterday') {
-        startDate = new Date(currentDate.setDate(currentDate.getDate() - 1));
-      } else if (displayTimespan === 'lastweek') {
-        // find last saturday
-        startDate = new Date(currentDate.setDate(currentDate.getDate() - currentDate.getDay() - 1));
-        // startDate = new Date(currentDate.setDate(currentDate.getDate() - 7));
-      }
+    setError(null);
 
-      startDate.setDate(currentDate.getDate() - tsData.data.length + 1);
-      tsData.data.forEach(day => {
-        if (day.hasOwnProperty(resourceName)) {
-          processedData.push({
-            date: new Date(startDate.getTime()),
-            cpuCost: day[resourceName].cpuCost,
-            ramCost: day[resourceName].ramCost,
-            pvCost: day[resourceName].pvCost,
-            gpuCost: day[resourceName].gpuCost,
-          });
-        } else if (Object.keys(day).length === 0) {
-          processedData.push({
-            date: new Date(startDate.getTime()),
-            cpuCost: 0,
-            ramCost: 0,
-            pvCost: 0,
-            gpuCost: 0,
-          });
+    const fetchData = async () => {
+      try {
+        const [namespace, serviceName] = await getServiceDetails(cluster);
+        if (cancelled) return;
+        if (!namespace || !serviceName) {
+          setError('OpenCost service details are unavailable.');
+          return;
         }
-        startDate.setDate(startDate.getDate() + 1);
-      });
-      setTsData(processedData);
+
+        const accumulatedData = await fetchOpencostData(
+          namespace,
+          serviceName,
+          displayTimespan,
+          type,
+          true,
+          cluster
+        );
+        if (cancelled) return;
+        const firstAccumulatedEntry = Array.isArray(accumulatedData?.data)
+          ? accumulatedData.data[0]
+          : undefined;
+        if (firstAccumulatedEntry?.[resourceName]) {
+          setAccumulatedData(firstAccumulatedEntry[resourceName]);
+        } else {
+          setAccumulatedData({});
+        }
+
+        const tsData = await fetchOpencostData(
+          namespace,
+          serviceName,
+          displayTimespan,
+          type,
+          false,
+          cluster
+        );
+        if (cancelled) return;
+        const processedData = [];
+        const currentDate = new Date();
+        let startDate = new Date(currentDate);
+        if (displayTimespan === 'yesterday') {
+          startDate = new Date(currentDate.setDate(currentDate.getDate() - 1));
+        } else if (displayTimespan === 'lastweek') {
+          // find last saturday
+          startDate = new Date(
+            currentDate.setDate(currentDate.getDate() - currentDate.getDay() - 1)
+          );
+          // startDate = new Date(currentDate.setDate(currentDate.getDate() - 7));
+        }
+
+        const timeSeries = Array.isArray(tsData?.data) ? tsData.data : [];
+        startDate.setDate(currentDate.getDate() - timeSeries.length + 1);
+        timeSeries.forEach(day => {
+          if (day.hasOwnProperty(resourceName)) {
+            processedData.push({
+              date: new Date(startDate.getTime()),
+              cpuCost: day[resourceName].cpuCost,
+              ramCost: day[resourceName].ramCost,
+              pvCost: day[resourceName].pvCost,
+              gpuCost: day[resourceName].gpuCost,
+            });
+          } else if (Object.keys(day).length === 0) {
+            processedData.push({
+              date: new Date(startDate.getTime()),
+              cpuCost: 0,
+              ramCost: 0,
+              pvCost: 0,
+              gpuCost: 0,
+            });
+          }
+          startDate.setDate(startDate.getDate() + 1);
+        });
+        setTsData(processedData);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to fetch OpenCost data.');
+        }
+      }
     };
 
     void fetchData();
@@ -191,6 +224,7 @@ export function OpencostDetailSection({ resource, type }) {
   return (
     <OpencostDetailSectionPure
       installed={installed}
+      error={error}
       displayTimespan={displayTimespan}
       tsData={tsData}
       accumulatedData={accumulatedData}
@@ -211,7 +245,8 @@ interface AccumulatedData {
 }
 
 interface OpencostDetailSectionPureProps {
-  installed: boolean;
+  installed: boolean | null;
+  error?: string | null;
   displayTimespan: string;
   tsData: ChartProps['data'] | null;
   accumulatedData: AccumulatedData | {} | null;
@@ -223,6 +258,7 @@ interface OpencostDetailSectionPureProps {
 export function OpencostDetailSectionPure(props: OpencostDetailSectionPureProps) {
   const {
     installed,
+    error,
     displayTimespan,
     tsData,
     accumulatedData,
@@ -233,7 +269,19 @@ export function OpencostDetailSectionPure(props: OpencostDetailSectionPureProps)
 
   let content = null;
 
-  if (installed) {
+  if (installed === null) {
+    content = (
+      <Box sx={{ width: '100%' }}>
+        <Loader title="Checking OpenCost installation" />
+      </Box>
+    );
+  } else if (error) {
+    content = (
+      <Paper variant="outlined">
+        <EmptyContent>{error}</EmptyContent>
+      </Paper>
+    );
+  } else if (installed) {
     if (
       (accumulatedData === null || Object.keys(accumulatedData).length === 0) &&
       tsData?.length === 0
@@ -319,7 +367,7 @@ export function OpencostDetailSectionPure(props: OpencostDetailSectionPureProps)
             <SectionHeader
               title="Cost"
               actions={[
-                installed && (
+                installed === true && (
                   <TimespanDropDown
                     default={displayTimespan}
                     onChange={event => handleDisplayTimespanChange(event.target.value)}

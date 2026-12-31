@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   adminSettings: {},
   rows: [] as Array<{ name: string; value: unknown }>,
   timespan: '24h',
+  serviceDetails: null as [string, string] | null,
 }));
 const request = vi.hoisted(() => ({
   fetch: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
   EmptyContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  Loader: () => <div />,
+  Loader: ({ title }: { title?: string }) => <div>{title}</div>,
   NameValueTable: ({ rows }: { rows: Array<{ name: string; value: unknown }> }) => {
     state.rows = rows;
     return <div />;
@@ -54,7 +55,7 @@ vi.mock('./request', () => ({
 vi.mock('./utils', () => ({
   getDisplayCurrency: () => '$',
   getDisplayTimespan: () => state.timespan,
-  getServiceDetails: async () => ['namespace', `${state.cluster}-service`],
+  getServiceDetails: async () => state.serviceDetails ?? ['namespace', `${state.cluster}-service`],
 }));
 
 import { OpencostDetailSection } from './detail';
@@ -64,6 +65,7 @@ describe('OpenCost detail settings changes', () => {
     state.cluster = 'alpha';
     state.rows = [];
     state.timespan = '24h';
+    state.serviceDetails = null;
     request.fetch.mockReset();
     request.installed.mockReset();
     request.installed.mockResolvedValue([true]);
@@ -182,5 +184,108 @@ describe('OpenCost detail settings changes', () => {
         'beta'
       )
     );
+  });
+
+  it('does not fetch OpenCost data and shows install prompt when not installed', async () => {
+    request.installed.mockResolvedValueOnce([false]);
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    render(<OpencostDetailSection {...props} />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Install Opencost for accessing cost info/i)).toBeTruthy()
+    );
+    expect(request.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch OpenCost data and shows error when isOpenCostInstalled fails', async () => {
+    request.installed.mockRejectedValueOnce(new Error('Cluster error'));
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    render(<OpencostDetailSection {...props} />);
+
+    await waitFor(() => expect(screen.getByText('Cluster error')).toBeTruthy());
+    expect(request.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch OpenCost data and shows error when service details are empty', async () => {
+    state.serviceDetails = ['', ''];
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    render(<OpencostDetailSection {...props} />);
+
+    await waitFor(() =>
+      expect(screen.getByText('OpenCost service details are unavailable.')).toBeTruthy()
+    );
+    expect(request.fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows an error message instead of loading forever when fetchOpencostData fails', async () => {
+    request.fetch.mockRejectedValueOnce(new Error('OpenCost 500'));
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    render(<OpencostDetailSection {...props} />);
+
+    await waitFor(() => expect(screen.getByText('OpenCost 500')).toBeTruthy());
+    expect(screen.queryByText('Fetching Data')).toBeNull();
+  });
+
+  it('handles non-array OpenCost response data without throwing', async () => {
+    request.fetch.mockResolvedValue({ data: null });
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    render(<OpencostDetailSection {...props} />);
+
+    await waitFor(() => expect(screen.getByText('No data to be shown.')).toBeTruthy());
+  });
+
+  it('resets installed state while re-checking after switching clusters', async () => {
+    let resolveBetaCheck!: (value: [boolean, string?, string?]) => void;
+    const betaCheck = new Promise<[boolean, string?, string?]>(resolve => {
+      resolveBetaCheck = resolve;
+    });
+    request.installed.mockResolvedValueOnce([true]).mockImplementationOnce(() => betaCheck);
+    request.fetch.mockResolvedValue({
+      data: [{ pod: { cpuCost: 2, ramCost: 2, pvCost: 2, gpuCost: 2, totalCost: 8 } }],
+    });
+    const props = {
+      resource: { jsonData: { metadata: { name: 'pod' } } },
+      type: 'pod',
+    };
+
+    const { rerender } = render(<OpencostDetailSection {...props} />);
+    await waitFor(() => expect(state.rows[0]?.value).toBe('$ 2'));
+    request.fetch.mockClear();
+
+    state.cluster = 'beta';
+    rerender(<OpencostDetailSection {...props} />);
+
+    await waitFor(() => expect(screen.getByText('Checking OpenCost installation')).toBeTruthy());
+    expect(request.fetch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveBetaCheck([false]);
+      await betaCheck;
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText(/Install Opencost for accessing cost info/i)).toBeTruthy()
+    );
+    expect(request.fetch).not.toHaveBeenCalled();
   });
 });
