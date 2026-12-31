@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: core.oam.dev/v1beta1
+kind: Application
+metadata:
+  name: online-shop
+  namespace: demo
+spec:
+  components:
+    - name: storefront
+      type: webservice
+      properties:
+        image: registry.k8s.io/pause:3.10
+        ports:
+          - port: 8080
+            expose: true
+      traits:
+        - type: scaler
+          properties:
+            replicas: 2
+    - name: order-worker
+      type: worker
+      properties:
+        image: registry.k8s.io/pause:3.10
+  workflow:
+    steps:
+      - name: deploy-all
+        type: step-group
+        subSteps:
+          - name: deploy-storefront
+            type: apply-component
+            properties:
+              component: storefront
+          - name: deploy-worker
+            type: apply-component
+            properties:
+              component: order-worker
+---
+apiVersion: core.oam.dev/v1beta1
+kind: Application
+metadata:
+  name: payments
+  namespace: demo
+spec:
+  components:
+    - name: payments-api
+      type: webservice
+      properties:
+        image: registry.k8s.io/pause:3.10
+    - name: payments-live
+      type: webservice
+      properties:
+        image: registry.k8s.io/pause:3.10
+  workflow:
+    steps:
+      - name: deploy-staging
+        type: apply-component
+        properties:
+          component: payments-api
+      - name: wait-for-approval
+        type: suspend
+      - name: deploy-live
+        type: apply-component
+        properties:
+          component: payments-live
+---
+apiVersion: core.oam.dev/v1beta1
+kind: Application
+metadata:
+  name: recommendations
+  namespace: demo
+spec:
+  components:
+    - name: recommender
+      type: webservice
+      properties:
+        image: registry.k8s.io/does-not-exist:1
