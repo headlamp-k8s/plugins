@@ -47,6 +47,13 @@ export class NodeReadinessRule extends BaseNodeReadinessRule {
   }
 
   /**
+   * Route name registered in Headlamp for navigating back to the rules list view.
+   */
+  static get listRoute(): string {
+    return nrcRouteNames.rulesList;
+  }
+
+  /**
    * Typed getter for the rule's desired specification.
    */
   get spec(): NodeReadinessRuleSpec {
