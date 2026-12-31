@@ -43,6 +43,7 @@ export type ClusterData = {
   isMetricsEnabled?: boolean;
   address?: string;
   subPath?: string;
+  namespaceQueryParam?: boolean;
   defaultTimespan?: string;
   defaultResolution?: string;
   /** Exact scrape job label for the selected Tinkerbell installation. */
@@ -101,6 +102,7 @@ function isValidClusterConfig(config: unknown): config is ClusterData {
     switch (key) {
       case 'autoDetect':
       case 'isMetricsEnabled':
+      case 'namespaceQueryParam':
         return candidate === undefined || typeof candidate === 'boolean';
       case 'address':
         return (
@@ -177,6 +179,7 @@ const validateSettings = (
     ...config,
     autoDetect: config.autoDetect ?? true,
     isMetricsEnabled: config.isMetricsEnabled ?? true,
+    namespaceQueryParam: config.namespaceQueryParam ?? false,
     defaultTimespan: config.defaultTimespan ?? '24h',
     defaultResolution: config.defaultResolution ?? 'medium',
     tinkerbellJob: config.tinkerbellJob ?? 'tinkerbell',

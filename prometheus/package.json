@@ -51,6 +51,11 @@
               "title": "Prometheus Service Address",
               "description": "Format: namespace/service-name:port"
             },
+            "namespaceQueryParam": {
+              "type": "boolean",
+              "default": false,
+              "title": "Send resource namespace"
+            },
             "subPath": {
               "type": "string",
               "pattern": "^/?(?:(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-])(?:/(?:[A-Za-z0-9._~-]{3,}|[A-Za-z0-9_~-][A-Za-z0-9._~-]|\\.[A-Za-z0-9_~-]|[A-Za-z0-9._~-]))*)?/?$",
