@@ -250,7 +250,7 @@ export default function Settings() {
   const pluginSettings = savedConfigs;
   const isTestMode = isTestModeCheck() || savedConfigs?.testMode === true;
   // AKS Desktop ships its own agent, so Holmes is not offered there.
-  const holmesEnabled = !isAksDesktopHost();
+  const holmesEnabled = !isAksDesktopHost(Headlamp.prototype.getProductName());
   const hidden = (key: ManagedSettingKey) => isManagedSettingHidden(key);
   const disabled = (key: ManagedSettingKey) => isManagedSettingDisabled(key);
   const holmesFields = ['holmesNamespace', 'holmesServiceName', 'holmesPort'] as const;

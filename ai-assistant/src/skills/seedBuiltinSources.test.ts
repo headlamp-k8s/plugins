@@ -15,6 +15,8 @@
  */
 
 import {
+  AKS_SKILLS_REF,
+  AKS_SKILLS_SHA256,
   createAksSkillsSource,
   createInspektorGadgetSkillsSource,
 } from '@headlamp-k8s/ai-common/skills/builtinSources';
@@ -29,6 +31,15 @@ const store = vi.hoisted(() => {
   const data: Record<string, unknown> = {};
   return { data, update: vi.fn() };
 });
+const headlampHost = vi.hoisted(() => ({ productName: '' }));
+
+vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
+  Headlamp: {
+    prototype: {
+      getProductName: () => headlampHost.productName,
+    },
+  },
+}));
 
 vi.mock('../pluginState', () => ({
   pluginStore: { get: () => store.data, update: store.update },
@@ -37,6 +48,7 @@ vi.mock('../pluginState', () => ({
 import { seedBuiltinSkillSources } from './seedBuiltinSources';
 
 beforeEach(() => {
+  headlampHost.productName = '';
   store.data = {};
   store.update.mockReset().mockImplementation((patch: Record<string, unknown>) => {
     store.data = { ...store.data, ...patch };
@@ -45,30 +57,32 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function useAksDesktop(): void {
-  vi.stubGlobal('window', { desktopApi: { registerAKSCluster: vi.fn() } });
+function useAksDesktop(productName = 'AKS desktop'): void {
+  headlampHost.productName = productName;
+  vi.stubGlobal('window', { desktopApi: {} });
 }
 
 describe('seedBuiltinSkillSources', () => {
-  it('seeds only the existing AKS defaults, not Gadget skills, and seeds only once', () => {
-    useAksDesktop();
-    seedBuiltinSkillSources();
-    expect(getSkillsConfig(store.data).sources).toEqual([createAksSkillsSource()]);
-    seedBuiltinSkillSources();
-    expect(store.update).toHaveBeenCalledTimes(1);
-  });
+  it.each(['AKS desktop', 'AKS-Desktop', 'AKS - Desktop'])(
+    'seeds AKS skills from the configured product name: %s',
+    productName => {
+      useAksDesktop(productName);
+      seedBuiltinSkillSources();
+      expect(getSkillsConfig(store.data).sources).toEqual([createAksSkillsSource()]);
+      seedBuiltinSkillSources();
+      expect(store.update).toHaveBeenCalledTimes(1);
+    }
+  );
 
-  it.each([
-    undefined,
-    {},
-    { desktopApi: {} },
-    { desktopApi: { registerAKSCluster: 'unsupported' } },
-  ])('does not seed skills on a non-AKS host: %j', host => {
-    vi.stubGlobal('window', host);
-    seedBuiltinSkillSources();
-    expect(store.update).not.toHaveBeenCalled();
-    expect(getSkillsConfig(store.data).sources).toEqual([]);
-  });
+  it.each([undefined, {}, { desktopApi: {} }])(
+    'does not seed skills on a non-AKS host: %j',
+    host => {
+      vi.stubGlobal('window', host);
+      seedBuiltinSkillSources();
+      expect(store.update).not.toHaveBeenCalled();
+      expect(getSkillsConfig(store.data).sources).toEqual([]);
+    }
+  );
 
   it.each([false, true])('preserves an existing Gadget source, customized=%s', customized => {
     useAksDesktop();
@@ -131,5 +145,37 @@ describe('seedBuiltinSkillSources', () => {
     seedBuiltinSkillSources();
     expect(getSkillsConfig(store.data).sources).toEqual([createAksSkillsSource()]);
     expect(store.update).not.toHaveBeenCalled();
+  });
+
+  it('updates a previously seeded AKS source after moving to another host', () => {
+    vi.stubGlobal('window', { desktopApi: {} });
+    const identity = getSkillSourceIdentity(createAksSkillsSource());
+    const previousRef = 'a'.repeat(40);
+    const previousHash = 'b'.repeat(64);
+    store.data = {
+      skills: {
+        ...DEFAULT_SKILLS_CONFIG,
+        sources: [
+          {
+            ...createAksSkillsSource(),
+            ref: previousRef,
+            sha256: previousHash,
+            enabled: false,
+          },
+        ],
+      },
+      seededBuiltinSkillSources: {
+        [identity]: { ref: previousRef, sha256: previousHash },
+      },
+    };
+
+    seedBuiltinSkillSources();
+
+    expect(getSkillsConfig(store.data).sources[0]).toMatchObject({
+      ref: AKS_SKILLS_REF,
+      sha256: AKS_SKILLS_SHA256,
+      enabled: false,
+    });
+    expect(store.update).toHaveBeenCalledTimes(1);
   });
 });

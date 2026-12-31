@@ -64,6 +64,7 @@ vi.mock('@headlamp-k8s/ai-common/skills/SkillManager', () => ({
 
 // Capture the props passed to SettingsPage so we can assert on them.
 const capturedProps: Record<string, unknown>[] = [];
+const headlampProduct = vi.hoisted(() => ({ name: '' }));
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
   SectionBox: ({ children, title }: { children: React.ReactNode; title: React.ReactNode }) => (
     <section>
@@ -96,7 +97,10 @@ vi.mock('@headlamp-k8s/ai-ui/testing/testMode', () => ({
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
-  Headlamp: { isRunningAsApp: () => false },
+  Headlamp: {
+    isRunningAsApp: () => false,
+    prototype: { getProductName: () => headlampProduct.name },
+  },
   useTranslation: () => ({ t: (key: string) => key, i18n: {} }),
   Settings: {
     get: () => undefined,
@@ -316,14 +320,14 @@ describe('Settings', () => {
 
   it('omits the Holmes settings section on AKS Desktop', () => {
     capturedProps.length = 0;
-    window.desktopApi = {
-      registerAKSCluster: () => undefined,
-    } as unknown as typeof window.desktopApi;
+    window.desktopApi = {} as typeof window.desktopApi;
+    headlampProduct.name = 'AKS desktop';
     try {
       render(React.createElement(Settings));
       expect(capturedProps[0].onHolmesConfigChange).toBeUndefined();
     } finally {
       delete window.desktopApi;
+      headlampProduct.name = '';
     }
   });
 
