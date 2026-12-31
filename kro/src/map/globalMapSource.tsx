@@ -15,12 +15,12 @@
  */
 
 import { Icon } from '@iconify/react';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { Link, NameValueTable, SectionBox } from '@kinvolk/headlamp-plugin/lib/components/common';
 import {
   GraphEdge,
   GraphNode,
 } from '@kinvolk/headlamp-plugin/lib/components/resourceMap/graph/graphModel';
-import { ResourceClasses } from '@kinvolk/headlamp-plugin/lib/k8s';
 import { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 import { useMemo } from 'react';
 import { ResourceGraphDefinition } from '../resources/resourceGraphDefinition';
@@ -66,7 +66,7 @@ const OWNED_KINDS = [
  *   instance coordinates reconstructed from kro's labels.
  * @returns A small info panel with a link to the instance view.
  */
-function InstanceNodeDetails(props: { node: GraphNode }) {
+export function InstanceNodeDetails(props: { node: GraphNode }) {
   const data = props.node.data ?? {};
   return (
     <SectionBox title={`${data.kind ?? 'Instance'}: ${data.name ?? ''}`}>
@@ -82,6 +82,7 @@ function InstanceNodeDetails(props: { node: GraphNode }) {
                   <Link
                     routeName={kroRouteNames.instanceDetail}
                     params={{ rgdName: data.rgdName, namespace: data.namespace, name: data.name }}
+                    activeCluster={data.cluster}
                   >
                     Open instance view
                   </Link>
@@ -89,6 +90,7 @@ function InstanceNodeDetails(props: { node: GraphNode }) {
                   <Link
                     routeName={kroRouteNames.clusterInstanceDetail}
                     params={{ rgdName: data.rgdName, name: data.name }}
+                    activeCluster={data.cluster}
                   >
                     Open instance view
                   </Link>
@@ -115,7 +117,10 @@ function InstanceNodeDetails(props: { node: GraphNode }) {
  *   item lacks kro's instance labels.
  * @see https://github.com/kubernetes-sigs/kro/blob/main/pkg/metadata/labels.go
  */
-function getOwnershipElements(item: KubeObject<any>): { nodes: GraphNode[]; edges: GraphEdge[] } {
+export function getOwnershipElements(item: KubeObject<any>): {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+} {
   const labels = item.jsonData?.metadata?.labels ?? {};
   const instanceId = labels['kro.run/instance-id'];
   const instanceName = labels['kro.run/instance-name'];
@@ -130,6 +135,7 @@ function getOwnershipElements(item: KubeObject<any>): { nodes: GraphNode[]; edge
     weight: 500,
     detailsComponent: InstanceNodeDetails,
     data: {
+      cluster: item.cluster,
       name: instanceName,
       namespace: labels['kro.run/instance-namespace'],
       kind: labels['kro.run/instance-kind'],
@@ -169,7 +175,7 @@ function makeOwnedKindSource(kind: (typeof OWNED_KINDS)[number]) {
     label: `${kind}s managed by kro`,
     useData() {
       const embedded = useIsEmbeddedGraph();
-      const resourceClass = (ResourceClasses as Record<string, typeof KubeObject<any>>)[kind];
+      const resourceClass = (K8s.ResourceClasses as Record<string, typeof KubeObject<any>>)[kind];
       const [items] = resourceClass.useList({
         labelSelector: KRO_OWNED_SELECTOR,
         ...(embedded ? { clusters: NO_CLUSTERS } : {}),

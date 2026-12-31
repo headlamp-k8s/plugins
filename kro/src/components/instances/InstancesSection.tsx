@@ -67,6 +67,7 @@ function InstancesTable(props: { instanceClass: InstanceClass; rgdName: string }
                   namespace: instance.metadata.namespace,
                   name: instance.metadata.name,
                 }}
+                activeCluster={instance.cluster}
               >
                 {instance.metadata.name}
               </Link>
@@ -74,6 +75,7 @@ function InstancesTable(props: { instanceClass: InstanceClass; rgdName: string }
               <Link
                 routeName={kroRouteNames.clusterInstanceDetail}
                 params={{ rgdName, name: instance.metadata.name }}
+                activeCluster={instance.cluster}
               >
                 {instance.metadata.name}
               </Link>
