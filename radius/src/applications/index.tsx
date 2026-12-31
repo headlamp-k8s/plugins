@@ -21,9 +21,13 @@ import { RadiusStatusLabel } from '../components/RadiusStatusLabel';
 import { useRadiusApplications } from '../models/radius';
 
 interface ApplicationTableData {
+  /** Full Radius resource ID of the application. */
+  id: string;
   name: string;
   namespace: string;
   environment: string;
+  /** Full Radius resource ID of the application's environment. */
+  environmentId: string;
   provisioningState: string;
   created: string;
 }
@@ -72,9 +76,11 @@ export default function Applications() {
       : t('N/A');
 
     return {
+      id: app.id,
       name: app.name,
       namespace,
       environment,
+      environmentId: app.properties.environment ?? '',
       provisioningState,
       created,
     };
@@ -92,7 +98,10 @@ export default function Applications() {
             Cell: ({ row }: { row: { original: ApplicationTableData } }) => {
               const appName = row.original.name;
               return (
-                <Link routeName="application-detail" params={{ applicationName: appName }}>
+                <Link
+                  routeName="application-detail"
+                  params={{ applicationId: encodeURIComponent(row.original.id) }}
+                >
                   {appName}
                 </Link>
               );
@@ -110,7 +119,10 @@ export default function Applications() {
               return environmentName === t('N/A') ? (
                 <Typography>{environmentName}</Typography>
               ) : (
-                <Link routeName="environment-detail" params={{ environmentName }}>
+                <Link
+                  routeName="environment-detail"
+                  params={{ environmentId: encodeURIComponent(row.original.environmentId) }}
+                >
                   {environmentName}
                 </Link>
               );

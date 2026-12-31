@@ -187,13 +187,19 @@ function ResourceStatusChart({ resources, title }: ResourceStatusChartProps) {
 }
 
 interface ApplicationTableData {
+  /** Full Radius resource ID of the application. */
+  id: string;
   name: string;
   environment: string;
+  /** Full Radius resource ID of the application's environment. */
+  environmentId: string;
   provisioningState: string | null | undefined;
   created: string;
 }
 
 interface EnvironmentTableData {
+  /** Full Radius resource ID of the environment. */
+  id: string;
   name: string;
   namespace: string;
   provider: string;
@@ -251,17 +257,18 @@ export default function Overview() {
   const appsByEnvironment = new Map<string, number>();
   if (applications) {
     for (const app of applications) {
-      const env = app.properties.environment;
-      const envName = env ? env.split('/').pop() : 'N/A';
-      appsByEnvironment.set(envName, (appsByEnvironment.get(envName) || 0) + 1);
+      const envId = app.properties.environment?.toLowerCase() || 'N/A';
+      appsByEnvironment.set(envId, (appsByEnvironment.get(envId) || 0) + 1);
     }
   }
 
   // Transform applications for table display
   const applicationTableData: ApplicationTableData[] = (applications || []).map(app => {
     return {
+      id: app.id,
       name: app.name,
       environment: app.properties.environment?.split('/').pop() || 'N/A',
+      environmentId: app.properties.environment ?? '',
       provisioningState: app.properties.provisioningState,
       created: app.systemData?.createdAt || 'N/A',
     };
@@ -281,10 +288,11 @@ export default function Overview() {
           : 'N/A';
     }
     return {
+      id: env.id,
       name: envName,
       namespace: env.properties.compute?.namespace || 'N/A',
       provider,
-      applications: appsByEnvironment.get(envName) || 0,
+      applications: appsByEnvironment.get(env.id.toLowerCase()) || 0,
       provisioningState: env.properties.provisioningState,
       created: env.systemData?.createdAt || 'N/A',
     };
@@ -322,7 +330,10 @@ export default function Overview() {
               Cell: ({ row }: { row: { original: ApplicationTableData } }) => {
                 const appName = row.original.name;
                 return (
-                  <Link routeName="application-detail" params={{ applicationName: appName }}>
+                  <Link
+                    routeName="application-detail"
+                    params={{ applicationId: encodeURIComponent(row.original.id) }}
+                  >
                     {appName}
                   </Link>
                 );
@@ -337,7 +348,10 @@ export default function Overview() {
                   return <Typography variant="body2">{t('N/A')}</Typography>;
                 }
                 return (
-                  <Link routeName="environment-detail" params={{ environmentName: envName }}>
+                  <Link
+                    routeName="environment-detail"
+                    params={{ environmentId: encodeURIComponent(row.original.environmentId) }}
+                  >
                     {envName}
                   </Link>
                 );
@@ -370,7 +384,10 @@ export default function Overview() {
               Cell: ({ row }: { row: { original: EnvironmentTableData } }) => {
                 const envName = row.original.name;
                 return (
-                  <Link routeName="environment-detail" params={{ environmentName: envName }}>
+                  <Link
+                    routeName="environment-detail"
+                    params={{ environmentId: encodeURIComponent(row.original.id) }}
+                  >
                     {envName}
                   </Link>
                 );

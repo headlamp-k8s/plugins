@@ -235,6 +235,20 @@ export function parseRadiusResourceId(resourceId: string): {
 }
 
 /**
+ * Checks whether two Radius resource IDs name the same resource.
+ * Radius follows ARM, where resource IDs are case-insensitive, so
+ * `/planes/radius/local/resourceGroups/default/...` and
+ * `/planes/radius/local/resourcegroups/default/...` are the same resource.
+ *
+ * @param a - First resource ID.
+ * @param b - Second resource ID.
+ * @returns True if both IDs are set and are equal ignoring case.
+ */
+export function isSameResourceId(a: string | undefined, b: string | undefined): boolean {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase();
+}
+
+/**
  * Helper function to filter DeploymentResources by resource type
  */
 export function filterDeploymentResourcesByType(
@@ -590,22 +604,9 @@ export function useApplicationResources(
 
   useEffect(() => {
     if (resources) {
-      const appResources = resources.filter(resource => {
-        if (!resource.properties.application) {
-          return false;
-        }
-
-        if (resource.properties.application === applicationId) {
-          return true;
-        }
-
-        const appIdParts = applicationId.split('/');
-        const appName = appIdParts.at(-1);
-        const resourceAppParts = resource.properties.application.split('/');
-        const resourceAppName = resourceAppParts.at(-1);
-
-        return appName === resourceAppName;
-      });
+      const appResources = resources.filter(resource =>
+        isSameResourceId(resource.properties.application, applicationId)
+      );
 
       setFilteredResources(appResources);
       setError(null);

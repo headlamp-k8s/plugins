@@ -26,7 +26,11 @@ interface ResourceTableData {
   resourceGroup: string;
   type: string;
   application: string;
+  /** Full Radius resource ID of the resource's application. */
+  applicationId: string;
   environment: string;
+  /** Full Radius resource ID of the resource's environment. */
+  environmentId: string;
   provisioningState: string;
 }
 
@@ -69,12 +73,11 @@ export default function Resources() {
     );
   }
 
-  // Create a map of application name to environment for lookup
+  // Create a map of application ID to environment ID for lookup
   const appToEnvMap = new Map<string, string>();
   (applications || []).forEach(app => {
-    const envName = app.properties.environment?.split('/').pop();
-    if (envName) {
-      appToEnvMap.set(app.name, envName);
+    if (app.properties.environment) {
+      appToEnvMap.set(app.id.toLowerCase(), app.properties.environment);
     }
   });
 
@@ -87,14 +90,12 @@ export default function Resources() {
     const resourceGroup =
       rgIndex >= 0 && rgIndex + 1 < idParts.length ? idParts[rgIndex + 1] : 'N/A';
 
-    const application = resource.properties.application?.split('/').pop() || 'N/A';
+    const applicationId = resource.properties.application ?? '';
+    const application = applicationId.split('/').pop() || 'N/A';
 
-    let environment = resource.properties.environment?.split('/').pop() || '';
-    if (!environment && application !== 'N/A') {
-      environment = appToEnvMap.get(application) || 'N/A';
-    } else if (!environment) {
-      environment = 'N/A';
-    }
+    const environmentId =
+      resource.properties.environment || appToEnvMap.get(applicationId.toLowerCase()) || '';
+    const environment = environmentId.split('/').pop() || 'N/A';
 
     const provisioningState = resource.properties.provisioningState || 'Unknown';
 
@@ -104,7 +105,9 @@ export default function Resources() {
       resourceGroup,
       type: resource.type,
       application,
+      applicationId,
       environment,
+      environmentId,
       provisioningState,
     };
   });
@@ -148,7 +151,10 @@ export default function Resources() {
                 );
               }
               return (
-                <Link routeName="application-detail" params={{ applicationName: appName }}>
+                <Link
+                  routeName="application-detail"
+                  params={{ applicationId: encodeURIComponent(row.original.applicationId) }}
+                >
                   {appName}
                 </Link>
               );
@@ -165,7 +171,10 @@ export default function Resources() {
                 );
               }
               return (
-                <Link routeName="environment-detail" params={{ environmentName: envName }}>
+                <Link
+                  routeName="environment-detail"
+                  params={{ environmentId: encodeURIComponent(row.original.environmentId) }}
+                >
                   {envName}
                 </Link>
               );

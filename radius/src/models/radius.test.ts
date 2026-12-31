@@ -29,6 +29,7 @@ import {
   filterDeploymentResourcesByType,
   getApplicationEnvironment,
   getResourceStatus,
+  isSameResourceId,
   parseRadiusResourceId,
   type RadiusApplication,
   type RadiusDeploymentResource,
@@ -173,5 +174,25 @@ describe('getResourceStatus', () => {
 
   it("returns 'Unknown' when the status has no recognised fields", () => {
     expect(getResourceStatus(resource({}))).toBe('Unknown');
+  });
+});
+
+describe('isSameResourceId', () => {
+  const app = (group: string, name: string) =>
+    `/planes/radius/local/resourceGroups/${group}/providers/Applications.Core/applications/${name}`;
+
+  it('matches the same ID regardless of case', () => {
+    expect(isSameResourceId(app('default', 'demo'), app('default', 'demo').toLowerCase())).toBe(
+      true
+    );
+  });
+
+  it('does not match same-named resources in different resource groups', () => {
+    expect(isSameResourceId(app('default', 'demo'), app('prod', 'demo'))).toBe(false);
+  });
+
+  it('does not match a missing ID', () => {
+    expect(isSameResourceId(undefined, app('default', 'demo'))).toBe(false);
+    expect(isSameResourceId('', '')).toBe(false);
   });
 });
