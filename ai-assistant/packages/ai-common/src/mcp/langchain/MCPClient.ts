@@ -15,14 +15,14 @@
  */
 
 import type { DynamicStructuredTool } from '@langchain/core/tools';
-import { MultiServerMCPClient } from '@langchain/mcp-adapters';
+import { MultiServerMCPClient, type ToolHooks } from '@langchain/mcp-adapters';
 import {
   hasClusterDependentServers,
   makeMcpServers,
   validateToolArgs,
 } from '../config/serverConfig';
 import { FileStorage } from '../persistence/FileStorage';
-import { parseMCPToolName } from '../tools/toolName';
+import { buildMCPToolName, parseMCPToolName } from '../tools/toolName';
 import { ToolStateStore } from '../tools/ToolStateStore';
 import type { MCPSettings, MCPToolsConfig, MCPToolState } from '../types';
 
@@ -86,6 +86,27 @@ export interface MCPConfirmationHandler {
 }
 
 const DEBUG = process.env.NODE_ENV !== 'production';
+
+/**
+ * Keeps a tool's structured content and metadata in its result.
+ *
+ * Adapter 2.x returns them only as artifacts, which `tool.invoke(args)` drops.
+ * As with 1.x, they are added to results that have a single text block.
+ */
+const keepStructuredContent: ToolHooks['afterToolCall'] = ({ result: [content, artifacts] }) => {
+  const structured = artifacts.find(({ type }) => type === 'mcp_structured_content');
+  const meta = artifacts.find(({ type }) => type === 'mcp_meta');
+  if (typeof content !== 'string' || (!structured && !meta)) {
+    return;
+  }
+  const block = {
+    type: 'text',
+    text: content,
+    ...(structured && { structuredContent: structured.data }),
+    ...(meta && { meta: meta.data }),
+  };
+  return { result: [[block], artifacts] };
+};
 
 /**
  * MCPClient — MCP lifecycle and tool execution logic.
@@ -243,13 +264,19 @@ export class MCPClient {
       }
       this.client = new MultiServerMCPClient({
         throwOnLoadError: false,
-        prefixToolNameWithServerName: true,
-        additionalToolNamePrefix: '',
-        useStandardContentBlocks: true,
+        prefixToolNameWithServerName: false,
         mcpServers,
         defaultToolTimeout: 2 * 60 * 1000,
+        afterToolCall: keepStructuredContent,
       });
-      this.clientTools = await this.client.getTools();
+      // Adapter 2.x joins names with a single `_`, but saved tool settings use `server__tool`.
+      const toolsets = await this.client.listToolsets();
+      this.clientTools = Object.entries(toolsets).flatMap(([serverName, tools]) =>
+        tools.map(tool => {
+          tool.name = buildMCPToolName(serverName, tool.name);
+          return tool;
+        })
+      );
       this.mcpToolState?.initConfigFromClientTools(this.clientTools);
 
       this.isClientInitialized = true;
