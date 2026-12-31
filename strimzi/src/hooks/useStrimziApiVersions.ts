@@ -16,7 +16,8 @@
 
 /**
  * React hook that returns the Strimzi API versions available on the
- * current cluster, triggering a re-render once the probe completes.
+ * current cluster, triggering a re-render once the probe completes. It probes
+ * again when the user switches to another cluster.
  *
  * Components use the returned `kafka` and `core` version strings to build
  * API paths for direct `ApiProxy.request` calls, and `installed` to tell a
@@ -30,6 +31,7 @@
  * await ApiProxy.request(`/apis/kafka.strimzi.io/${kafkaVersion}/kafkatopics`);
  * ```
  */
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import React from 'react';
 import {
   getStrimziApiVersions,
@@ -38,19 +40,23 @@ import {
 } from '../utils/strimziApiVersion';
 
 export function useStrimziApiVersions(): StrimziApiVersions {
-  const [versions, setVersions] = React.useState<StrimziApiVersions>(
-    getStrimziApiVersions
-  );
+  const cluster = K8s.useCluster();
+  // The versions are stored with the cluster they belong to, so that right
+  // after a cluster switch the previous cluster's versions are never returned.
+  const [state, setState] = React.useState(() => ({
+    cluster,
+    versions: getStrimziApiVersions(cluster),
+  }));
 
   React.useEffect(() => {
     let cancelled = false;
-    resolveStrimziApiVersions().then(resolved => {
-      if (!cancelled) setVersions(resolved);
+    resolveStrimziApiVersions(cluster).then(versions => {
+      if (!cancelled) setState({ cluster, versions });
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cluster]);
 
-  return versions;
+  return state.cluster === cluster ? state.versions : getStrimziApiVersions(cluster);
 }

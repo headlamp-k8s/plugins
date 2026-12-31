@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
+import { ApiProxy, Utils } from '@kinvolk/headlamp-plugin/lib';
 import {
   resolveStrimziApiVersions,
   getStrimziApiVersions,
@@ -26,9 +26,13 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ApiProxy: {
     request: vi.fn(),
   },
+  Utils: {
+    getCluster: vi.fn(() => 'cluster-a'),
+  },
 }));
 
 const mockRequest = ApiProxy.request as ReturnType<typeof vi.fn>;
+const mockGetCluster = Utils.getCluster as ReturnType<typeof vi.fn>;
 
 function makeGroupList(names: string[], versionMap: Record<string, string[]> = {}) {
   return {
@@ -43,6 +47,7 @@ function makeGroupList(names: string[], versionMap: Record<string, string[]> = {
 beforeEach(() => {
   _resetStrimziApiVersionCache();
   vi.clearAllMocks();
+  mockGetCluster.mockReturnValue('cluster-a');
 });
 
 describe('resolveStrimziApiVersions', () => {
@@ -127,5 +132,33 @@ describe('resolveStrimziApiVersions', () => {
 
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(getStrimziApiVersions().kafka).toBe('v1');
+  });
+
+  it('resolves the versions served by each cluster separately', async () => {
+    const discovery: Record<string, ReturnType<typeof makeGroupList>> = {
+      'cluster-a': makeGroupList(['kafka.strimzi.io', 'core.strimzi.io'], {
+        'kafka.strimzi.io': ['v1'],
+        'core.strimzi.io': ['v1'],
+      }),
+      'cluster-b': makeGroupList(['kafka.strimzi.io', 'core.strimzi.io']),
+    };
+    mockRequest.mockImplementation(
+      async (_path: string, params: { cluster?: string }) => discovery[params.cluster!]
+    );
+
+    const first = await resolveStrimziApiVersions();
+    expect(first.kafka).toBe('v1');
+
+    mockGetCluster.mockReturnValue('cluster-b');
+    const second = await resolveStrimziApiVersions();
+    expect(second.kafka).toBe('v1beta2');
+    expect(second.core).toBe('v1beta2');
+    expect(getStrimziApiVersions().kafka).toBe('v1beta2');
+    expect(mockRequest).toHaveBeenLastCalledWith('/apis', { cluster: 'cluster-b' });
+
+    mockGetCluster.mockReturnValue('cluster-a');
+    expect(getStrimziApiVersions().kafka).toBe('v1');
+    expect((await resolveStrimziApiVersions()).kafka).toBe('v1');
+    expect(mockRequest).toHaveBeenCalledTimes(2);
   });
 });
