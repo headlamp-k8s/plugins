@@ -116,10 +116,20 @@ describe('EventFetcher', () => {
       'cluster "restricted": Forbidden'
     );
     const context = await fetchClusterWarnings(['healthy', 'restricted']);
-    expect(context.healthy).toEqual({ warnings: [{ jsonData: event }], error: null });
+    expect(context.healthy).toEqual({ warnings: [event], error: null });
     expect(context.restricted.warnings).toEqual([]);
     expect(context.restricted.error?.message).toContain('Forbidden');
     expect(api.clusterRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes event messages through to the model context', async () => {
+    const { fetchClusterWarnings } = await import('./EventFetcher');
+    const { generateContextDescription } = await import('../context/contextGenerator');
+    api.clusterRequest.mockResolvedValue({ items: [event] });
+
+    const context = generateContextDescription(null, 'main', await fetchClusterWarnings(['main']));
+
+    expect(context).toContain('- BackOff (Pod demo/checkout): Container is restarting');
   });
 
   it('preserves cluster provenance for successful multi-cluster reads', async () => {

@@ -190,6 +190,7 @@ describe('contextGenerator', () => {
         'cluster-a': {
           warnings: [
             {
+              reason: 'Failed',
               message: 'ImagePullBackOff',
               involvedObject: { kind: 'Pod', name: 'api-123', namespace: 'prod' },
             },
@@ -200,11 +201,37 @@ describe('contextGenerator', () => {
 
       expect(result).toContain('Cluster status and warnings:');
       expect(result).toContain('⚠️ cluster-a warnings:');
-      expect(result).toContain('- ImagePullBackOff');
+      expect(result).toContain('- Failed (Pod prod/api-123): ImagePullBackOff');
       expect(result).toContain(
         'RESOURCES IN CONTEXT (use the resource name as the markdown link text):'
       );
       expect(result).toContain('- kind: Pod, name: api-123, namespace: prod, cluster: cluster-a');
+    });
+
+    it('redacts secrets in cluster warning messages', () => {
+      const result = generateContextDescription(null, 'cluster-a', {
+        'cluster-a': { warnings: [{ message: 'probe failed: password=hunter2' }], error: null },
+      });
+
+      expect(result).toContain('- probe failed: password=[REDACTED]');
+      expect(result).not.toContain('hunter2');
+    });
+
+    it('lists an object once when several warnings refer to it', () => {
+      const involvedObject = { kind: 'Pod', name: 'api-123', namespace: 'prod' };
+      const result = generateContextDescription(null, 'cluster-a', {
+        'cluster-a': {
+          warnings: [
+            { message: 'ErrImagePull', involvedObject },
+            { message: 'ImagePullBackOff', involvedObject },
+          ],
+          error: null,
+        },
+      });
+
+      expect(result.match(/- kind: Pod, name: api-123/g)).toHaveLength(1);
+      expect(result).toContain('ErrImagePull');
+      expect(result).toContain('ImagePullBackOff');
     });
 
     it('includes cluster errors and healthy clusters', () => {

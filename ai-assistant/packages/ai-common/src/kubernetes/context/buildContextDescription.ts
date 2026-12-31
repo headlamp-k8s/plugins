@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { redactSecrets } from '../../security/redactSecrets';
 import type { KubernetesContextResource } from '../types';
 
 /**
@@ -30,6 +31,8 @@ import type { KubernetesContextResource } from '../types';
 export interface ClusterWarningEvent {
   /** Warning message text emitted by Kubernetes. */
   message?: string;
+  /** Short machine-readable reason for the event. */
+  reason?: string;
   /** Resource referenced by the warning event, when available. */
   involvedObject?: {
     /** Kind of the resource involved in the warning. */
@@ -126,6 +129,20 @@ export function minimizeResourceList(resources: unknown): MinimizedResource[] {
     )
     .map(minimizeResourceData)
     .filter((resource): resource is MinimizedResource => resource !== null);
+}
+
+/**
+ * Formats a warning event as one line naming the reason, the object and the message.
+ *
+ * @param warning - Warning event emitted by Kubernetes.
+ * @returns The description, with recognized secret patterns redacted.
+ */
+function describeWarning({ message, reason, involvedObject }: ClusterWarningEvent): string {
+  const { kind, namespace, name } = involvedObject ?? {};
+  const object = [kind, [namespace, name].filter(Boolean).join('/')].filter(Boolean).join(' ');
+  const subject = [reason, object && `(${object})`].filter(Boolean).join(' ');
+  const text = redactSecrets(message || 'Unknown warning');
+  return subject ? `${subject}: ${text}` : text;
 }
 
 /**
@@ -307,7 +324,7 @@ export function generateContextDescription(
     if (warnings.length > 0) {
       contextParts.push(`⚠️ ${clusterName} warnings:`);
       warnings.forEach((warning: ClusterWarningEvent) => {
-        contextParts.push(`- ${warning.message || 'Unknown warning'}`);
+        contextParts.push(`- ${describeWarning(warning)}`);
       });
     } else if (!!error) {
       contextParts.push(`❗${clusterName} errors: ${error.message}`);
@@ -375,7 +392,8 @@ export function generateContextDescription(
 
   if (structuredResources.length > 0) {
     contextParts.push('\nRESOURCES IN CONTEXT (use the resource name as the markdown link text):');
-    contextParts.push(...structuredResources);
+    // Several events can refer to the same object.
+    contextParts.push(...new Set(structuredResources));
   }
 
   return contextParts.join('\n');

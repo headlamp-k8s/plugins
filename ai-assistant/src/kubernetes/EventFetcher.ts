@@ -155,8 +155,7 @@ export async function fetchClusterWarnings(
     clusterNames.map(async cluster => {
       try {
         const events = await fetchWarningEventsForCluster(cluster);
-        // Wrap each event to look like what the context generator expects
-        result[cluster] = { warnings: events.map(e => ({ jsonData: e })) as any[], error: null };
+        result[cluster] = { warnings: events, error: null };
       } catch (err: any) {
         result[cluster] = { warnings: [], error: err };
       }
