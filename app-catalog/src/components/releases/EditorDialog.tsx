@@ -47,7 +47,7 @@ import { errorMessage, jsonToYAML, yamlToJSON } from '../../helpers';
  * @param props.isUpdateRelease - Whether the release is being updated.
  * @param props.handleUpdate - Callback function to handle release update.
  */
-export function EditorDialog(props: {
+interface EditorDialogProps {
   openEditor: boolean;
   handleEditor: (open: boolean) => void;
   releaseName: string;
@@ -55,7 +55,20 @@ export function EditorDialog(props: {
   release: any;
   isUpdateRelease: boolean;
   handleUpdate: () => void;
-}) {
+}
+
+export function EditorDialog(props: EditorDialogProps) {
+  if (!props.openEditor || !props.release) return null;
+
+  const sessionKey = JSON.stringify([
+    props.releaseNamespace,
+    props.releaseName,
+    props.isUpdateRelease,
+  ]);
+  return <ReleaseEditor key={sessionKey} {...props} />;
+}
+
+function ReleaseEditor(props: EditorDialogProps) {
   const {
     openEditor,
     handleEditor,
@@ -65,7 +78,6 @@ export function EditorDialog(props: {
     isUpdateRelease,
     handleUpdate,
   } = props;
-  if (!release) return null;
   const { t } = useTranslation();
   const themeName = localStorage.getItem('headlampThemePreference');
   const { enqueueSnackbar } = useSnackbar();
@@ -86,6 +98,14 @@ export function EditorDialog(props: {
     version: string;
   }>();
   const [isLoading, setIsLoading] = useState(false);
+  const activeSession = useRef(false);
+
+  useEffect(() => {
+    activeSession.current = true;
+    return () => {
+      activeSession.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -174,27 +194,21 @@ export function EditorDialog(props: {
                 autoHideDuration: 5000,
               }
             );
-            handleEditor(false);
-            setUpgradeLoading(false);
           } else if (!response.status || response.status !== 'success') {
             enqueueSnackbar(t('Error upgrading release {{ releaseName }}', { releaseName }), {
               variant: 'error',
               autoHideDuration: 5000,
             });
-            handleEditor(false);
           } else {
             enqueueSnackbar(t('Release {{ releaseName }} upgraded successfully', { releaseName }), {
               variant: 'success',
               autoHideDuration: 5000,
             });
-            handleEditor(false);
-            setUpgradeLoading(false);
             handleUpdate();
           }
         })
         .catch(() => {
-          setUpgradeLoading(false);
-          handleEditor(false);
+          // The request dialog has already closed.
         });
     }, 1000);
   }
@@ -244,12 +258,11 @@ export function EditorDialog(props: {
             variant: 'info',
           }
         );
-        handleEditor(false);
+        if (activeSession.current) handleEditor(false);
         checkUpgradeStatus();
       })
       .catch(error => {
-        setUpgradeLoading(false);
-        handleEditor(false);
+        if (activeSession.current) handleEditor(false);
         enqueueSnackbar(
           t('Error upgrading release {{ releaseName }} {{ message }}', {
             releaseName,
@@ -357,8 +370,6 @@ export function EditorDialog(props: {
                   }}
                   theme={themeName === 'dark' ? 'vs-dark' : 'light'}
                   onMount={editor => {
-                    setIsUserValues(false);
-                    setValuesToShow(Object.assign({}, release.chart.values, release.config));
                     if (!isUpdateRelease) {
                       editor.updateOptions({ readOnly: true });
                     }
