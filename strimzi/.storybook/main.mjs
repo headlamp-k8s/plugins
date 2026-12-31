@@ -19,6 +19,12 @@ export default {
       ...(c.resolve.fallback || {}),
       tty: require.resolve('tty-browserify'),
     };
+    // Minifying the page needs html-minifier-terser, which package.json removes.
+    c.plugins = c.plugins.map(plugin =>
+      plugin?.constructor?.name === 'HtmlWebpackPlugin'
+        ? new plugin.constructor({ ...plugin.userOptions, minify: false })
+        : plugin
+    );
     return c;
   },
 };

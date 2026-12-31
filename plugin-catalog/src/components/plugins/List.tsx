@@ -16,7 +16,7 @@
 
 import { Icon } from '@iconify/react';
 import { PluginManager, useTranslation } from '@kinvolk/headlamp-plugin/lib';
-import { ConfirmDialog, SectionHeader } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { ConfirmDialog } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Loader } from '@kinvolk/headlamp-plugin/lib/components/common';
 import {
   Alert,
@@ -449,63 +449,80 @@ export function PurePluginList({
   const { t } = useTranslation();
   return (
     <>
-      <SectionHeader
-        title={t('Plugins')}
-        titleSideActions={
-          aksMode && !isOfficialSwitchHidden
-            ? [
-                <Box key="aks-filter" pl={2}>
-                  <CatalogFilterSwitch
-                    aksMode
-                    isChecked={isOfficialSwitchChecked}
-                    disabled={isOfficialSwitchDisabled}
-                    onChange={onOfficialSwitchChange}
-                  />
-                </Box>,
-              ]
-            : []
-        }
-        actions={[
-          <Box
-            key="catalog-actions"
-            display="flex"
-            alignItems="center"
-            flexWrap="wrap"
-            gap={2}
-            sx={{ margin: { xs: 0, sm: '0 1rem' } }}
-          >
-            <TextField
-              size="small"
-              sx={{ width: { xs: '100%', sm: '200px', md: '250px' } }}
-              id="outlined-basic"
-              label={t('Search')}
-              value={search}
-              onChange={onSearchChange}
-            />
-            {!aksMode && (
-              <CatalogFilters
-                isOfficialChecked={isOfficialSwitchChecked}
-                isOfficialHidden={isOfficialSwitchHidden}
-                isOfficialDisabled={isOfficialSwitchDisabled}
-                onOfficialChange={onOfficialSwitchChange}
-                isVerifiedChecked={isVerifiedSwitchChecked}
-                isVerifiedHidden={isVerifiedSwitchHidden}
-                isVerifiedDisabled={isVerifiedSwitchDisabled}
-                onVerifiedChange={onVerifiedSwitchChange}
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          alignItems: { xs: 'stretch', md: 'center' },
+          justifyContent: 'space-between',
+          gap: 2,
+          px: 2,
+          pt: 3,
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 1,
+            minWidth: 0,
+          }}
+        >
+          <Typography variant="h1">{t('Plugins')}</Typography>
+          {aksMode && !isOfficialSwitchHidden && (
+            <Box key="aks-filter">
+              <CatalogFilterSwitch
+                aksMode
+                isChecked={isOfficialSwitchChecked}
+                disabled={isOfficialSwitchDisabled}
+                onChange={onOfficialSwitchChange}
               />
-            )}
-            <Tooltip title={t('Plugin Settings')}>
-              <IconButton
-                component={RouterLink}
-                to="/settings/plugins"
-                aria-label={t('Plugin Settings')}
-              >
-                <Icon icon="mdi:cog" />
-              </IconButton>
-            </Tooltip>
-          </Box>,
-        ]}
-      />
+            </Box>
+          )}
+        </Box>
+        <Box
+          display="flex"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={2}
+          sx={{ minWidth: 0, width: { xs: '100%', md: 'auto' } }}
+        >
+          <TextField
+            size="small"
+            sx={{
+              width: { xs: '100%', md: '20vw' },
+              minWidth: { md: 240 },
+              maxWidth: { md: 400 },
+            }}
+            id="plugin-catalog-search"
+            label={t('Search')}
+            value={search}
+            onChange={onSearchChange}
+          />
+          {!aksMode && (
+            <CatalogFilters
+              isOfficialChecked={isOfficialSwitchChecked}
+              isOfficialHidden={isOfficialSwitchHidden}
+              isOfficialDisabled={isOfficialSwitchDisabled}
+              onOfficialChange={onOfficialSwitchChange}
+              isVerifiedChecked={isVerifiedSwitchChecked}
+              isVerifiedHidden={isVerifiedSwitchHidden}
+              isVerifiedDisabled={isVerifiedSwitchDisabled}
+              onVerifiedChange={onVerifiedSwitchChange}
+            />
+          )}
+          <Tooltip title={t('Plugin Settings')}>
+            <IconButton
+              component={RouterLink}
+              to="/settings/plugins"
+              aria-label={t('Plugin Settings')}
+            >
+              <Icon icon="mdi:cog" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      </Box>
       <Box
         display="flex"
         flexWrap="wrap"

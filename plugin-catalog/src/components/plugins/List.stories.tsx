@@ -46,7 +46,7 @@ const samplePlugins: PluginPackage[] = [
     package_id: '1',
     name: 'sample-plugin-1',
     normalized_name: 'sample-plugin-1',
-    logo_image_id: 'default_logo',
+    logo_image_id: '',
     stars: 5,
     display_name: 'Sample Plugin 1',
     description: 'This is a sample plugin description that demonstrates the PluginCard component.',
@@ -73,7 +73,7 @@ const samplePlugins: PluginPackage[] = [
     package_id: '2',
     name: 'sample-plugin-2',
     normalized_name: 'sample-plugin-2',
-    logo_image_id: 'default_logo',
+    logo_image_id: '',
     stars: 4,
     display_name: 'Sample Plugin 2',
     description:
