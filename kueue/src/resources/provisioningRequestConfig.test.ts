@@ -17,7 +17,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   renderManagedResources,
+  renderParameters,
   renderPodSetMergePolicy,
+  renderPodSetUpdates,
   renderProvisioningClassName,
   renderRetryStrategy,
 } from './provisioningRequestConfigFormatters';
@@ -81,5 +83,37 @@ describe('renderPodSetMergePolicy', () => {
     expect(renderPodSetMergePolicy('IdenticalWorkloadSchedulingRequirements')).toBe(
       'IdenticalWorkloadSchedulingRequirements'
     );
+  });
+});
+
+describe('renderParameters', () => {
+  it('returns a dash when there are no parameters', () => {
+    expect(renderParameters()).toBe('-');
+    expect(renderParameters({})).toBe('-');
+  });
+
+  it('renders the parameters as sorted key=value pairs', () => {
+    expect(renderParameters({ ValidUntilSeconds: '60', BookingExpiration: '10m' })).toBe(
+      'BookingExpiration=10m, ValidUntilSeconds=60'
+    );
+  });
+});
+
+describe('renderPodSetUpdates', () => {
+  it('returns a dash when there are no pod set updates', () => {
+    expect(renderPodSetUpdates()).toBe('-');
+    expect(renderPodSetUpdates({})).toBe('-');
+    expect(renderPodSetUpdates({ nodeSelector: [] })).toBe('-');
+  });
+
+  it('renders each node selector with the ProvisioningClass detail it reads', () => {
+    expect(
+      renderPodSetUpdates({
+        nodeSelector: [
+          { key: 'cloud.example.com/node-pool', valueFromProvisioningClassDetail: 'NodePoolName' },
+          { key: 'cloud.example.com/zone', valueFromProvisioningClassDetail: 'Zone' },
+        ],
+      })
+    ).toBe('cloud.example.com/node-pool from NodePoolName, cloud.example.com/zone from Zone');
   });
 });
