@@ -24,6 +24,7 @@ import {
   SectionHeader,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import {
+  Alert,
   Button,
   CardMedia,
   FormControl,
@@ -109,6 +110,7 @@ export interface PluginDetailResp {
  * This interface represents the properties for the PurePluginDetail component.
  *
  * @property {PluginDetailResp | null} pluginDetail - The detailed information about the plugin.
+ * @property {string | null} [loadError] - Error message shown when loading plugin details fails.
  * @property {'Install' | 'Uninstall' | 'Update' | null} currentAction - The current action being performed on the plugin.
  * @property {string | null} currentActionState - The current state of the action being performed.
  * @property {string | null} currentActionMessage - The message related to the current action.
@@ -124,6 +126,7 @@ export interface PluginDetailResp {
  */
 export interface PurePluginDetailProps {
   pluginDetail: PluginDetailResp | null;
+  loadError?: string | null;
   currentAction: 'Install' | 'Uninstall' | 'Update' | null;
   currentActionState: string | null;
   currentActionMessage: string | null;
@@ -158,6 +161,7 @@ const pluginSnackbarAction = (closeCallback: () => void, t: (key: string) => str
 
 export function PurePluginDetail({
   pluginDetail,
+  loadError,
   currentAction,
   currentActionState,
   currentActionMessage,
@@ -290,8 +294,11 @@ export function PurePluginDetail({
         }
         backLink={createRouteURL('Plugin Catalog')}
       />
+      {loadError && <Alert severity="error">{loadError}</Alert>}
       {!pluginDetail ? (
-        <Loader title="" />
+        loadError ? null : (
+          <Loader title="" />
+        )
       ) : (
         <>
           <NameValueTable
@@ -401,6 +408,7 @@ export function PluginDetail() {
   const { repoName, pluginName } = useParams<{ repoName: string; pluginName: string }>();
   const identifier = `${repoName}_${pluginName}`;
   const [pluginDetail, setPluginDetail] = useState<PluginDetailResp | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [currentAction, setCurrentAction] = useState<'Install' | 'Uninstall' | 'Update' | null>(
     null
   );
@@ -426,13 +434,32 @@ export function PluginDetail() {
     let isMounted = true;
 
     const initialize = async () => {
-      if (isMounted) {
+      try {
+        setLoadError(null);
         const data = await fetchHeadlampPluginDetail(repoName, pluginName);
+        if (!isMounted) {
+          return;
+        }
         const enrichedPluginData = await checkIfPluginIsInstalled(data);
+        if (!isMounted) {
+          return;
+        }
         setPluginDetail(enrichedPluginData);
         // Default to the latest version, but don't override a version the user
         // has already picked (this runs again whenever currentAction changes).
         setSelectedVersion(prev => prev || enrichedPluginData.version);
+      } catch (error) {
+        if (!isMounted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('plugin-catalog: Failed to fetch plugin detail', error);
+        setLoadError(
+          t('An error occurred while fetching plugin info from {{url}}: {{message}}', {
+            url,
+            message,
+          })
+        );
       }
     };
 
@@ -441,7 +468,7 @@ export function PluginDetail() {
     return () => {
       isMounted = false;
     };
-  }, [repoName, pluginName, currentAction]);
+  }, [repoName, pluginName, currentAction, url]);
 
   useEffect(() => {
     if (!currentAction) {
@@ -575,6 +602,7 @@ export function PluginDetail() {
   return (
     <PurePluginDetail
       pluginDetail={pluginDetail}
+      loadError={loadError}
       currentAction={currentAction}
       currentActionState={currentActionState}
       currentActionMessage={currentActionMessage}
