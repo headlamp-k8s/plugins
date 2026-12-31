@@ -108,10 +108,13 @@ export function getPriorityErrorForCluster(
 
   for (const { items } of allResources) {
     for (const item of items) {
+      // Cluster names are only unique within a namespace, and Cluster API keeps
+      // a Cluster's objects in its namespace.
       const belongsToCluster =
-        item.metadata?.name === clusterName ||
-        item.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === clusterName ||
-        item.metadata?.ownerReferences?.some((owner: any) => owner.uid === cluster.metadata.uid);
+        item.metadata?.ownerReferences?.some((owner: any) => owner.uid === cluster.metadata.uid) ||
+        (item.metadata?.namespace === cluster.metadata.namespace &&
+          (item.metadata?.name === clusterName ||
+            item.metadata?.labels?.['cluster.x-k8s.io/cluster-name'] === clusterName));
 
       if (!belongsToCluster) continue;
 
