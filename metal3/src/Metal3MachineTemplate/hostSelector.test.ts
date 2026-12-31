@@ -50,6 +50,18 @@ describe('formatHostSelector', () => {
     );
   });
 
+  it('omits the bracketed list for the CAPM3 value-less operators (exists and !)', () => {
+    expect(
+      formatHostSelector({
+        matchExpressions: [
+          { key: 'gpu', operator: 'exists' },
+          { key: 'maintenance', operator: '!' },
+          { key: 'zone', operator: 'in', values: ['a', 'b'] },
+        ],
+      })
+    ).toBe('gpu exists, maintenance !, zone in [a, b]');
+  });
+
   it('keeps the bracketed list for value-taking operators even when values is empty', () => {
     expect(
       formatHostSelector({ matchExpressions: [{ key: 'disk', operator: 'In', values: [] }] })
