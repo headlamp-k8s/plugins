@@ -131,7 +131,7 @@ function getChildCohortsSection(cohort: Cohort, cohorts: Cohort[] | null, error:
     };
   }
 
-  const rows = getChildCohorts(cohorts, cohort.metadata.name);
+  const rows = getChildCohorts(cohorts, cohort.metadata.name, cohort.cluster);
 
   if (rows.length === 0) {
     return null;
@@ -196,7 +196,7 @@ function getMemberClusterQueuesSection(
     };
   }
 
-  const rows = getCohortClusterQueues(clusterQueues, cohort.metadata.name);
+  const rows = getCohortClusterQueues(clusterQueues, cohort.metadata.name, cohort.cluster);
 
   if (rows.length === 0) {
     return null;

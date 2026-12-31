@@ -16,6 +16,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  cohortRelationshipKey,
   getChildCohorts,
   getCohortClusterQueues,
   groupChildCohortsByParent,
@@ -67,8 +68,8 @@ describe('Cohort relationship helpers', () => {
 
     const groups = groupChildCohortsByParent([childA, childB, root]);
 
-    expect(groups.get('default')).toEqual([childA, childB]);
-    expect(groups.has('')).toBe(false);
+    expect(groups.get(cohortRelationshipKey('default'))).toEqual([childA, childB]);
+    expect(groups.has(cohortRelationshipKey(''))).toBe(false);
   });
 
   it('groups ClusterQueues by cohortName', () => {
@@ -82,7 +83,23 @@ describe('Cohort relationship helpers', () => {
       standaloneClusterQueue,
     ]);
 
-    expect(groups.get('default')).toEqual([clusterQueueA, clusterQueueB]);
-    expect(groups.has('')).toBe(false);
+    expect(groups.get(cohortRelationshipKey('default'))).toEqual([clusterQueueA, clusterQueueB]);
+    expect(groups.has(cohortRelationshipKey(''))).toBe(false);
+  });
+
+  it('keeps child Cohorts and member ClusterQueues in their own clusters', () => {
+    const childA = { cluster: 'east', spec: { parentName: 'default' } };
+    const childB = { cluster: 'west', spec: { parentName: 'default' } };
+    const queueA = { cluster: 'east', spec: { cohortName: 'default' } };
+    const queueB = { cluster: 'west', spec: { cohortName: 'default' } };
+
+    const children = groupChildCohortsByParent([childA, childB]);
+    const queues = groupClusterQueuesByCohort([queueA, queueB]);
+    expect(children.get(cohortRelationshipKey('default', 'east'))).toEqual([childA]);
+    expect(children.get(cohortRelationshipKey('default', 'west'))).toEqual([childB]);
+    expect(queues.get(cohortRelationshipKey('default', 'east'))).toEqual([queueA]);
+    expect(queues.get(cohortRelationshipKey('default', 'west'))).toEqual([queueB]);
+    expect(getChildCohorts([childA, childB], 'default', 'east')).toEqual([childA]);
+    expect(getCohortClusterQueues([queueA, queueB], 'default', 'west')).toEqual([queueB]);
   });
 });
