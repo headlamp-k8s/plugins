@@ -119,9 +119,9 @@ export default function Applications() {
           {
             header: t('Provisioning State'),
             accessorKey: 'provisioningState',
-            accessorFn: (item: ApplicationTableData) => {
-              return <RadiusStatusLabel status={item.provisioningState} />;
-            },
+            Cell: ({ row }: { row: { original: ApplicationTableData } }) => (
+              <RadiusStatusLabel status={row.original.provisioningState} />
+            ),
           },
           {
             header: t('Created'),

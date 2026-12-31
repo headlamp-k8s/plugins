@@ -174,9 +174,9 @@ export default function Resources() {
           {
             header: t('Status'),
             accessorKey: 'provisioningState',
-            accessorFn: (item: ResourceTableData) => {
-              return <RadiusStatusLabel status={item.provisioningState} />;
-            },
+            Cell: ({ row }: { row: { original: ResourceTableData } }) => (
+              <RadiusStatusLabel status={row.original.provisioningState} />
+            ),
           },
         ]}
       />
