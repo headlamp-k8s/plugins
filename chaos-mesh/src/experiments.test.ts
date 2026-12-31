@@ -121,11 +121,16 @@ it('follows a scheduled workflow and extracts typed chaos templates, skipping or
     ...experiment,
     kind: 'Workflow',
     spec: workflow,
-    status: { conditions: [{ type: 'Accomplished', status: 'True' }] },
+    status: {
+      conditions: [{ type: 'Accomplished', status: 'True' }],
+      startTime: '2026-12-31T05:27:37Z',
+      endTime: '2026-12-31T05:27:57Z',
+    },
   });
   expect(details).toMatchObject({
     phase: 'Accomplished',
-    duration: '2m',
+    deadline: '2m',
+    duration: '20s',
     targets: [{ label: 'slow', summary: 'shop: app=cart' }],
   });
   const schedule = describeExperiment({
@@ -134,6 +139,8 @@ it('follows a scheduled workflow and extracts typed chaos templates, skipping or
     spec: { type: 'Workflow', workflow },
   });
   expect(schedule.targets).toEqual(details.targets);
+  expect(schedule.duration).toBe('—');
+  expect(schedule.deadline).toBe('2m');
 });
 
 it('retains selector restrictions when there are no equality labels', () => {

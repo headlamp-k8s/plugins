@@ -122,6 +122,7 @@ export interface Experiment {
     experiment?: { desiredPhase?: string; containerRecords?: ContainerRecord[] };
     active?: { name?: string; namespace?: string; kind?: string }[];
     time?: string;
+    entryNode?: string;
     startTime?: string;
     endTime?: string;
   };
@@ -263,9 +264,14 @@ export function describeExperiment(experiment: Experiment) {
   const workflow = kind === 'Workflow' ? spec : spec.workflow;
   const chaos = kind === 'Schedule' ? embeddedSpec(spec, spec.type) : spec;
   let duration = chaos?.duration;
+  let deadline: string | undefined;
   if (workflow) {
     const templates = new Map(workflow.templates?.map(t => [t.name, t]));
-    duration = templates.get(workflow.entry)?.deadline;
+    deadline = templates.get(workflow.entry)?.deadline;
+    if (kind === 'Workflow' && status?.startTime && status.endTime) {
+      const elapsed = Date.parse(status.endTime) - Date.parse(status.startTime);
+      if (elapsed >= 0) duration = `${elapsed / 1000}s`;
+    }
     // Only reachable templates can select pods. Set iteration visits newly
     // added names once, even with shared children or a malformed cycle.
     const names = new Set([workflow.entry]);
@@ -289,6 +295,7 @@ export function describeExperiment(experiment: Experiment) {
     phase: observedPhase(experiment),
     action: actionFor(chaos) ?? workflow?.entry ?? spec.type ?? '—',
     duration: duration ?? '—',
+    deadline,
     targets,
     targetSummary: first ? `${scope}${first.summary}${extra}` : '—',
     records: (status?.experiment?.containerRecords ?? []).map(record =>

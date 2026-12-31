@@ -163,12 +163,28 @@ export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[nu
         if (!item) return [];
         // DetailsGrid may reuse an object from Headlamp's generic CRD
         // viewer. Only the Kubernetes payload is shared between both views.
-        const { phase, action, duration, targets, workflow } = describeExperiment(item.jsonData);
+        const { phase, action, duration, deadline, targets, workflow } =
+          item.summary ?? describeExperiment(item.jsonData);
         const { spec, status } = item.jsonData;
+        const entryNode = status?.entryNode;
         return [
           { name: t('Phase'), value: <Phase phase={phase} /> },
           { name: workflow ? t('Entry template') : t('Action'), value: action },
-          { name: workflow ? t('Deadline') : t('Duration'), value: duration },
+          {
+            name: t('Entry node'),
+            hide: !entryNode,
+            value: entryNode && (
+              <Link
+                routeName="customresource"
+                activeCluster={item.cluster}
+                params={{ crd: 'workflownodes.chaos-mesh.org', namespace, crName: entryNode }}
+              >
+                {entryNode}
+              </Link>
+            ),
+          },
+          { name: t('Duration'), value: duration, hide: !!workflow && duration === '—' },
+          { name: t('Deadline'), value: deadline, hide: !deadline },
           { name: t('Schedule'), value: spec.schedule, hide: !spec.schedule },
           { name: t('Scheduled kind'), value: spec.type, hide: !spec.schedule },
           {
@@ -229,7 +245,7 @@ export function ExperimentDetail({ Resource }: { Resource: (typeof resources)[nu
       }}
       extraSections={item => {
         if (!item) return [];
-        const { records, workflow } = describeExperiment(item.jsonData);
+        const { records, workflow } = item.summary ?? describeExperiment(item.jsonData);
         return [
           {
             id: 'chaos-mesh-records',

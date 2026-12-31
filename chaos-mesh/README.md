@@ -11,8 +11,9 @@ installation works too.
   `StressChaos`, `TimeChaos`, `DNSChaos`, `HTTPChaos`, `Schedule`, and `Workflow`.
 - Open an experiment to inspect selectors, duration, target records, injection and recovery
   counts, operation messages, and Kubernetes events. Follow a target link to its pod.
-- Open a schedule to see its cron expression and active experiments. Open a workflow to
-  inspect its entry template, steps, deadlines, and targets.
+- Open a schedule to see its cron expression and active experiments. A completed workflow
+  shows the elapsed time separately from the entry template's deadline. Follow **Entry node**
+  to inspect the run in Headlamp's custom resource viewer.
 
 ## Find experiments from a workload
 
@@ -45,6 +46,9 @@ CustomResourceDefinitions. Grant the following permissions for the views you use
 
 Workload pages look across namespaces for experiments. If access to a kind is denied,
 the plugin warns about incomplete results and keeps accessible experiments visible.
+
+Opening an entry node uses Headlamp's own permissions to read the WorkflowNode and its
+resource definition. The plugin does not watch WorkflowNodes or traverse child nodes.
 
 ## Local development
 

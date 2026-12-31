@@ -27,6 +27,7 @@ import { WorkloadExperiments } from './WorkloadExperiments';
 const host = vi.hoisted(() => ({
   ready: true,
   discovery: { installed: true, loading: false, unavailable: [] as string[] },
+  link: vi.fn(),
   cached: undefined as Experiment | undefined,
   list: vi.fn(),
   events: vi.fn(),
@@ -72,7 +73,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 vi.mock('react-redux', () => ({ useSelector: () => new Set(['shop']) }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ namespace: 'shop', name: 'trial' }) }));
 vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({
-  Link: () => null,
+  Link: host.link,
   EmptyContent: 'div',
   Loader: () => <div role="progressbar" />,
   SectionBox: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -155,6 +156,7 @@ const workload = (resource = pod) => (
 
 beforeEach(() => {
   host.ready = true;
+  host.link.mockClear().mockReturnValue(null);
   host.discovery = { installed: true, loading: false, unavailable: [] };
   for (const fn of [host.pods, host.sets, host.nodes, host.events, host.list])
     fn.mockReset().mockReturnValue(empty);
@@ -201,6 +203,21 @@ it('reads a cached generic experiment, including its records and UID-scoped even
     cluster: 'lab',
     namespace: 'shop',
     fieldSelector: 'involvedObject.uid=uid-1',
+  });
+});
+
+it('links a workflow run to its reported entry node in the same cluster', () => {
+  host.cached = {
+    ...trial,
+    kind: 'Workflow',
+    spec: { entry: 'start' },
+    status: { entryNode: 'start-abc' },
+  };
+  render(<ExperimentDetail Resource={resources.find(r => r.kind === 'Workflow')} />);
+  expect(host.link.mock.calls[0]?.[0]).toMatchObject({
+    routeName: 'customresource',
+    activeCluster: 'lab',
+    params: { crd: 'workflownodes.chaos-mesh.org', namespace: 'shop', crName: 'start-abc' },
   });
 });
 
