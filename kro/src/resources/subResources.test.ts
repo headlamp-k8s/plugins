@@ -132,6 +132,35 @@ describe('getSubResourceHealth', () => {
     expect(getSubResourceHealth('Pod', null).status).toBe('warning');
   });
 
+  it('reports a container error even when another container is still starting', () => {
+    const sidecar = { name: 'sidecar', state: { waiting: { reason: 'ContainerCreating' } } };
+    const app = { name: 'app', state: { waiting: { reason: 'ImagePullBackOff' } } };
+    const crashed = { name: 'app', state: { terminated: { reason: 'Error', exitCode: 1 } } };
+    const pod = (containerStatuses: object[]) => ({
+      status: { phase: 'Pending', containerStatuses },
+    });
+
+    expect(getSubResourceHealth('Pod', pod([sidecar, app]))).toEqual({
+      status: 'error',
+      label: 'ImagePullBackOff',
+    });
+    expect(getSubResourceHealth('Pod', pod([app, sidecar]))).toEqual({
+      status: 'error',
+      label: 'ImagePullBackOff',
+    });
+    expect(getSubResourceHealth('Pod', pod([sidecar, crashed]))).toEqual({
+      status: 'error',
+      label: 'Error',
+    });
+    // With only starting containers, the first startup reason is shown.
+    expect(
+      getSubResourceHealth(
+        'Pod',
+        pod([sidecar, { name: 'app', state: { waiting: { reason: 'PodInitializing' } } }])
+      )
+    ).toEqual({ status: 'warning', label: 'ContainerCreating' });
+  });
+
   it('maps each state of a Ready condition separately', () => {
     const withReady = (status?: string) => ({
       status: { conditions: [{ type: 'Ready', ...(status === undefined ? {} : { status }) }] },
