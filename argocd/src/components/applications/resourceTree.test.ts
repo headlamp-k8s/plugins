@@ -506,6 +506,25 @@ describe('buildArgoCDProjectGraph', () => {
     );
   });
 
+  it('links Applications in other namespaces to the AppProject of their Argo CD instance', () => {
+    const project = new ArgoAppProject({
+      metadata: { uid: 'project-uid', namespace: 'argocd', name: 'platform' },
+      spec: {},
+    } as KubeArgoAppProject);
+    const application = new ArgoApplication({
+      metadata: { uid: 'app-uid', namespace: 'team-a', name: 'guestbook' },
+      spec: { destination: { name: 'in-cluster' }, project: 'platform' },
+      status: { controllerNamespace: 'argocd' },
+    } as KubeArgoApplication);
+
+    const graph = buildArgoCDProjectGraph([project], [application]);
+
+    expect(graph.nodes.map(node => node.id)).toEqual(['project-uid']);
+    expect(graph.edges).toEqual([
+      expect.objectContaining({ source: 'project-uid', target: 'app-uid' }),
+    ]);
+  });
+
   it('uses the worst Application status for the AppProject node', () => {
     const project = new ArgoAppProject({
       metadata: { uid: 'project-uid', namespace: 'argocd', name: 'platform' },
