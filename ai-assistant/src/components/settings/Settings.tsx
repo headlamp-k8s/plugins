@@ -53,12 +53,14 @@ import {
 import { createPluginCommandRunner } from '../../pluginCommandRunner';
 import {
   getAllAvailableTools,
+  getEnabledToolIdsIncludingMCP,
   isToolEnabled,
   pluginStore,
   toggleTool,
   usePluginConfig,
 } from '../../pluginState';
 import {
+  hasSchemaSettingsAPI,
   isManagedSettingDisabled,
   isManagedSettingHidden,
   type ManagedSettingKey,
@@ -272,13 +274,17 @@ export default function Settings() {
         tools={hidden('enabledTools') ? undefined : getAllAvailableTools()}
         toolsDisabled={disabled('enabledTools')}
         isToolEnabled={toolId => isToolEnabled(pluginSettings, toolId)}
-        onToolToggle={toolId => {
+        onToolToggle={async toolId => {
           if (disabled('enabledTools')) return;
-          const updatedSettings = toggleTool(
-            { enabledTools: pluginSettings?.enabledTools },
-            toolId
-          );
-          pluginStore.update(updatedSettings);
+          let enabledTools = pluginSettings?.enabledTools;
+          // The settings schema declares enabledTools as string[]. When nothing is stored yet
+          // (or a legacy map is stored), start from the effective enabled IDs so toggleTool
+          // keeps the array shape instead of writing a map. MCP tools are included because
+          // they are enabled by default while enabledTools is unset.
+          if (hasSchemaSettingsAPI() && !Array.isArray(enabledTools)) {
+            enabledTools = await getEnabledToolIdsIncludingMCP(pluginSettings);
+          }
+          pluginStore.update(toggleTool({ enabledTools }, toolId));
         }}
         isRunningAsApp={isRunningAsApp}
         configStore={pluginStore}

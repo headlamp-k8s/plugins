@@ -111,16 +111,29 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   Utils: { getCluster: () => 'production' },
 }));
 
-vi.mock('../../pluginState', () => ({
-  AKS_AGENT_INSTALL_DOC_URL: 'https://example.com/docs',
-  getAllAvailableTools: () => [],
-  isToolEnabled: () => false,
-  pluginStore: { get: () => ({}), update: policy.update },
-  toggleTool: (settings: unknown) => settings,
-  usePluginConfig: () => ({ testMode: true }),
-}));
+const pluginConfig = vi.hoisted(() => ({ value: { testMode: true } as Record<string, unknown> }));
 
-import { render, screen } from '@testing-library/react';
+vi.mock('../../pluginState', async () => {
+  const tools = await vi.importActual<
+    typeof import('@headlamp-k8s/ai-common/tools/settings/enabledTools')
+  >('@headlamp-k8s/ai-common/tools/settings/enabledTools');
+  return {
+    AKS_AGENT_INSTALL_DOC_URL: 'https://example.com/docs',
+    getAllAvailableTools: () => [],
+    // Built-in tools plus one MCP tool, filtered like the real helper.
+    getEnabledToolIdsIncludingMCP: async (settings: unknown) =>
+      ['kubectl_get', 'kubectl_apply', 'mcp_server__list'].filter(id =>
+        tools.isToolEnabled(settings, id)
+      ),
+    isToolEnabled: () => false,
+    pluginStore: { get: () => ({}), update: policy.update },
+    toggleTool: tools.toggleTool,
+    usePluginConfig: () => pluginConfig.value,
+  };
+});
+
+import * as HeadlampPlugin from '@kinvolk/headlamp-plugin/lib';
+import { render, screen, waitFor } from '@testing-library/react';
 import Settings, { SettingsRows, SettingsSection } from './Settings';
 
 describe('Settings', () => {
@@ -128,6 +141,7 @@ describe('Settings', () => {
     policy.hidden.clear();
     policy.disabled.clear();
     policy.update.mockClear();
+    pluginConfig.value = { testMode: true };
   });
 
   it('displays verified companion guidance and includes its byte count', async () => {
@@ -305,13 +319,47 @@ describe('Settings', () => {
     expect(policy.update).not.toHaveBeenCalled();
   });
 
-  it('persists only enabled tools when toggling one tool', () => {
+  function toggle(toolId: string) {
     capturedProps.length = 0;
     render(React.createElement(Settings));
+    return (capturedProps[0].onToolToggle as (toolId: string) => Promise<void>)(toolId);
+  }
 
-    (capturedProps[0].onToolToggle as (toolId: string) => void)('kubectl_apply');
+  it('persists only enabled tools when toggling one tool', async () => {
+    pluginConfig.value = { testMode: true, enabledTools: ['kubectl_get', 'kubectl_apply'] };
+    await toggle('kubectl_apply');
 
-    expect(policy.update).toHaveBeenCalledWith({ enabledTools: undefined });
+    expect(policy.update).toHaveBeenCalledWith({ enabledTools: ['kubectl_get'] });
+  });
+
+  it('stores a string[] when toggling a tool on a fresh install', async () => {
+    await toggle('kubectl_apply');
+
+    await waitFor(() =>
+      expect(policy.update).toHaveBeenCalledWith({
+        enabledTools: ['kubectl_get', 'mcp_server__list'],
+      })
+    );
+  });
+
+  it('converts a legacy tool map to a string[] when toggling a tool', async () => {
+    pluginConfig.value = { testMode: true, enabledTools: { kubectl_get: false } };
+    await toggle('kubectl_apply');
+
+    expect(policy.update).toHaveBeenCalledWith({ enabledTools: ['mcp_server__list'] });
+  });
+
+  it('keeps the legacy map shape without the schema settings API', async () => {
+    const settings = (HeadlampPlugin as any).Settings;
+    const validateForPlugin = settings.validateForPlugin;
+    settings.validateForPlugin = undefined;
+    try {
+      await toggle('kubectl_apply');
+    } finally {
+      settings.validateForPlugin = validateForPlugin;
+    }
+
+    expect(policy.update).toHaveBeenCalledWith({ enabledTools: { kubectl_apply: false } });
   });
 
   it('omits the Holmes settings section on AKS Desktop', () => {
