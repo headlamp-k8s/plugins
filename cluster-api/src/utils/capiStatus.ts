@@ -36,6 +36,17 @@ export interface CapiResource extends KubeObject {
 }
 
 /**
+ * Maps a condition to a GraphNodeStatus. Conditions are tri-state: only False
+ * means the resource is not available or ready, while Unknown means its
+ * controller has not decided yet, as while it is provisioning.
+ */
+function conditionStatus(condition: Condition): GraphNodeStatus {
+  if (condition.status === 'True') return 'success';
+  if (condition.status === 'False') return 'error';
+  return 'warning';
+}
+
+/**
  * Derives an explicit GraphNodeStatus from a CAPI resource's conditions / phase.
  */
 export function deriveCapiStatus(item: CapiResource): GraphNodeStatus | undefined {
@@ -44,15 +55,13 @@ export function deriveCapiStatus(item: CapiResource): GraphNodeStatus | undefine
   // v1beta2
   const availableCond = getCondition(conditions, 'Available');
   if (availableCond) {
-    return availableCond.status === 'True' ? 'success' : 'error';
+    return conditionStatus(availableCond);
   }
 
   // v1beta1
   const readyCond = getCondition(conditions, 'Ready');
   if (readyCond) {
-    if (readyCond.status === 'True') return 'success';
-    if (readyCond.status === 'False') return 'error';
-    return 'warning';
+    return conditionStatus(readyCond);
   }
 
   // Phase-based fallback using the centralized utility function
