@@ -19,7 +19,7 @@ import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/comp
 import { Alert, Typography } from '@mui/material';
 import { useDiscovery } from './discovery';
 import { ListWarnings } from './ListWarnings';
-import { matchWorkload, ownedPods } from './matching';
+import { matchesNamespace, matchWorkload, ownedPods } from './matching';
 import { Phase } from './Phase';
 import { awaitingSnapshot, incompleteList, useExperiments } from './resources';
 
@@ -74,9 +74,7 @@ export function WorkloadExperiments({ resource }: { resource: Resource }) {
           !remoteCluster &&
           !Object.keys(selector.pods ?? {}).length &&
           Object.keys(selector.nodeSelectors ?? {}).length > 0 &&
-          (selector.namespaces?.length ? selector.namespaces : [item.metadata.namespace]).includes(
-            resource.metadata.namespace
-          )
+          matchesNamespace(selector, resource.metadata.namespace, item.metadata.namespace)
       )
     );
   const nodes = K8s.ResourceClasses.Node.useList({

@@ -25,8 +25,9 @@ An experiment can target a different namespace from the one where it was created
 | Selector match | The selector includes the namespace, pod, or pod template. Selection modes such as `one` can limit which candidates receive a fault. |
 
 The plugin checks pod ownership using controller UIDs, following ReplicaSets for Deployments.
-It cannot attribute a deleted pod to a controller from its name alone. When a selector
-requires node labels, the plugin checks the nodes on the workload's cluster. If that read
+When a pod name is reused, the plugin ignores records whose operations all predate the
+current pod. Without timestamps it cannot distinguish identically named pods. When a
+selector in scope requires node labels, the plugin checks the cluster's nodes. If that read
 fails, recorded targets and matches by node name remain available. Remote targets stay
 visible in experiment details without linking to local pods.
 

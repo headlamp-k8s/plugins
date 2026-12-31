@@ -236,6 +236,20 @@ it('reads nodes only when a local selector needs their labels and warns on missi
   expect(screen.getByText('Selector match')).toBeTruthy();
 });
 
+it('skips the node watch when the namespace field excludes the workload', () => {
+  const selector = {
+    nodeSelectors: { zone: 'east' },
+    fieldSelectors: { 'metadata.namespace': 'other' },
+  };
+  host.list.mockReturnValueOnce({
+    items: [{ jsonData: { ...trial, spec: { selector } }, cluster: 'lab' }],
+  });
+  host.nodes.mockReturnValue({ isError: true, items: [] });
+  render(workload());
+  expect(host.nodes).toHaveBeenCalledWith({ clusters: [] });
+  expect(screen.queryByText(/node labels/)).toBeNull();
+});
+
 it('keeps partial rows and flags failed watches instead of assuming a complete list', () => {
   host.list.mockReturnValueOnce({
     items: [{ jsonData: trial, cluster: 'lab' }],

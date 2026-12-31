@@ -215,6 +215,30 @@ describe('matchWorkload', () => {
     expect(matchWorkload(remote, namespace)).toBeUndefined();
   });
 
+  it('does not attribute older operations to a replacement pod or its controller', () => {
+    const replacement = {
+      ...pod,
+      metadata: { ...pod.metadata, creationTimestamp: '2026-01-01T06:00:00Z' },
+    };
+    const controller = { ...replacement, kind: 'StatefulSet' };
+    const record = {
+      id: 'shop/cart-0/api',
+      phase: 'Not Injected',
+      events: [{ operation: 'Recover', type: 'Succeeded', timestamp: '2026-01-01T05:31:18Z' }],
+    };
+    const status = { experiment: { containerRecords: [record] } };
+    const old = { ...experiment({ labelSelectors: { app: 'previous' } }), status };
+    expect(matchWorkload(old, replacement)).toBeUndefined();
+    expect(matchWorkload(old, controller, [replacement])).toBeUndefined();
+    expect(matchWorkload({ ...experiment({}), status }, replacement)).toBe('Selected');
+    record.events.push({
+      operation: 'Apply',
+      type: 'Succeeded',
+      timestamp: '2026-01-01T06:00:00Z',
+    });
+    expect(matchWorkload(old, controller, [replacement])).toBe('Recorded');
+  });
+
   it('considers peer selectors in schedules only for the local cluster', () => {
     const schedule = {
       kind: 'Schedule',

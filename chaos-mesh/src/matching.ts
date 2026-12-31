@@ -20,6 +20,7 @@ export const workloadKinds = ['Pod', 'Deployment', 'StatefulSet', 'Namespace'];
 
 interface PodMetadata {
   uid?: string;
+  creationTimestamp?: string;
   ownerReferences?: { controller?: boolean; uid: string }[];
   labels?: Record<string, string>;
   annotations?: Record<string, string>;
@@ -91,6 +92,14 @@ function matchesNode({ nodes, nodeSelectors }: Selector, name?: string, labels?:
   return nodes?.includes(name) || (byLabel && matchesMap(labels?.get(name), nodeSelectors));
 }
 
+export function matchesNamespace(selector: Selector, namespace: string, fallback: string) {
+  const field = selector.fieldSelectors?.['metadata.namespace'];
+  if (field !== undefined && field !== namespace) return false;
+  return selector.namespaces?.length
+    ? selector.namespaces.includes(namespace)
+    : namespace === fallback;
+}
+
 function matchesPod(
   { selector, containerNames }: Target,
   workload: Workload,
@@ -153,13 +162,19 @@ export function matchWorkload(
   const namespace = kind === 'Namespace' ? metadata.name : metadata.namespace;
   if (!namespace || !workloadKinds.includes(kind) || experiment.spec.remoteCluster) return;
 
-  const recorded = records.some(
-    record =>
-      record.namespace === namespace &&
-      (kind === 'Namespace' ||
-        (kind === 'Pod' && record.pod === metadata.name) ||
-        children.some(pod => pod.metadata.name === record.pod))
-  );
+  const pods = kind === 'Pod' ? [workload] : children;
+  const recorded = records.some(record => {
+    if (record.namespace !== namespace) return false;
+    if (kind === 'Namespace') return true;
+    return pods.some(({ metadata: pod }) => {
+      if (record.pod !== pod.name) return false;
+      // StatefulSets reuse pod names. Discard records whose operations
+      // all predate this pod, even if its owner and labels still match.
+      if (!pod.creationTimestamp || !record.events?.length) return true;
+      const created = Date.parse(pod.creationTimestamp);
+      return !record.events.every(event => Date.parse(event.timestamp) < created);
+    });
+  });
   if (recorded) return 'Recorded';
 
   for (const target of targets) {
@@ -170,14 +185,7 @@ export function matchWorkload(
     if (selector.pods && Object.keys(selector.pods).length) {
       namedPods = selector.pods[namespace];
       if (!Array.isArray(namedPods) || !namedPods.length) continue;
-    } else {
-      const namespaces = selector.namespaces?.length
-        ? selector.namespaces
-        : [experiment.metadata.namespace];
-      if (!namespaces.includes(namespace)) continue;
-      const fieldNamespace = selector.fieldSelectors?.['metadata.namespace'];
-      if (fieldNamespace !== undefined && fieldNamespace !== namespace) continue;
-    }
+    } else if (!matchesNamespace(selector, namespace, experiment.metadata.namespace)) continue;
     const matches = (pod: Workload) => matchesPod(target, pod, nodeLabels, namedPods);
     if (kind === 'Namespace' || matches(workload) || children.some(matches)) return 'Selected';
   }
