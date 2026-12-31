@@ -283,4 +283,83 @@ describe('PluginDetail', () => {
 
     expect(mockGetStatus).toHaveBeenCalledTimes(1);
   });
+
+  it('stops loading and shows an error alert when fetching plugin details fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockFetch.mockRejectedValue(new Error('offline'));
+
+    render(<PluginDetail />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
+      'https://artifacthub.io/packages/headlamp/test-repo/test-plugin'
+    );
+    expect(alert.textContent).toContain('offline');
+    expect(screen.queryByText('Loading')).toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('keeps loaded details visible and shows an error alert when a refresh fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetStatus.mockImplementation(() => new Promise(() => {}));
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ...pluginDetail }),
+      })
+      .mockRejectedValueOnce(new Error('gateway timeout'));
+
+    render(<PluginDetail />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('gateway timeout');
+    expect(screen.getAllByRole('heading', { name: 'Test Plugin' })).toHaveLength(2);
+    expect(screen.queryByText('Loading')).toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('ignores fetch errors after the component unmounts', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let rejectFetch!: (reason?: unknown) => void;
+    mockFetch.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFetch = reject;
+        })
+    );
+
+    const { unmount } = render(<PluginDetail />);
+    unmount();
+
+    rejectFetch(new Error('aborted'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('ignores resolved fetches after the component unmounts', async () => {
+    let resolveFetch!: (value: unknown) => void;
+    mockFetch.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveFetch = resolve;
+        })
+    );
+
+    const { unmount } = render(<PluginDetail />);
+    unmount();
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({ ...pluginDetail }),
+    });
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(mockList).not.toHaveBeenCalled();
+  });
 });
