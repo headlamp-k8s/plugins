@@ -28,6 +28,7 @@ import {
   specNumOrClear,
 } from './autoscalingPatch';
 import type { Condition } from './common';
+import { buildKServiceBaseObject } from './kserviceBaseObject';
 
 export { annNumOrClear, annStrOrClear, specNumOrClear };
 
@@ -40,7 +41,7 @@ export type Traffic = {
   url?: string;
 };
 
-interface KServiceResource extends KubeObjectInterface {
+export interface KServiceResource extends KubeObjectInterface {
   spec: {
     traffic?: Traffic[];
     template: {
@@ -139,91 +140,7 @@ export class KService extends KubeObject<KServiceResource> {
   }
 
   static getBaseObject(): KServiceResource {
-    const baseObject = super.getBaseObject() as KServiceResource;
-
-    return {
-      ...baseObject,
-      metadata: {
-        ...baseObject.metadata,
-        name: 'sample-internal-app',
-        namespace: 'default',
-      },
-      spec: {
-        template: {
-          metadata: {
-            annotations: {
-              'autoscaling.knative.dev/min-scale': '0',
-            },
-            labels: {
-              'networking.knative.dev/visibility': 'cluster-local',
-            },
-          },
-          spec: {
-            containers: [
-              {
-                name: 'user-container',
-                image: 'gcr.io/knative-samples/helloworld-go',
-                env: [
-                  {
-                    name: 'TARGET',
-                    value: 'Go Sample v1',
-                  },
-                ],
-                readinessProbe: {
-                  httpGet: {
-                    path: '/healthz',
-                    port: 8080,
-                    scheme: 'HTTP',
-                  },
-                },
-                livenessProbe: {
-                  httpGet: {
-                    path: '/healthz',
-                    port: 8080,
-                    scheme: 'HTTP',
-                  },
-                },
-                imagePullPolicy: 'IfNotPresent',
-                ports: [
-                  {
-                    containerPort: 8080,
-                    name: 'http1',
-                    protocol: 'TCP',
-                  },
-                ],
-                resources: {
-                  limits: {
-                    cpu: '2',
-                    memory: '4Gi',
-                  },
-                  requests: {
-                    cpu: '2',
-                    memory: '4Gi',
-                  },
-                },
-              },
-            ],
-            imagePullSecrets: [],
-            nodeSelector: {
-              'kubernetes.io/arch': 'amd64',
-              'kubernetes.io/os': 'linux',
-            },
-            topologySpreadConstraints: [
-              {
-                maxSkew: 1,
-                topologyKey: 'kubernetes.io/hostname',
-                whenUnsatisfiable: 'DoNotSchedule',
-                labelSelector: {
-                  matchLabels: {
-                    'serving.knative.dev/service': 'sample-internal-app',
-                  },
-                },
-              },
-            ],
-          },
-        },
-      },
-    };
+    return buildKServiceBaseObject(super.getBaseObject() as KubeObjectInterface);
   }
 
   get metadata() {
