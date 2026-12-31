@@ -74,13 +74,14 @@ export function OverviewContent({ modules, extraCards = [] }: OverviewContentPro
       s === 'Succeeded' ||
       s === 'Ready' ||
       s === 'Available' ||
+      s === 'Complete' ||
       s === 'Completed'
     );
   });
 
   const failedWorkloads = allWorkloads.filter(w => {
     const s = getStatus(w.resource);
-    return s === 'Failed' || s === 'Error';
+    return s === 'Failed' || s === 'Submission Failed' || s === 'Error';
   });
 
   return (

@@ -74,4 +74,43 @@ describe('getStatus', () => {
   it('returns Unknown when neither phase nor conditions exist', () => {
     expect(getStatus({ status: {} })).toBe('Unknown');
   });
+
+  it.each([
+    ['RUNNING', 'Running'],
+    ['COMPLETED', 'Completed'],
+    ['FAILED', 'Failed'],
+    ['SUBMISSION_FAILED', 'Submission Failed'],
+    ['SUBMITTED', 'Submitted'],
+  ])('reads the Spark operator state %s as %s', (state, expected) => {
+    expect(getStatus({ status: { applicationState: { state } } })).toBe(expected);
+  });
+
+  it('returns Running for a TrainJob with a ready child Job and no conditions', () => {
+    expect(getStatus({ status: { jobsStatus: [{ ready: 1 }] } })).toBe('Running');
+  });
+
+  it('returns Running for a resumed TrainJob with a ready child Job', () => {
+    expect(
+      getStatus({
+        status: {
+          conditions: [{ type: 'Suspended', status: 'False' }],
+          jobsStatus: [{ ready: 1 }],
+        },
+      })
+    ).toBe('Running');
+  });
+
+  it('does not return Running for a TrainJob whose child Jobs are not ready', () => {
+    expect(getStatus({ status: { jobsStatus: [{ ready: 0 }] } })).toBe('Unknown');
+  });
+
+  it('keeps the Complete and Failed conditions of a TrainJob over its child Job counts', () => {
+    const jobsStatus = [{ ready: 1 }];
+    expect(
+      getStatus({ status: { conditions: [{ type: 'Complete', status: 'True' }], jobsStatus } })
+    ).toBe('Complete');
+    expect(
+      getStatus({ status: { conditions: [{ type: 'Failed', status: 'True' }], jobsStatus } })
+    ).toBe('Failed');
+  });
 });

@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 
+import type { SparkApplication } from '../../resources/sparkApplication';
+import { getSparkApplicationStatus } from '../common/sparkUtils';
+
 /**
  * Shared workload types used by the Kubeflow overview components.
  */
@@ -33,6 +36,10 @@ export interface OverviewWorkloadResource {
   status?: {
     conditions?: OverviewWorkloadCondition[];
     phase?: string;
+    /** Set by the Spark operator, which reports no conditions and no phase. */
+    applicationState?: { state?: string };
+    /** Child Job counts of a TrainJob. */
+    jobsStatus?: Array<{ ready?: number }>;
   };
 }
 
@@ -42,8 +49,8 @@ export interface OverviewWorkloadResource {
 export function getStatus(resource: OverviewWorkloadResource): string {
   const conditions = resource.status?.conditions ?? [];
 
-  if (conditions.length === 0 && !resource.status?.phase) {
-    return 'Unknown';
+  if (resource.status?.applicationState) {
+    return getSparkApplicationStatus(resource as SparkApplication).label;
   }
 
   const failedCondition = conditions.find(condition => {
@@ -71,5 +78,10 @@ export function getStatus(resource: OverviewWorkloadResource): string {
     return latestCondition.type;
   }
 
-  return 'Pending';
+  // Kubeflow Trainer has no Running condition, only Suspended, Complete and Failed.
+  if (resource.status?.jobsStatus?.some(job => (job.ready ?? 0) > 0)) {
+    return 'Running';
+  }
+
+  return conditions.length === 0 ? 'Unknown' : 'Pending';
 }
