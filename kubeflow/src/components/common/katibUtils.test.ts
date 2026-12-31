@@ -18,6 +18,7 @@ import {
   formatKatibFeasibleSpace,
   getKatibBestTrial,
   getKatibConditionStatus,
+  getKatibErrorTrialCount,
   getKatibRelatedTrials,
   getKatibTerminalTrialCount,
   getKatibTrialMetricValue,
@@ -123,6 +124,32 @@ describe('getKatibConditionStatus', () => {
     });
   });
 
+  it('returns error styling for Killed and MetricsUnavailable conditions', () => {
+    expect(
+      getKatibConditionStatus({
+        type: 'Killed',
+        status: 'True',
+        reason: 'TrialKilled',
+      })
+    ).toEqual({
+      label: 'Killed',
+      status: 'error',
+      reason: 'TrialKilled',
+    });
+
+    expect(
+      getKatibConditionStatus({
+        type: 'MetricsUnavailable',
+        status: 'True',
+        reason: 'MetricsUnavailable',
+      })
+    ).toEqual({
+      label: 'MetricsUnavailable',
+      status: 'error',
+      reason: 'MetricsUnavailable',
+    });
+  });
+
   it('returns success styling for true non-terminal conditions', () => {
     expect(
       getKatibConditionStatus({
@@ -162,6 +189,12 @@ describe('formatKatibFeasibleSpace', () => {
 });
 
 describe('trial selection helpers', () => {
+  const inactiveKilledTrial = createTrial({
+    name: 'trial-killed-false',
+    latestConditionType: 'Killed',
+    latestConditionStatus: 'False',
+  });
+
   it('returns the objective metric value when the metric name is present', () => {
     const trial = createTrial({
       name: 'trial-a',
@@ -209,7 +242,7 @@ describe('trial selection helpers', () => {
     ).toBe('trial-best');
   });
 
-  it('counts only terminal succeeded and failed trials', () => {
+  it('counts terminal succeeded, failed, killed, metrics-unavailable, and early-stopped trials', () => {
     const succeededTrial = createTrial({
       name: 'trial-succeeded',
       latestConditionType: 'Succeeded',
@@ -218,11 +251,62 @@ describe('trial selection helpers', () => {
       name: 'trial-failed',
       latestConditionType: 'Failed',
     });
+    const killedTrial = createTrial({
+      name: 'trial-killed',
+      latestConditionType: 'Killed',
+    });
+    const metricsUnavailableTrial = createTrial({
+      name: 'trial-metrics-unavailable',
+      latestConditionType: 'MetricsUnavailable',
+    });
+    const earlyStoppedTrial = createTrial({
+      name: 'trial-early-stopped',
+      latestConditionType: 'EarlyStopped',
+    });
     const runningTrial = createTrial({
       name: 'trial-running',
       latestConditionType: 'Running',
     });
 
-    expect(getKatibTerminalTrialCount([succeededTrial, failedTrial, runningTrial])).toBe(2);
+    expect(
+      getKatibTerminalTrialCount([
+        succeededTrial,
+        failedTrial,
+        killedTrial,
+        metricsUnavailableTrial,
+        earlyStoppedTrial,
+        runningTrial,
+        inactiveKilledTrial,
+      ])
+    ).toBe(5);
+  });
+
+  it('counts failed, killed, and metrics-unavailable trials as error trials', () => {
+    const succeededTrial = createTrial({
+      name: 'trial-succeeded',
+      latestConditionType: 'Succeeded',
+    });
+    const failedTrial = createTrial({
+      name: 'trial-failed',
+      latestConditionType: 'Failed',
+    });
+    const killedTrial = createTrial({
+      name: 'trial-killed',
+      latestConditionType: 'Killed',
+    });
+    const metricsUnavailableTrial = createTrial({
+      name: 'trial-metrics-unavailable',
+      latestConditionType: 'MetricsUnavailable',
+    });
+
+    expect(
+      getKatibErrorTrialCount([
+        succeededTrial,
+        failedTrial,
+        killedTrial,
+        metricsUnavailableTrial,
+        inactiveKilledTrial,
+      ])
+    ).toBe(3);
   });
 });

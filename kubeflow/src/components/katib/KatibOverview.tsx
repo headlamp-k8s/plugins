@@ -39,6 +39,7 @@ import { KatibTrialClass } from '../../resources/katibTrial';
 import {
   getKatibBestTrial,
   getKatibConditionStatus,
+  getKatibErrorTrialCount,
   getKatibRelatedTrials,
   getKatibTerminalTrialCount,
   getKatibTrialMetricValue,
@@ -94,7 +95,7 @@ export function KatibOverview() {
   const runningExperiments = countByCondition(experimentList, 'Running');
   const failedExperiments = countByCondition(experimentList, 'Failed');
   const succeededTrials = countByCondition(trialList, 'Succeeded');
-  const failedTrials = countByCondition(trialList, 'Failed');
+  const failedTrials = getKatibErrorTrialCount(trialList);
 
   const cards = [
     {
