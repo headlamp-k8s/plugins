@@ -569,5 +569,18 @@
   "{{label}} updated for {{name}}.": "{{label}} updated for {{name}}.",
   "Failed to {{label}} {{name}}.": "Failed to {{label}} {{name}}.",
   "{{label}} TrainJob": "{{label}} TrainJob",
-  "Are you sure you want to {{label}} TrainJob {{name}}?": "Are you sure you want to {{label}} TrainJob {{name}}?"
+  "Are you sure you want to {{label}} TrainJob {{name}}?": "Are you sure you want to {{label}} TrainJob {{name}}?",
+  "Stop": "Stop",
+  "Starting notebook {{name}}...": "Starting notebook {{name}}...",
+  "Stopping notebook {{name}}...": "Stopping notebook {{name}}...",
+  "Cancelled starting notebook {{name}}.": "Cancelled starting notebook {{name}}.",
+  "Cancelled stopping notebook {{name}}.": "Cancelled stopping notebook {{name}}.",
+  "Requested start of notebook {{name}}.": "Requested start of notebook {{name}}.",
+  "Requested stop of notebook {{name}}.": "Requested stop of notebook {{name}}.",
+  "Failed to start notebook {{name}}.": "Failed to start notebook {{name}}.",
+  "Failed to stop notebook {{name}}.": "Failed to stop notebook {{name}}.",
+  "Start notebook": "Start notebook",
+  "Stop notebook": "Stop notebook",
+  "Are you sure you want to start notebook {{name}}?": "Are you sure you want to start notebook {{name}}?",
+  "Are you sure you want to stop notebook {{name}}? Its pod is removed, and anything not saved to a persistent volume is lost.": "Are you sure you want to stop notebook {{name}}? Its pod is removed, and anything not saved to a persistent volume is lost."
 }

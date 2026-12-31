@@ -31,6 +31,7 @@ import { launchNotebookLogs } from '../common/KubeflowLogsViewer';
 import { NotebookStatusBadge } from '../common/NotebookStatusBadge';
 import { NotebookTypeBadge } from '../common/NotebookTypeBadge';
 import { SectionPage } from '../common/SectionPage';
+import { NotebookStartStopButton } from './NotebookStartStopButton';
 
 export function NotebooksDetail(props: { namespace?: string; name?: string; node?: any }) {
   const { t } = useTranslation('kubeflow');
@@ -64,6 +65,10 @@ export function NotebooksDetail(props: { namespace?: string; name?: string; node
                   }
                 />
               ),
+            },
+            {
+              id: 'kubeflow.notebook-start-stop',
+              action: <NotebookStartStopButton item={item} />,
             },
           ]
         }

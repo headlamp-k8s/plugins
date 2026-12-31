@@ -49,6 +49,9 @@ export interface KubeflowNotebook extends KubeObjectInterface {
   };
 }
 
+/** While a Notebook has this annotation, whatever its value, the controller runs no pod for it. */
+export const NOTEBOOK_STOPPED_ANNOTATION = 'kubeflow-resource-stopped';
+
 /**
  * Headlamp resource class for the Kubeflow Notebook CRD (kubeflow.org/v1).
  *
@@ -89,5 +92,22 @@ export class NotebookClass extends KubeObject<KubeflowNotebook> {
 
   get readyReplicas(): number {
     return this.status?.readyReplicas || 0;
+  }
+
+  get stopped(): boolean {
+    return this.metadata.annotations?.[NOTEBOOK_STOPPED_ANNOTATION] !== undefined;
+  }
+
+  /** Stops the notebook the way the Kubeflow dashboard does, with the stop time as the value. */
+  stop() {
+    const stoppedAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    return this.patch({ metadata: { annotations: { [NOTEBOOK_STOPPED_ANNOTATION]: stoppedAt } } });
+  }
+
+  /** Starts the notebook again. In a merge patch, null removes the annotation. */
+  start() {
+    return this.patch({
+      metadata: { annotations: { [NOTEBOOK_STOPPED_ANNOTATION]: null as any } },
+    });
   }
 }
