@@ -18,8 +18,14 @@ import { request } from '@kinvolk/headlamp-plugin/lib/ApiProxy';
 import { useEffect, useState } from 'react';
 import type { PendingWorkloadSummaryItem } from '../resources/workloadFormatters';
 
-/** Kueue's on-demand visibility API, served as v1beta2 since Kueue 0.15. */
-const visibilityApiVersion = 'visibility.kueue.x-k8s.io/v1beta2';
+/** Kueue's on-demand visibility API group. */
+export const visibilityApiGroup = 'visibility.kueue.x-k8s.io';
+
+/** Visibility API versions tried in order: v1beta2 (Kueue 0.15+), then v1beta1. */
+export const visibilityApiVersions = [
+  `${visibilityApiGroup}/v1beta2`,
+  `${visibilityApiGroup}/v1beta1`,
+];
 
 /** Kueue's own default page size for pendingworkloads. */
 const pageSize = 1000;
@@ -27,8 +33,85 @@ const pageSize = 1000;
 /** How often to reread a pendingworkloads list, since it cannot be watched. */
 export const pendingWorkloadsRefreshMs = 15000;
 
+/** Working visibility API version discovered per cluster (empty string for default cluster). */
+const resolvedVersions = new Map<string, string>();
+
+/** Clear cached visibility API versions. Intended for tests. */
+export function resetVisibilityVersionCache() {
+  resolvedVersions.clear();
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  const status = (error as { status?: unknown } | undefined)?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+async function fetchPendingWorkloadsForVersion(
+  apiVersion: string,
+  path: string,
+  cluster?: string
+): Promise<PendingWorkloadSummaryItem[]> {
+  // Leaving cluster out, rather than undefined, keeps the current cluster.
+  const params = cluster ? { cluster } : {};
+  const items: PendingWorkloadSummaryItem[] = [];
+
+  for (let offset = 0; ; offset += pageSize) {
+    const summary = await request(
+      `/apis/${apiVersion}/${path}?limit=${pageSize}&offset=${offset}`,
+      params,
+      false
+    );
+    const page = summary?.items || [];
+    items.push(...page);
+    if (page.length < pageSize) {
+      return items;
+    }
+  }
+}
+
+interface PendingWorkloadsResult {
+  items: PendingWorkloadSummaryItem[] | null;
+  permanent: boolean;
+}
+
+async function loadPendingWorkloads(
+  path: string,
+  cluster?: string
+): Promise<PendingWorkloadsResult> {
+  const clusterKey = cluster ?? '';
+  const cachedVersion = resolvedVersions.get(clusterKey);
+  const versionsToTry = cachedVersion ? [cachedVersion] : visibilityApiVersions;
+
+  for (let i = 0; i < versionsToTry.length; i++) {
+    const apiVersion = versionsToTry[i];
+    try {
+      const items = await fetchPendingWorkloadsForVersion(apiVersion, path, cluster);
+      resolvedVersions.set(clusterKey, apiVersion);
+      return { items, permanent: false };
+    } catch (error) {
+      const status = getErrorStatus(error);
+      // 403 means access is denied, not a missing API version. Do not cache it
+      // globally since RBAC may differ by namespace or queue.
+      if (status === 403) {
+        return { items: null, permanent: true };
+      }
+      if (status === 404) {
+        if (!cachedVersion && i < versionsToTry.length - 1) {
+          continue;
+        }
+        return { items: null, permanent: true };
+      }
+      // Transient errors (5xx, network failures) leave polling active.
+      return { items: null, permanent: false };
+    }
+  }
+
+  return { items: null, permanent: true };
+}
+
 /**
- * Read a pendingworkloads list from Kueue's visibility API, following offset pages
+ * Read a pendingworkloads list from Kueue's visibility API, trying v1beta2 then
+ * v1beta1 and caching the working version per cluster. Follows offset pages
  * until a short page shows the list is complete.
  * Returns null when the API is not served or access is denied.
  *
@@ -39,28 +122,8 @@ export async function fetchPendingWorkloads(
   path: string,
   cluster?: string
 ): Promise<PendingWorkloadSummaryItem[] | null> {
-  // Leaving cluster out, rather than undefined, keeps the current cluster.
-  const params = cluster ? { cluster } : {};
-
-  try {
-    const items: PendingWorkloadSummaryItem[] = [];
-    for (let offset = 0; ; offset += pageSize) {
-      const summary = await request(
-        `/apis/${visibilityApiVersion}/${path}?limit=${pageSize}&offset=${offset}`,
-        params,
-        false
-      );
-      const page = summary?.items || [];
-      items.push(...page);
-      if (page.length < pageSize) {
-        return items;
-      }
-    }
-  } catch {
-    // Clusters without the visibility API return 404, and users without access get 403.
-  }
-
-  return null;
+  const { items } = await loadPendingWorkloads(path, cluster);
+  return items;
 }
 
 type PendingWorkloads = PendingWorkloadSummaryItem[] | null;
@@ -96,13 +159,19 @@ function subscribePendingWorkloads(
       stopped: false,
     };
     const load = () =>
-      fetchPendingWorkloads(path, cluster).then(result => {
+      loadPendingWorkloads(path, cluster).then(({ items, permanent }) => {
         if (created.stopped) {
           return;
         }
         created.loaded = true;
-        created.items = result;
-        created.listeners.forEach(notify => notify(result));
+        created.items = items;
+        created.listeners.forEach(notify => notify(items));
+        // Stop polling on permanent 404/403 responses so unavailable or forbidden
+        // endpoints are not retried forever.
+        if (permanent) {
+          created.stopped = true;
+          return;
+        }
         // Wait for this lookup before starting the next, so slow ones cannot overlap.
         created.timer = setTimeout(load, pendingWorkloadsRefreshMs);
       });
