@@ -34,16 +34,20 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   const clusters = K8s.useClustersConf() || {};
   const [selectedCluster, setSelectedCluster] = useState('');
   const [validUrl, setValidUrl] = useState(false);
+  // Clusters whose URL the user edited on this page, so a cleared field stays empty while editing.
+  const [editedClusters, setEditedClusters] = useState<Record<string, boolean>>({});
   const adminSettings = useSelector((state: any) => state.adminSettings);
-  const effectiveClusterConfig = resolveClusterConfig(data, selectedCluster);
-  const hasDraft = Object.prototype.hasOwnProperty.call(data, selectedCluster);
+  /** The configuration shown for a cluster: the user's draft once it has one, else the effective one. */
+  const shownClusterConfig = (cluster: string) => {
+    const effective = resolveClusterConfig(data, cluster) || {};
+    if (isClusterSettingHidden(cluster) || isClusterSettingDisabled(cluster)) return effective;
+    const draft = Object.prototype.hasOwnProperty.call(data, cluster) ? data[cluster] : undefined;
+    const hasDraft = draft?.backstageUrl !== undefined || editedClusters[cluster] === true;
+    return hasDraft ? draft || {} : effective;
+  };
   const adminControlled =
     isClusterSettingHidden(selectedCluster) || isClusterSettingDisabled(selectedCluster);
-  const displayedClusterConfig = adminControlled
-    ? effectiveClusterConfig || {}
-    : hasDraft
-    ? data?.[selectedCluster] || {}
-    : effectiveClusterConfig || {};
+  const displayedClusterConfig = shownClusterConfig(selectedCluster);
 
   useEffect(() => {
     if (Object.keys(clusters).length > 0 && !selectedCluster) {
@@ -62,24 +66,28 @@ export const Settings: React.FC<SettingsProps> = ({ data = {}, onDataChange }) =
   const handleUrlChange = useCallback(
     (newURL: string) => {
       if (adminControlled) return;
-      const newData = {
-        ...data,
-        [selectedCluster]: {
-          ...data?.[selectedCluster],
-          backstageUrl: newURL,
-        },
-      };
-      onDataChange?.(newData);
+      const clusterConfig = { ...data?.[selectedCluster] };
+      // An empty URL is not schema-valid, so a cleared field removes the user's URL
+      // instead of saving "". The administrator default, if any, then applies again.
+      if (newURL === '') {
+        delete clusterConfig.backstageUrl;
+      } else {
+        clusterConfig.backstageUrl = newURL;
+      }
+      onDataChange?.({ ...data, [selectedCluster]: clusterConfig });
+      setEditedClusters(edited => ({ ...edited, [selectedCluster]: true }));
       setValidUrl(isValidBackstageBaseUrl(newURL));
     },
     [adminControlled, data, onDataChange, selectedCluster]
   );
-  const displayData =
-    adminControlled || !hasDraft
-      ? selectedCluster
-        ? { ...data, [selectedCluster]: effectiveClusterConfig || {} }
-        : data
-      : data;
+  // Every cluster is resolved the same way, so the ✓ marks do not depend on the selection.
+  const displayData: SettingsData = {};
+  for (const cluster of Object.keys(clusters)) {
+    const config = shownClusterConfig(cluster);
+    if (config.backstageUrl) {
+      displayData[cluster] = config;
+    }
+  }
 
   return (
     <SettingsPure
