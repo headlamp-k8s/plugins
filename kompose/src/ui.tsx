@@ -29,7 +29,7 @@ import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
 import React from 'react';
-import { getKomposeOutput, komposeNamespace, komposePod } from './kompose';
+import { komposeNamespace, komposePod, readKomposeOutput } from './kompose';
 
 export function KomposeUI() {
   const [composeYAML, setComposeYAML] = React.useState('');
@@ -46,7 +46,9 @@ export function KomposeUI() {
 
   React.useEffect(() => {
     let cancel = null;
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let readingOutput = false;
     async function runKompose() {
       // TODO: Fix status field in KubeJob to be optional
       const job = new ResourceClasses.Job(komposePod(composeYAMLToConvert.yaml) as any as KubeJob);
@@ -71,7 +73,7 @@ export function KomposeUI() {
         }
       }
 
-      if (cancelled) {
+      if (signal.aborted) {
         return;
       }
 
@@ -87,7 +89,7 @@ export function KomposeUI() {
         return;
       }
 
-      if (cancelled) {
+      if (signal.aborted) {
         return;
       }
 
@@ -100,41 +102,33 @@ export function KomposeUI() {
 
       cancel = ResourceClasses.Pod.apiList(
         (pods: Pod[]) => {
-          if (pods.length === 0 || cancelled) {
-            return;
-          }
+          if (!pods.length || signal.aborted || readingOutput) return;
 
-          const pod = pods[0];
+          const pendingOutput = readKomposeOutput(pods[0], signal);
+          if (!pendingOutput) return;
+          readingOutput = true;
+          pendingOutput
+            .then(output => {
+              if (signal.aborted) return;
 
-          const container = pod.spec.containers[0];
-          pod.getLogs(
-            container.name,
-            ({ logs }) => {
-              if (cancelled) {
-                return;
+              if (output.isError) {
+                setError(true);
+                setProgressStatus(`Error: ${output.data}`);
+              } else {
+                setKomposeOutput(output.data);
+                setProgressStatus('');
+                setStep(2);
               }
+            })
+            .catch(error => {
+              if (signal.aborted) return;
 
-              const jointLogs = (logs || []).join('');
-              if (jointLogs) {
-                const output = getKomposeOutput(jointLogs);
-                if (output.isError) {
-                  setError(true);
-                  setProgressStatus(`Error: ${output.data}`);
-                } else if (!!output.data) {
-                  setKomposeOutput(output.data);
-                  setError(false);
-                  setProgressStatus('');
-                  setStep(2);
-                }
-              }
-            },
-            {
-              tailLines: -1,
-              follow: false,
-            }
-          );
+              setError(true);
+              setProgressStatus(`Error fetching Kompose output: ${error.message}`);
+            });
         },
         (err: ApiError) => {
+          if (signal.aborted || readingOutput) return;
           console.error('PluginError:Kompose: fetching pods', err);
           setProgressStatus(`Error: ${err.message}`);
           setError(true);
@@ -149,7 +143,7 @@ export function KomposeUI() {
       runKompose();
     }
     return () => {
-      cancelled = true;
+      controller.abort();
 
       if (!!cancel) {
         cancel.then(c => c());

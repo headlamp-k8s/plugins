@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { request } from '@kinvolk/headlamp-plugin/lib/ApiProxy';
+
 export const komposeNamespace = 'headlamp-tools';
 
 const generateName = () => {
@@ -102,4 +104,32 @@ export function getKomposeOutput(logs: string) {
   output.isError = true;
   output.data = 'Failed to get any output from conversion.';
   return output;
+}
+
+export function readKomposeOutput(
+  pod: { cluster: string; getName(): string; getNamespace(): string; status?: { phase?: string } },
+  signal: AbortSignal
+): Promise<ReturnType<typeof getKomposeOutput>> | null {
+  if (pod.status?.phase !== 'Succeeded' && pod.status?.phase !== 'Failed') return null;
+  if (signal.aborted) return Promise.reject(signal.reason);
+
+  // Passing a signal overrides Headlamp's request timeout on older versions.
+  const controller = new AbortController();
+  const abortRequest = () => controller.abort(signal.reason);
+  signal.addEventListener('abort', abortRequest, { once: true });
+  const timeout = setTimeout(() => {
+    controller.abort(new DOMException('Timed out fetching Kompose logs', 'AbortError'));
+  }, 120_000);
+
+  const path = `/api/v1/namespaces/${pod.getNamespace()}/pods/${pod.getName()}/log?container=kompose`;
+  return request(path, { cluster: pod.cluster, isJSON: false, signal: controller.signal })
+    .then(response => response.text())
+    .then(getKomposeOutput)
+    .catch(error => {
+      throw controller.signal.aborted ? controller.signal.reason : error;
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', abortRequest);
+    });
 }
