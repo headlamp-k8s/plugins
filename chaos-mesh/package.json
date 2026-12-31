@@ -62,6 +62,7 @@
     "cheerio": "npm:dry-uninstall",
     "quick-temp": {
       "rimraf": "^6.1.6"
-    }
+    },
+    "rimraf@^3.0.2": "^6.1.6"
   }
 }
