@@ -24,6 +24,7 @@ import { backupNameLabelSelector } from '../../utils/veleroLabel';
 import { veleroRouteNames } from '../../utils/veleroRoutes';
 import { BackupDataMovementSections } from '../common/DataMovementSections';
 import { VeleroInstallCheck } from '../common/VeleroInstallCheck';
+import { VeleroLogsSection } from '../common/VeleroLogsSection';
 
 function BackupDetailContent(props: { name?: string; namespace?: string; cluster?: string }) {
   const params = useParams<{ namespace: string; name: string }>();
@@ -123,17 +124,31 @@ function BackupDetailContent(props: { name?: string; namespace?: string; cluster
           },
         ];
       }}
-      extraSections={() => {
+      extraSections={item => {
         const movement = BackupDataMovementSections({
           pvbs,
           uploads,
           pvbsError,
           uploadsError,
         });
-        return movement.map((section, index) => ({
+        const sections = movement.map((section, index) => ({
           id: `velero-backup-datamovement-${index}`,
           section,
         }));
+        if (item) {
+          sections.push({
+            id: 'velero-backup-logs',
+            section: (
+              <VeleroLogsSection
+                kind="BackupLog"
+                name={item.getName()}
+                namespace={item.getNamespace()}
+                cluster={item.cluster}
+              />
+            ),
+          });
+        }
+        return sections;
       }}
     />
   );

@@ -25,6 +25,7 @@ import { restoreNameLabelSelector } from '../../utils/veleroLabel';
 import { veleroRouteNames } from '../../utils/veleroRoutes';
 import { RestoreDataMovementSections } from '../common/DataMovementSections';
 import { VeleroInstallCheck } from '../common/VeleroInstallCheck';
+import { VeleroLogsSection } from '../common/VeleroLogsSection';
 
 function RestoreDetailContent(props: { name?: string; namespace?: string; cluster?: string }) {
   const params = useParams<{ namespace: string; name: string }>();
@@ -136,17 +137,31 @@ function RestoreDetailContent(props: { name?: string; namespace?: string; cluste
           },
         ];
       }}
-      extraSections={() => {
+      extraSections={item => {
         const movement = RestoreDataMovementSections({
           pvrs,
           downloads,
           pvrsError,
           downloadsError,
         });
-        return movement.map((section, index) => ({
+        const sections = movement.map((section, index) => ({
           id: `velero-restore-datamovement-${index}`,
           section,
         }));
+        if (item) {
+          sections.push({
+            id: 'velero-restore-logs',
+            section: (
+              <VeleroLogsSection
+                kind="RestoreLog"
+                name={item.getName()}
+                namespace={item.getNamespace()}
+                cluster={item.cluster}
+              />
+            ),
+          });
+        }
+        return sections;
       }}
     />
   );
