@@ -88,7 +88,7 @@ export class ArgoAppProject extends KubeObject<KubeArgoAppProject> {
   }
 
   get spec(): ArgoAppProjectSpec {
-    return this.jsonData.spec;
+    return this.jsonData?.spec ?? {};
   }
 
   get description(): string {
@@ -111,7 +111,15 @@ export class ArgoAppProject extends KubeObject<KubeArgoAppProject> {
     return this.spec.clusterResourceWhitelist || [];
   }
 
+  get clusterResourceBlacklist(): GroupKind[] {
+    return this.spec.clusterResourceBlacklist || [];
+  }
+
   get namespaceResourceWhitelist(): GroupKind[] {
     return this.spec.namespaceResourceWhitelist || [];
+  }
+
+  get namespaceResourceBlacklist(): GroupKind[] {
+    return this.spec.namespaceResourceBlacklist || [];
   }
 }
