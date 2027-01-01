@@ -55,6 +55,7 @@ function MachineSetsListWithData({ MachineSetClass }: MachineSetsListWithDataPro
               <Link
                 routeName="capicluster"
                 params={{ name: cluster, namespace: ms.metadata?.namespace ?? '' }}
+                activeCluster={ms.cluster}
               >
                 {cluster}
               </Link>
