@@ -106,6 +106,28 @@ describe('buildMCPToolsSection', () => {
 // =============================================================================
 
 describe('buildSystemPrompt', () => {
+  it('includes custom instructions alongside the built-in limitations', () => {
+    const result = buildSystemPrompt({ ...noTools, customSystemPrompt: 'Answer in French.' });
+    expect(result).toContain(NO_K8S_TOOLS_PROMPT);
+    expect(result).toContain('CUSTOM INSTRUCTIONS:\nAnswer in French.');
+  });
+
+  it('keeps the default prompt when custom instructions are empty', () => {
+    expect(buildSystemPrompt({ ...withK8s, customSystemPrompt: '  ' })).toBe(
+      buildSystemPrompt(withK8s)
+    );
+  });
+
+  it('keeps custom instructions when summarizing tool responses', () => {
+    const result = buildToolResponseSystemPrompt({
+      ...withK8s,
+      customSystemPrompt: 'Answer in French.',
+    });
+    expect(result).toContain(basePrompt);
+    expect(result).toContain('CUSTOM INSTRUCTIONS:\nAnswer in French.');
+    expect(result).toContain(TOOL_RESPONSE_INSTRUCTIONS);
+  });
+
   // ── base content selection ─────────────────────────────────────────────────
 
   it('uses NO_K8S_TOOLS_PROMPT when kubernetes_api_request is not in availableTools', () => {

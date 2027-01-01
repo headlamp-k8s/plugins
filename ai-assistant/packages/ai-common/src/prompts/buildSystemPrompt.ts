@@ -50,6 +50,8 @@ export interface SystemPromptParams {
    * Kubernetes cluster/namespace info).
    */
   currentContext?: string;
+  /** Additional instructions provided by the host, alongside built-in guidance. */
+  customSystemPrompt?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +188,7 @@ ALWAYS interpret results meaningfully - don't just show raw JSON or data dumps.`
  * @param mcpTools - MCP tools available for the current request.
  * @param skillsText - Routed skill instructions to append when non-empty.
  * @param currentContext - Optional host context to append to the prompt.
+ * @param customSystemPrompt - Additional instructions to include in the prompt.
  * @returns The complete system prompt for a normal assistant turn.
  */
 export function buildSystemPrompt({
@@ -193,11 +196,16 @@ export function buildSystemPrompt({
   mcpTools,
   skillsText,
   currentContext,
+  customSystemPrompt,
 }: SystemPromptParams): string {
   const hasKubernetesTool = availableTools.includes('kubernetes_api_request');
   let content = hasKubernetesTool ? basePrompt : NO_K8S_TOOLS_PROMPT;
 
   content += buildMCPToolsSection(mcpTools);
+
+  if (customSystemPrompt?.trim()) {
+    content += `\n\nCUSTOM INSTRUCTIONS:\n${customSystemPrompt}`;
+  }
 
   if (skillsText) {
     content += skillsText;

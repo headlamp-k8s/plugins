@@ -40,6 +40,7 @@ echo "show me all failing pods" | headlamp-ai --provider gemini --api-key ...
 | `--mock-skills` | Inject a built-in mock skill set instead of loading from Git (no network needed) |
 | `--mock-tools` | Inject mock Kubernetes tool results — no real cluster needed |
 | `--config <path>` | Path to a JSON config file |
+| `--system-prompt <text>` | Additional system instructions. Overrides the `systemPrompt` field in the config file. |
 | `-h` / `--help` | Print usage |
 
 ## Providers

@@ -126,7 +126,7 @@ async function main() {
   // MOCK_ALL must select the provider before auto-detection and the missing
   // provider guard so it remains fully offline in clean CI environments.
   if (process.env.HEADLAMP_AI_MOCK_ALL === '1' && !parsed.provider) {
-    config = { provider: 'mock-testing-model', config: config?.config ?? {} };
+    config = { ...config, provider: 'mock-testing-model', config: config?.config ?? {} };
     console.error('HEADLAMP_AI_MOCK_ALL: using mock-testing-model provider.');
   }
 
@@ -179,6 +179,7 @@ async function main() {
 
   // Create a LangChainManager — same code path as the Headlamp UI.
   const manager = await createManager(config.provider, resolvedConfig, {
+    systemPrompt: parsed.systemPrompt ?? config.systemPrompt,
     allowMutations: parsed.allowMutations,
     skillSources: parsed.skillSources,
     mockSkills: parsed.mockSkills,

@@ -139,7 +139,7 @@ Options:
   --model <name>        Model name (e.g. gpt-4o, claude-sonnet-4-6)
   --api-key <key>       API key for the provider
   --base-url <url>      Base URL for local/custom providers
-  --system-prompt <p>   Custom system prompt
+  --system-prompt <p>   Additional system instructions
   --interactive, -i     Start interactive chat session
   --skill-source <url>  Git repo URL to load skills from (repeatable, e.g. https://github.com/microsoft/azure-skills)
   --mock-skills         Inject a built-in mock skill set (no network). Env: HEADLAMP_AI_MOCK_SKILLS=1
