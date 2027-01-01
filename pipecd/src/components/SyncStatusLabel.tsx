@@ -28,19 +28,24 @@ const STATUS_LEVELS: Record<SyncStatus, 'success' | 'warning' | 'error' | ''> = 
   INVALID_CONFIG: 'warning',
 };
 
-interface SyncStatusLabelProps {
-  status: SyncStatus | undefined;
-}
-
-export function SyncStatusLabel({ status }: SyncStatusLabelProps): JSX.Element {
+/** Display names for each sync status, shared by the label and the filter menu. */
+export function useSyncStatusLabels(): Record<SyncStatus, string> {
   const { t } = useTranslation();
-  const labels: Record<SyncStatus, string> = {
+  return {
     UNKNOWN: t('Unknown'),
     SYNCED: t('Synced'),
     DEPLOYING: t('Deploying'),
     OUT_OF_SYNC: t('Out of Sync'),
     INVALID_CONFIG: t('Invalid Config'),
   };
+}
+
+interface SyncStatusLabelProps {
+  status: SyncStatus | undefined;
+}
+
+export function SyncStatusLabel({ status }: SyncStatusLabelProps): JSX.Element {
+  const labels = useSyncStatusLabels();
   const resolved: SyncStatus = status ?? 'UNKNOWN';
   return <StatusLabel status={STATUS_LEVELS[resolved]}>{labels[resolved]}</StatusLabel>;
 }

@@ -149,5 +149,8 @@
   "Online": "Online",
   "Offline": "Offline",
   "{{count}} online": "{{count}} online",
-  "{{count}} offline": "{{count}} offline"
+  "{{count}} offline": "{{count}} offline",
+  "Show disabled": "Show disabled",
+  "No disabled PipeCD applications found.": "No disabled PipeCD applications found.",
+  "Disabled": "Disabled"
 }
