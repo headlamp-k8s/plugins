@@ -64,12 +64,38 @@ Config is resolved in this order (later wins):
 2. Environment variables (see [Environment variables](#environment-variables))
 3. CLI flags
 
+## MCP servers
+
+The CLI starts the MCP servers configured in Headlamp and offers their tools to
+the model next to the Kubernetes tool. Settings are read from
+`mcp-tools-settings.json` in the Headlamp data directory, or from an `mcp`
+section in the file passed with `--config`:
+
+```json
+{
+  "mcp": {
+    "enabled": true,
+    "servers": [
+      { "name": "time", "command": "uvx", "args": ["mcp-server-time"], "enabled": true }
+    ]
+  }
+}
+```
+
+Tools are named `<server>__<tool>`. A server that fails to start prints a
+warning and is skipped. The servers are stopped when the CLI exits. MCP is not
+used with `--mock-tools`, so demos and CI stay offline.
+
 ## Tool approval
 
 When the assistant uses a Kubernetes tool, read-only calls are approved
 automatically. Mutating calls (POST/PUT/DELETE) require `--allow-mutations`.
 
-MCP tools always prompt for approval unless `--auto-approve` is set:
+MCP tools always prompt for approval unless `--auto-approve` is set, or the
+server is marked `autoApprove` in the MCP settings. The prompt shows the tool
+and its arguments and waits for `y` or `n`. When nothing can answer (for
+example the query is piped in), the call is denied rather than left waiting;
+use `--auto-approve` for unattended runs:
 
 ```sh
 # CI pipeline: approve every tool call without prompting
