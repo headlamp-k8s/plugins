@@ -154,7 +154,7 @@ When a Job submitted to Kueue does not start, follow it from the Job to the queu
    - `Waiting for quota`: Kueue has not reserved quota for it yet. This is not always a quota shortage: a stopped or inactive queue, missing configuration or waiting for other Workloads' pods to be ready also keep it here. Read the reason and Kueue's message for the cause before changing any quota.
    - `Admission checks`: quota is reserved but admission checks are not `Ready`. `Blocking admission checks` lists them; open each one from `Kueue` > `AdmissionChecks`.
    - `Topology assignment`: quota is reserved but Kueue is still placing the pods for a topology-aware request.
-   - `Evicted`: the Workload was evicted, for example by preemption or an AdmissionCheck requesting a retry, which can happen before admission while quota is reserved. When Kueue backs off before requeueing it, `Next retry` shows when.
+   - `Evicted`: the Workload was evicted, for example by preemption or an AdmissionCheck requesting a retry, which can happen before admission while quota is reserved. When Kueue backs off before requeueing it, `Next retry` shows when. After a preemption, `Preempted by` links to the Workload that took its place and the job behind it. It says so when that Workload no longer exists or is in a namespace you cannot list.
    - `Deactivated`: `spec.active` is false, or Kueue is about to set it, so Kueue will not admit the Workload.
 
    The `Lifecycle` section shows which stages it has passed and how long it has waited at the current one.

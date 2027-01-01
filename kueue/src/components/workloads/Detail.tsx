@@ -40,6 +40,7 @@ import {
 import {
   findWorkloadCondition,
   formatQuantity,
+  getPreemptor,
   getQuotaFitRows,
   getWorkloadBlocker,
   getWorkloadTimeline,
@@ -60,6 +61,7 @@ import {
   renderLocalQueueLink,
   renderOwnerReferenceLinks,
 } from '../common/KueueResourceLinks';
+import PreemptedBy from '../common/PreemptedBy';
 
 /** Row rendered for Workload spec.podSets. */
 interface PodSetRow {
@@ -703,6 +705,8 @@ export function getBlockerSection(
     return null;
   }
 
+  const preemptor = blocker.stage === 'Evicted' ? getPreemptor(workload.conditions) : null;
+
   const rows = [
     {
       name: 'Stage',
@@ -714,6 +718,17 @@ export function getBlockerSection(
     },
     { name: 'Reason', value: blocker.reason, hide: !blocker.reason },
     { name: 'What it means', value: blocker.explanation, hide: !blocker.explanation },
+    {
+      name: 'Preempted by',
+      value: preemptor && (
+        <PreemptedBy
+          preemptor={preemptor}
+          namespace={workload.metadata.namespace}
+          cluster={workload.cluster}
+        />
+      ),
+      hide: !preemptor,
+    },
     { name: 'Kueue message', value: blocker.message, hide: !blocker.message },
     {
       name: 'Blocking admission checks',
