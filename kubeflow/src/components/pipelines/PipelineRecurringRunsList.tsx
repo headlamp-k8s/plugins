@@ -54,6 +54,7 @@ export function PipelineRecurringRunsList() {
               <HeadlampLink
                 routeName={getPipelineRecurringRunDetailsPath()}
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
@@ -74,6 +75,7 @@ export function PipelineRecurringRunsList() {
                 <HeadlampLink
                   routeName={getPipelineDetailsPath()}
                   params={{ namespace: item.metadata.namespace, name: item.pipelineName }}
+                  activeCluster={item.cluster}
                 >
                   {item.pipelineName}
                 </HeadlampLink>
@@ -90,6 +92,7 @@ export function PipelineRecurringRunsList() {
                 <HeadlampLink
                   routeName={getPipelineVersionDetailsPath()}
                   params={{ namespace: item.metadata.namespace, name: item.pipelineVersionName }}
+                  activeCluster={item.cluster}
                 >
                   {item.pipelineVersionName}
                 </HeadlampLink>
@@ -111,6 +114,7 @@ export function PipelineRecurringRunsList() {
                 <HeadlampLink
                   routeName={getPipelineExperimentDetailsPath()}
                   params={{ namespace: item.metadata.namespace, name: item.experimentName }}
+                  activeCluster={item.cluster}
                 >
                   {item.experimentName}
                 </HeadlampLink>

@@ -44,6 +44,7 @@ export function KatibSuggestionsList() {
               <HeadlampLink
                 routeName="kubeflow-katib-suggestions-detail"
                 params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
+                activeCluster={item.cluster}
               >
                 {item.metadata.name}
               </HeadlampLink>
