@@ -17,7 +17,7 @@
 import { useEffect, useState } from 'react';
 import { isAnyKubeflowFamilyInstalled, isApiGroupInstalled } from '../checks/isKubeflowInstalled';
 
-export function useApiGroupInstalled(apiPath: string) {
+export function useApiGroupInstalled(apiPath: string, cluster?: string) {
   const [isInstalled, setIsInstalled] = useState<boolean | null>(() => {
     if (typeof window !== 'undefined' && (window as any).HEADLAMP_KUBEFLOW_STORYBOOK_MOCK) {
       return true;
@@ -34,14 +34,14 @@ export function useApiGroupInstalled(apiPath: string) {
 
     let mounted = true;
     async function checkInstalled() {
-      const installed = await isApiGroupInstalled(apiPath);
+      const installed = await isApiGroupInstalled(apiPath, cluster);
       if (mounted) setIsInstalled(installed);
     }
     checkInstalled();
     return () => {
       mounted = false;
     };
-  }, [apiPath]);
+  }, [apiPath, cluster]);
 
   return {
     isInstalled,

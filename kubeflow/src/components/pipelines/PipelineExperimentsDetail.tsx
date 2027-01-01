@@ -24,6 +24,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { PipelineExperimentClass } from '../../resources/pipelineExperiment';
 import { PipelineRunClass } from '../../resources/pipelineRun';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { PipelineStatusBadge } from '../common/PipelineStatusBadge';
 import { getPipelineRunDetailsPath, getPipelineRunDurationLabel } from '../common/pipelineUtils';
@@ -35,7 +36,8 @@ import { SectionPage } from '../common/SectionPage';
 export function PipelineExperimentsDetail(props: { namespace?: string; name?: string }) {
   const params = useParams<{ namespace: string; name: string }>();
   const { namespace = params.namespace, name = params.name } = props;
-  const [runs] = PipelineRunClass.useList();
+  // Runs of this experiment are in the experiment's own cluster.
+  const [runs] = PipelineRunClass.useList({ cluster: getDetailsCluster() });
   const runList = runs ?? [];
 
   return (

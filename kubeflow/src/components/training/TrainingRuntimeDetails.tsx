@@ -27,6 +27,7 @@ import { Alert, Stack } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { ClusterTrainingRuntimeClass, TrainingRuntimeClass } from '../../resources/trainingRuntime';
 import { TrainJobClass } from '../../resources/trainJob';
+import { getDetailsCluster } from '../common/detailsCluster';
 import { KubeflowJsonViewerAction } from '../common/KubeflowJsonViewerAction';
 import { SectionPage } from '../common/SectionPage';
 import {
@@ -85,7 +86,9 @@ function TrainingRuntimeDetailsContent<
   namespace?: string;
 }) {
   const { t } = useTranslation();
-  const [trainJobs] = TrainJobClass.useList(namespace ? { namespace } : undefined);
+  // Only TrainJobs in the runtime's own cluster can use it.
+  const cluster = getDetailsCluster();
+  const [trainJobs] = TrainJobClass.useList(namespace ? { namespace, cluster } : { cluster });
 
   return (
     <SectionPage title={title} apiPath={apiPath}>
