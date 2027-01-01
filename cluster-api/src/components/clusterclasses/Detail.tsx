@@ -30,7 +30,6 @@ import CustomResourceDefinition from '@kinvolk/headlamp-plugin/lib/k8s/crd';
 import { Box, Typography } from '@mui/material';
 import { useMemo } from 'react';
 import { useParams } from 'react-router';
-import { Cluster } from '../../resources/cluster';
 import {
   ClusterClass,
   type ControlPlaneClass,
@@ -49,7 +48,8 @@ import {
   getExtraInfoFromPrinterColumns,
 } from '../../utils/crdPrinterColumns';
 import { HealthCheckBadge, HealthCheckDisplay } from '../common';
-import { getPhaseStatus, renderReference } from '../common/util';
+import { renderReference } from '../common/util';
+import { UsedClustersSection } from './UsedClustersSection';
 
 const workerTypeBadgeStyle: React.CSSProperties = {
   display: 'inline-flex',
@@ -103,74 +103,6 @@ const templateRow = (name: string, ref?: LocalObjectTemplate): NameValueTableRow
   value: renderReference(ref),
   hide: !ref,
 });
-
-/**
- * Props for the UsedClustersSection component.
- */
-/**
- * Props for the UsedClustersSection component.
- * @property clusterClassName The name of the ClusterClass being used
- * @property namespace The namespace where the ClusterClass is defined
- */
-interface UsedClustersSectionProps {
-  clusterClassName: string;
-  namespace?: string;
-}
-
-/**
- * Renders a section listing clusters that use this ClusterClass.
- *
- * @param props - Component properties.
- * @param props.clusterClassName - The name of the ClusterClass.
- * @param props.namespace - The namespace.
- */
-/**
- * Renders a section listing clusters that use this ClusterClass.
- * @param props UsedClustersSectionProps
- * @returns SectionBox with clusters using the ClusterClass
- */
-function UsedClustersSection({ clusterClassName, namespace }: UsedClustersSectionProps) {
-  const [clusters, error] = Cluster.useList({ namespace });
-
-  const usedBy = useMemo(() => {
-    if (!clusters) return [];
-    return clusters.filter(c => {
-      const topology = c.spec?.topology;
-      if (!topology) return false;
-      return topology.class === clusterClassName || topology.classRef?.name === clusterClassName;
-    });
-  }, [clusters, clusterClassName]);
-
-  if (error) return null;
-  if (!clusters) return <Loader title="Checking for clusters..." />;
-  if (usedBy.length === 0) return null;
-
-  return (
-    <SectionBox title="Clusters">
-      <SimpleTable
-        data={usedBy}
-        columns={[
-          {
-            label: 'Name',
-            getter: (c: Cluster) => <Link kubeObject={c}>{c.metadata.name}</Link>,
-          },
-          {
-            label: 'Namespace',
-            getter: (c: Cluster) => c.metadata.namespace,
-          },
-          {
-            label: 'Phase',
-            getter: (c: Cluster) => (
-              <StatusLabel status={getPhaseStatus(c.status?.phase)}>
-                {c.status?.phase || 'Unknown'}
-              </StatusLabel>
-            ),
-          },
-        ]}
-      />
-    </SectionBox>
-  );
-}
 
 /**
  * Props for the WorkerTopologySection component.
@@ -470,7 +402,13 @@ function ClusterClassDetailWithData({
         const sections = [
           {
             id: 'cluster-api.cluster-class-used-by',
-            section: <UsedClustersSection clusterClassName={crName} namespace={namespace} />,
+            section: (
+              <UsedClustersSection
+                clusterClassName={crName}
+                namespace={item.metadata.namespace ?? namespace}
+                cluster={item.cluster}
+              />
+            ),
           },
 
           {
