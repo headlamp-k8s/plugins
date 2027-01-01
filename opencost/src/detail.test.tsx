@@ -17,6 +17,11 @@ const request = vi.hoisted(() => ({
   fetch: vi.fn(),
   installed: vi.fn<() => Promise<[boolean, string?, string?]>>(async () => [true]),
 }));
+const utils = vi.hoisted(() => ({
+  serviceDetails: vi.fn(
+    async () => state.serviceDetails ?? ['namespace', `${state.cluster}-service`]
+  ),
+}));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   K8s: { useCluster: () => state.cluster },
@@ -55,7 +60,7 @@ vi.mock('./request', () => ({
 vi.mock('./utils', () => ({
   getDisplayCurrency: () => '$',
   getDisplayTimespan: () => state.timespan,
-  getServiceDetails: async () => state.serviceDetails ?? ['namespace', `${state.cluster}-service`],
+  getServiceDetails: utils.serviceDetails,
 }));
 
 import { OpencostDetailSection } from './detail';
@@ -69,6 +74,7 @@ describe('OpenCost detail settings changes', () => {
     request.fetch.mockReset();
     request.installed.mockReset();
     request.installed.mockResolvedValue([true]);
+    utils.serviceDetails.mockClear();
   });
 
   it('does not let a stale request overwrite data for the current cluster', async () => {
@@ -271,12 +277,14 @@ describe('OpenCost detail settings changes', () => {
     const { rerender } = render(<OpencostDetailSection {...props} />);
     await waitFor(() => expect(state.rows[0]?.value).toBe('$ 2'));
     request.fetch.mockClear();
+    utils.serviceDetails.mockClear();
 
     state.cluster = 'beta';
     rerender(<OpencostDetailSection {...props} />);
 
     await waitFor(() => expect(screen.getByText('Checking OpenCost installation')).toBeTruthy());
     expect(request.fetch).not.toHaveBeenCalled();
+    expect(utils.serviceDetails).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveBetaCheck([false]);
@@ -287,5 +295,6 @@ describe('OpenCost detail settings changes', () => {
       expect(screen.getByText(/Install Opencost for accessing cost info/i)).toBeTruthy()
     );
     expect(request.fetch).not.toHaveBeenCalled();
+    expect(utils.serviceDetails).not.toHaveBeenCalled();
   });
 });

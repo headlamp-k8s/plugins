@@ -90,7 +90,12 @@ export function OpencostDetailSection({ resource, type }) {
   const resourceName = resource.jsonData?.metadata?.name;
   const [accumulatedData, setAccumulatedData] = useState(null);
   const [tsData, setTsData] = useState(null);
-  const [installed, setInstalled] = useState<boolean | null>(null);
+  const [installStatus, setInstallStatus] = useState<{
+    cluster: string | undefined;
+    installed: boolean;
+  } | null>(null);
+  const installed =
+    installStatus !== null && installStatus.cluster === cluster ? installStatus.installed : null;
   const [error, setError] = useState<string | null>(null);
   const [displayTimespanOverride, setDisplayTimespanOverride] = useState<string>();
   const effectiveDisplayTimespan = getDisplayTimespan(cluster);
@@ -98,7 +103,7 @@ export function OpencostDetailSection({ resource, type }) {
 
   useEffect(() => {
     let cancelled = false;
-    setInstalled(null);
+    setInstallStatus(null);
     setError(null);
     setAccumulatedData(null);
     setTsData(null);
@@ -107,12 +112,12 @@ export function OpencostDetailSection({ resource, type }) {
       try {
         const [isInstalled] = await isOpenCostInstalled(cluster);
         if (!cancelled) {
-          setInstalled(isInstalled);
+          setInstallStatus({ cluster, installed: isInstalled });
         }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to check OpenCost installation.');
-          setInstalled(false);
+          setInstallStatus({ cluster, installed: false });
         }
       }
     };
