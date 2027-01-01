@@ -182,7 +182,7 @@ export function ApplicationDetail(): JSX.Element {
   }, [id, config.baseURL, config.apiKey, reloadToken]);
 
   const handleLoadMore = async (): Promise<void> => {
-    if (!isConfigured(config) || !id || !deploymentsCursor || loadingMore) return;
+    if (!isConfigured(config) || !id || !deploymentsCursor || loadingMore || refreshing) return;
 
     loadMoreController.current?.abort();
     const controller = new AbortController();
@@ -458,7 +458,7 @@ export function ApplicationDetail(): JSX.Element {
               <Button
                 size="small"
                 variant="outlined"
-                disabled={loadingMore}
+                disabled={loadingMore || refreshing}
                 onClick={() => void handleLoadMore()}
                 startIcon={loadingMore ? <CircularProgress size={14} /> : undefined}
               >

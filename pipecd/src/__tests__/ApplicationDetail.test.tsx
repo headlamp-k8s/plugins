@@ -564,4 +564,40 @@ describe('ApplicationDetail', () => {
       expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     });
   });
+
+  it('disables Load more while Refresh is in flight', async () => {
+    setupConfigured();
+    let finishRefresh: (res: {
+      deployments: (typeof deploymentCompleted)[];
+      cursor: string;
+    }) => void = () => {};
+    vi.mocked(pipecdApi.getApplication).mockResolvedValue(appKubernetesSynced);
+    vi.mocked(pipecdApi.listDeployments)
+      .mockResolvedValueOnce({ deployments: [deploymentCompleted], cursor: 'old-cursor' })
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          finishRefresh = resolve;
+        })
+      );
+
+    renderDetail();
+    await screen.findByText('frontend-prod');
+    const loadMore = (await screen.findByRole('button', {
+      name: 'Load more',
+    })) as HTMLButtonElement;
+    expect(loadMore.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+
+    await waitFor(() => {
+      expect(loadMore.disabled).toBe(true);
+    });
+    fireEvent.click(loadMore);
+    expect(pipecdApi.listDeployments).toHaveBeenCalledTimes(2);
+
+    finishRefresh({ deployments: [deploymentCompleted], cursor: 'new-cursor' });
+    await waitFor(() => {
+      expect(loadMore.disabled).toBe(false);
+    });
+  });
 });
