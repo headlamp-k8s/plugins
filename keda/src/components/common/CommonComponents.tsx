@@ -300,7 +300,11 @@ export function BaseKedaAuthenticationList({ title, resourceType }: BaseKedaAuth
                   label: t('Namespace'),
                   getValue: null,
                   render: item => (
-                    <Link routeName="namespace" params={{ name: item.metadata.namespace }}>
+                    <Link
+                      routeName="namespace"
+                      params={{ name: item.metadata.namespace }}
+                      activeCluster={item.cluster}
+                    >
                       {item.metadata.namespace}
                     </Link>
                   ),
