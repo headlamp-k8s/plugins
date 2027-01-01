@@ -199,17 +199,13 @@ async function main() {
     process.exit(1);
   }
 
-  try {
-    console.log(await query(manager, userQuery));
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`Error: ${message}`);
-  }
+  console.log(await query(manager, userQuery));
 }
 
 main()
   .then(() => process.exit(0))
-  .catch(err => {
-    console.error(err);
+  .catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Error: ${message}`);
     process.exit(1);
   });

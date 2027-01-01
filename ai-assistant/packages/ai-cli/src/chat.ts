@@ -87,6 +87,9 @@ export async function createManager(
 /** Send one message through the assistant session and return the text. */
 export async function query(manager: LangChainAssistantSession, message: string): Promise<string> {
   const result = await manager.userSend(message);
+  if (result.error) {
+    throw new Error(result.content);
+  }
   return result.content;
 }
 
