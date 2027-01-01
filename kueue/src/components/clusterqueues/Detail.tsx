@@ -16,9 +16,7 @@
 
 import {
   ConditionsSection,
-  DateLabel,
   DetailsGrid,
-  Link,
   NameValueTable,
   SectionBox,
   SimpleTable,
@@ -33,16 +31,13 @@ import {
   ResourceGroupRow,
 } from '../../resources/clusterQueueFormatters';
 import { ResourceFlavor } from '../../resources/resourceFlavor';
-import type { PendingWorkloadSummaryItem } from '../../resources/workloadFormatters';
-import { kueueRouteNames } from '../../utils/kueueRoutes';
-import { usePendingWorkloads } from '../../utils/kueueVisibility';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import {
   renderAdmissionCheckLink,
   renderCohortLink,
-  renderLocalQueueLink,
   renderResourceFlavorLink,
 } from '../common/KueueResourceLinks';
+import PendingWorkloadsSection from '../common/PendingWorkloadsSection';
 import { RelatedLocalQueuesSection, RelatedWorkloadsSection } from '../common/RelatedResources';
 
 /** Flattened row rendered for status flavor reservations or flavor usage. */
@@ -236,74 +231,6 @@ function getAdmissionChecksSection(clusterQueue: ClusterQueue) {
   };
 }
 
-/**
- * Pending Workloads in the order Kueue will try them, from the visibility API.
- * Renders nothing when the API is not served, access is denied, or nothing is pending.
- */
-function PendingWorkloadsSection(props: { clusterQueue: ClusterQueue }) {
-  const { clusterQueue } = props;
-  const items = usePendingWorkloads(
-    `clusterqueues/${clusterQueue.metadata.name}/pendingworkloads`,
-    clusterQueue.cluster
-  );
-
-  if (!items?.length) {
-    return null;
-  }
-
-  return (
-    <SectionBox title="Pending Workloads in Admission Order">
-      <SimpleTable
-        data={items}
-        columns={[
-          {
-            label: 'Position',
-            getter: (item: PendingWorkloadSummaryItem) => item.positionInClusterQueue + 1,
-          },
-          {
-            label: 'Workload',
-            getter: (item: PendingWorkloadSummaryItem) => (
-              <Link
-                routeName={kueueRouteNames.workloadDetail}
-                params={{ namespace: item.metadata.namespace, name: item.metadata.name }}
-                activeCluster={clusterQueue.cluster}
-              >
-                {item.metadata.name}
-              </Link>
-            ),
-          },
-          {
-            label: 'Namespace',
-            getter: (item: PendingWorkloadSummaryItem) => item.metadata.namespace || '-',
-          },
-          {
-            label: 'LocalQueue',
-            getter: (item: PendingWorkloadSummaryItem) =>
-              renderLocalQueueLink(
-                item.localQueueName,
-                item.metadata.namespace,
-                clusterQueue.cluster
-              ),
-          },
-          {
-            label: 'Priority',
-            getter: (item: PendingWorkloadSummaryItem) => item.priority ?? '-',
-          },
-          {
-            label: 'Age',
-            getter: (item: PendingWorkloadSummaryItem) =>
-              item.metadata.creationTimestamp ? (
-                <DateLabel date={item.metadata.creationTimestamp} format="mini" />
-              ) : (
-                '-'
-              ),
-          },
-        ]}
-      />
-    </SectionBox>
-  );
-}
-
 /** Explain an inactive ClusterQueue, naming every missing or inactive reference. */
 function ClusterQueueInactiveTable(props: { clusterQueue: ClusterQueue }) {
   const { clusterQueue } = props;
@@ -478,7 +405,12 @@ export default function ClusterQueueDetail(props: { name?: string; cluster?: str
                 getAdmissionChecksSection(clusterQueue),
                 {
                   id: 'pending-workloads-order',
-                  section: <PendingWorkloadsSection clusterQueue={clusterQueue} />,
+                  section: (
+                    <PendingWorkloadsSection
+                      clusterQueueName={clusterQueue.metadata.name}
+                      cluster={clusterQueue.cluster}
+                    />
+                  ),
                 },
                 getFlavorUsageSection(
                   'Flavor Reservations',
