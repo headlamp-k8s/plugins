@@ -47,7 +47,9 @@ export function fetchOpencostData(
   accumulate: boolean,
   cluster?: string
 ) {
-  const url = `/api/v1/namespaces/${namespace}/services/${serviceName}/proxy/allocation?window=${window}&aggregate=${resource}&step=1d&accumulate=${accumulate.toString()}`;
+  const aggregate =
+    resource === 'node' || resource === 'namespace' ? resource : `namespace,${resource}`;
+  const url = `/api/v1/namespaces/${namespace}/services/${serviceName}/proxy/allocation?window=${window}&aggregate=${aggregate}&step=1d&accumulate=${accumulate.toString()}`;
 
   return request(url, cluster ? { cluster } : undefined).then(data => {
     return data;

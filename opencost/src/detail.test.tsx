@@ -183,4 +183,20 @@ describe('OpenCost detail settings changes', () => {
       )
     );
   });
+
+  it('shows the cost of the resource in its own namespace', async () => {
+    const cost = (value: number) => ({ cpuCost: value, totalCost: value });
+    request.fetch.mockResolvedValue({
+      data: [{ 'team-a/web': cost(3), 'team-b/web': cost(5) }],
+    });
+
+    render(
+      <OpencostDetailSection
+        resource={{ jsonData: { metadata: { name: 'web', namespace: 'team-b' } } }}
+        type="deployment"
+      />
+    );
+
+    await waitFor(() => expect(state.rows[0]?.value).toBe('$ 5'));
+  });
 });

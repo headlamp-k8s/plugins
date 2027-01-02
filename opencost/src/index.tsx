@@ -35,6 +35,7 @@ import Tooltip from '@mui/material/Tooltip';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useBetween } from 'use-between';
+import { getCostKey } from './costKey';
 import { OpencostDetailSection } from './detail';
 import { fetchOpencostData } from './request';
 import { Settings } from './settings';
@@ -219,7 +220,7 @@ function OpenCostData(props: { resource; resourceType }) {
   if (loading.has(key) || data[key] === undefined) {
     return <>{`...`}</>;
   } else {
-    const totalCost = data[key]?.data[0]?.[resource.jsonData?.metadata?.name]?.totalCost ?? 0;
+    const totalCost = data[key]?.data[0]?.[getCostKey(resource.jsonData?.metadata)]?.totalCost ?? 0;
     return <>{totalCost ? `${getDisplayCurrency(cluster)} ${totalCost}` : 'N/A'}</>;
   }
 }
@@ -248,12 +249,12 @@ registerResourceTableColumnsProcessor(function processor({ id, columns }) {
         const totalCostA = getCost(
           openCostDataCache.get(
             costDataKey(a.cluster ?? activeCluster ?? '', resourceTypeFromId(id))
-          )?.data[0]?.[a.jsonData?.metadata?.name]?.totalCost
+          )?.data[0]?.[getCostKey(a.jsonData?.metadata)]?.totalCost
         );
         const totalCostB = getCost(
           openCostDataCache.get(
             costDataKey(b.cluster ?? activeCluster ?? '', resourceTypeFromId(id))
-          )?.data[0]?.[b.jsonData?.metadata?.name]?.totalCost
+          )?.data[0]?.[getCostKey(b.jsonData?.metadata)]?.totalCost
         );
         return totalCostA - totalCostB;
       },

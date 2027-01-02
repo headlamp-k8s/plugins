@@ -226,4 +226,33 @@ describe('OpenCost table settings integration', () => {
     await waitFor(() => expect(requests.fetch).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.container.textContent).toContain('$ 9'));
   });
+
+  it('keeps same-named resources in different namespaces apart', async () => {
+    requests.fetch.mockReset();
+    registered.cluster = 'namespaces';
+    registered.selectedClusters = ['namespaces'];
+    registered.enabled = { namespaces: true };
+    requests.fetch.mockResolvedValue({
+      data: [{ 'team-a/web': { totalCost: 3 }, 'team-b/web': { totalCost: 5 } }],
+    });
+    const store = configureStore({ reducer: () => ({ adminSettings: {} }) });
+    const cost = registered
+      .processor?.({
+        id: 'headlamp-deployments',
+        columns: [{ id: 'name' }, { id: 'actions' }],
+      })
+      .find((column: any) => column.id === 'opencost');
+    const inNamespace = (namespace: string) => ({
+      cluster: 'namespaces',
+      jsonData: { metadata: { name: 'web', namespace } },
+    });
+    const view = render(
+      <Provider store={store}>
+        {cost.render(inNamespace('team-a'))} {cost.render(inNamespace('team-b'))}
+      </Provider>
+    );
+
+    await waitFor(() => expect(view.container.textContent).toBe('$ 3 $ 5'));
+    expect(cost.sort(inNamespace('team-a'), inNamespace('team-b'))).toBe(-2);
+  });
 });
