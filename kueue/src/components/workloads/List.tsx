@@ -16,16 +16,11 @@
 
 import { ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Workload } from '../../resources/workload';
-import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
+import { KueueInstallationGate } from '../common/KueueAdminResourceAccess';
 
 export default function WorkloadList() {
   return (
-    <KueueAdminResourceAccess
-      resourceClass={Workload}
-      resourceLabel="Workloads"
-      verb="list"
-      accessDescription="Kueue Workloads are namespaced user workload resources."
-    >
+    <KueueInstallationGate>
       <ResourceListView
         title="Kueue Workloads"
         resourceClass={Workload}
@@ -75,6 +70,6 @@ export default function WorkloadList() {
           'age',
         ]}
       />
-    </KueueAdminResourceAccess>
+    </KueueInstallationGate>
   );
 }

@@ -38,7 +38,7 @@ kubectl get workload <name> -n <namespace> -o yaml
 
 ## Permissions
 
-The plugin only reads from the cluster. Before it loads a page, it asks the API server whether the current user can `list` the resource (list pages) or `get` it (detail pages), across the whole cluster. When the answer is no, the page shows an access message instead.
+The plugin only reads from the cluster. Before it loads a page, it asks the API server whether the current user can `list` the resource (list pages) or `get` it (detail pages), and shows an access message when the answer is no. LocalQueue and Workload detail pages ask about the resource's namespace only, and their list pages skip the check, since the user may be able to read some namespaces but not others.
 
 | Resource                                                         | API group                   | Scope     | Verbs                  | Used by                                                        |
 | ---------------------------------------------------------------- | --------------------------- | --------- | ---------------------- | -------------------------------------------------------------- |
@@ -49,7 +49,7 @@ The plugin only reads from the cluster. Before it loads a page, it asks the API 
 | `localqueues/pendingworkloads`                                   | `visibility.kueue.x-k8s.io` | Namespace | `get`                  | Queue position on the Workload page                            |
 | `events`                                                         | core                        | Namespace | `list`, `watch`        | Events on detail pages                                         |
 
-The built-in `view` role, bound in one namespace, covers the LocalQueues, Workloads and queue positions there, but none of the cluster-scoped resources. The access check for LocalQueues and Workloads is also made across the whole cluster, so such a user sees the access message on those pages too.
+The built-in `view` role, bound in one namespace, covers the LocalQueues, Workloads and queue positions there, but none of the cluster-scoped resources. To see the list pages, such a user adds that namespace to the allowed namespaces in Headlamp's cluster settings.
 
 To give a user read access to every page, bind them to a ClusterRole like this one:
 

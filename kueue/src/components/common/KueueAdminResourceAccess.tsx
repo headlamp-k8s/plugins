@@ -98,7 +98,12 @@ function InstallationCheck({ cluster, children }: { cluster?: string; children: 
   return <>{children}</>;
 }
 
-/** Render the children only when the cluster serves the Kueue API. */
+/**
+ * Render the children only when the cluster serves the Kueue API.
+ *
+ * Lists of namespaced resources use this without an access check. A cluster-wide check would
+ * refuse users who can only read some namespaces, and Headlamp's list already reports a 403.
+ */
 export function KueueInstallationGate(props: { cluster?: string; children: ReactNode }) {
   const cluster = useTargetCluster(props.cluster);
   return (

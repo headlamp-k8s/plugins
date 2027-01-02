@@ -26,41 +26,33 @@ export default function KueueOverview() {
   // One installation gate for the page, so a cluster without Kueue gets one empty state.
   return (
     <KueueInstallationGate>
-      <KueueAdminResourceAccess
+      <ResourceListView
+        title="Blocked Workloads"
+        id="kueue-overview-blocked-workloads"
         resourceClass={Workload}
-        resourceLabel="Workloads"
-        verb="list"
-        accessDescription="Kueue Workloads are namespaced user workload resources."
-        installationChecked
-      >
-        <ResourceListView
-          title="Blocked Workloads"
-          id="kueue-overview-blocked-workloads"
-          resourceClass={Workload}
-          filterFunction={(workload: Workload) => !!workload.blockerStage}
-          defaultSortingColumn={{ id: 'blockedOn', desc: false }}
-          columns={[
-            'name',
-            'namespace',
-            {
-              id: 'queue',
-              label: 'Queue',
-              getValue: (workload: Workload) => workload.queueNameDisplay,
-            },
-            {
-              id: 'status',
-              label: 'Status',
-              getValue: (workload: Workload) => workload.statusDisplay,
-            },
-            {
-              id: 'blockedOn',
-              label: 'Blocked On',
-              getValue: (workload: Workload) => workload.blockerStageDisplay,
-            },
-            'age',
-          ]}
-        />
-      </KueueAdminResourceAccess>
+        filterFunction={(workload: Workload) => !!workload.blockerStage}
+        defaultSortingColumn={{ id: 'blockedOn', desc: false }}
+        columns={[
+          'name',
+          'namespace',
+          {
+            id: 'queue',
+            label: 'Queue',
+            getValue: (workload: Workload) => workload.queueNameDisplay,
+          },
+          {
+            id: 'status',
+            label: 'Status',
+            getValue: (workload: Workload) => workload.statusDisplay,
+          },
+          {
+            id: 'blockedOn',
+            label: 'Blocked On',
+            getValue: (workload: Workload) => workload.blockerStageDisplay,
+          },
+          'age',
+        ]}
+      />
       <KueueAdminResourceAccess
         resourceClass={ClusterQueue}
         resourceLabel="ClusterQueues"
