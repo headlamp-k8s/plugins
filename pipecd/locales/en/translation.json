@@ -12,6 +12,7 @@
   "The API key is kept in memory only. Re-enter it after reloading or closing Headlamp.": "The API key is kept in memory only. Re-enter it after reloading or closing Headlamp.",
   "PipeCD Server URL": "PipeCD Server URL",
   "Use an https:// URL. http:// is only allowed for localhost.": "Use an https:// URL. http:// is only allowed for localhost.",
+  "Enter just the base URL, without a query (?) or fragment (#).": "Enter just the base URL, without a query (?) or fragment (#).",
   "Base URL of your PipeCD Control Plane gateway.": "Base URL of your PipeCD Control Plane gateway.",
   "API Key": "API Key",
   "Enter PipeCD API key": "Enter PipeCD API key",
