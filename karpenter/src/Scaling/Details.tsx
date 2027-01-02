@@ -66,17 +66,17 @@ export function ScalingDetailView(props: { name?: string }) {
               name: t('Status'),
               value: (
                 <StatusLabel>
-                  {item.jsonData.status?.conditions[conditionsLength - 1]?.reason || '-'}
+                  {item.jsonData.status?.conditions?.[conditionsLength - 1]?.reason || '-'}
                 </StatusLabel>
               ),
             },
             {
               name: t('Instance Type'),
-              value: item.jsonData.metadata?.labels['node.kubernetes.io/instance-type'] || '-',
+              value: item.jsonData.metadata?.labels?.['node.kubernetes.io/instance-type'] || '-',
             },
             {
               name: t('Capacity Type'),
-              value: item.jsonData.metadata?.labels['karpenter.sh/capacity-type'] || '-',
+              value: item.jsonData.metadata?.labels?.['karpenter.sh/capacity-type'] || '-',
             },
           ]
         );
