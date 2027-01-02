@@ -24,7 +24,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
 }));
 
 import { helmRequest } from './helmRequest';
-import { createRelease, fetchChart, upgradeRelease } from './releases';
+import { createRelease, fetchChart, getActionStatus, upgradeRelease } from './releases';
 import { addRepository } from './repository';
 
 describe('helmRequest', () => {
@@ -48,6 +48,19 @@ describe('helmRequest', () => {
     mockRequest.mockRejectedValue(error);
 
     await expect(helmRequest('/helm/repositories', { method: 'POST' })).rejects.toBe(error);
+  });
+
+  it('polls uninstall status for the requested namespace while retaining the legacy call', async () => {
+    await getActionStatus('web', 'uninstall', 'team-a');
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      '/helm/action/status?name=web&action=uninstall&namespace=team-a',
+      expect.objectContaining({ method: 'GET' })
+    );
+    await getActionStatus('web', 'uninstall');
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      '/helm/action/status?name=web&action=uninstall',
+      expect.objectContaining({ method: 'GET' })
+    );
   });
 
   it.each([
