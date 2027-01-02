@@ -36,6 +36,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { getCostKey } from './costKey';
 import { fetchOpencostData, isOpenCostInstalled } from './request';
 import { getDisplayCurrency, getDisplayTimespan, getServiceDetails } from './utils';
 
@@ -87,7 +88,7 @@ const learnMoreLink = 'https://github.com/headlamp-k8s/plugins/tree/main/opencos
 export function OpencostDetailSection({ resource, type }) {
   const cluster = K8s.useCluster() ?? undefined;
   const adminSettings = useSelector((state: any) => state.adminSettings);
-  const resourceName = resource.jsonData?.metadata?.name;
+  const costKey = getCostKey(resource.jsonData?.metadata);
   const [accumulatedData, setAccumulatedData] = useState(null);
   const [tsData, setTsData] = useState(null);
   const [installed, setInstalled] = useState(true);
@@ -127,8 +128,8 @@ export function OpencostDetailSection({ resource, type }) {
         cluster
       );
       if (cancelled) return;
-      if (accumulatedData?.data[0]?.[resourceName]) {
-        setAccumulatedData(accumulatedData?.data[0]?.[resourceName]);
+      if (accumulatedData?.data[0]?.[costKey]) {
+        setAccumulatedData(accumulatedData?.data[0]?.[costKey]);
       } else {
         setAccumulatedData({});
       }
@@ -154,13 +155,13 @@ export function OpencostDetailSection({ resource, type }) {
 
       startDate.setDate(currentDate.getDate() - tsData.data.length + 1);
       tsData.data.forEach(day => {
-        if (day.hasOwnProperty(resourceName)) {
+        if (day.hasOwnProperty(costKey)) {
           processedData.push({
             date: new Date(startDate.getTime()),
-            cpuCost: day[resourceName].cpuCost,
-            ramCost: day[resourceName].ramCost,
-            pvCost: day[resourceName].pvCost,
-            gpuCost: day[resourceName].gpuCost,
+            cpuCost: day[costKey].cpuCost,
+            ramCost: day[costKey].ramCost,
+            pvCost: day[costKey].pvCost,
+            gpuCost: day[costKey].gpuCost,
           });
         } else if (Object.keys(day).length === 0) {
           processedData.push({
@@ -180,7 +181,7 @@ export function OpencostDetailSection({ resource, type }) {
     return () => {
       cancelled = true;
     };
-  }, [adminSettings, cluster, displayTimespan, installed, resourceName, type]);
+  }, [adminSettings, cluster, displayTimespan, installed, costKey, type]);
 
   const handleDisplayTimespanChange = timespan => {
     setDisplayTimespanOverride(timespan);
