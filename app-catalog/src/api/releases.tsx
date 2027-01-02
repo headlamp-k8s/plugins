@@ -86,8 +86,10 @@ export function createRelease(
   });
 }
 
-export function getActionStatus(name: string, action: string) {
-  return request(`/helm/action/status?name=${name}&action=${action}`, {
+export function getActionStatus(name: string, action: string, namespace?: string) {
+  const query = new URLSearchParams({ name, action });
+  if (namespace !== undefined) query.set('namespace', namespace);
+  return request(`/helm/action/status?${query}`, {
     method: 'GET',
     headers: { ...getHeadlampAPIHeaders() },
   });
