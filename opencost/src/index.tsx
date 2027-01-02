@@ -152,26 +152,30 @@ const useOpenCostData = () => {
     setLoading(new Set(loadingRef.current));
     const generation = generationRef.current;
     void (async () => {
+      // Store null when there is no OpenCost service or the request fails, so
+      // the cells show N/A instead of loading forever.
+      let result = null;
       try {
         const [namespace, serviceName] = await getServiceDetails(cluster);
-        const result = await fetchOpencostData(
-          namespace,
-          serviceName,
-          getDisplayTimespan(cluster),
-          resourceType,
-          true,
-          cluster
-        );
-        if (generation !== generationRef.current) return;
-        openCostDataCache.set(key, result);
-        dataRef.current = { ...dataRef.current, [key]: result };
-        setData(dataRef.current);
-      } finally {
-        if (generation === generationRef.current) {
-          loadingRef.current.delete(key);
-          setLoading(new Set(loadingRef.current));
+        if (namespace && serviceName) {
+          result = await fetchOpencostData(
+            namespace,
+            serviceName,
+            getDisplayTimespan(cluster),
+            resourceType,
+            true,
+            cluster
+          );
         }
+      } catch (error) {
+        console.error('Failed to fetch OpenCost data', error);
       }
+      if (generation !== generationRef.current) return;
+      openCostDataCache.set(key, result);
+      dataRef.current = { ...dataRef.current, [key]: result };
+      setData(dataRef.current);
+      loadingRef.current.delete(key);
+      setLoading(new Set(loadingRef.current));
     })();
   }, []);
 
