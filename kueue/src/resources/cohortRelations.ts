@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 
+import type { ClusterQueueCohortSpecLike } from './clusterQueueCompat';
+import { getCohortName } from './clusterQueueCompat';
+
 /** Minimal Cohort shape needed to derive parent-child relationships. */
 export interface CohortRelationshipLike {
   /** Desired Cohort state. */
@@ -26,10 +29,7 @@ export interface CohortRelationshipLike {
 /** Minimal ClusterQueue shape needed to derive Cohort membership. */
 export interface ClusterQueueCohortRelationshipLike {
   /** Desired ClusterQueue state. */
-  spec?: {
-    /** Optional Cohort name this ClusterQueue belongs to. */
-    cohortName?: string;
-  };
+  spec?: ClusterQueueCohortSpecLike;
 }
 
 /** Return Cohorts whose parentName points at the given Cohort. */
@@ -53,7 +53,9 @@ export function getCohortClusterQueues<T extends ClusterQueueCohortRelationshipL
     return [];
   }
 
-  return (clusterQueues || []).filter(clusterQueue => clusterQueue.spec?.cohortName === cohortName);
+  return (clusterQueues || []).filter(
+    clusterQueue => getCohortName(clusterQueue.spec) === cohortName
+  );
 }
 
 /** Group Cohorts by parentName in one pass for list relationship counts. */
@@ -84,7 +86,7 @@ export function groupClusterQueuesByCohort<T extends ClusterQueueCohortRelations
   const clusterQueuesByCohort = new Map<string, T[]>();
 
   for (const clusterQueue of clusterQueues || []) {
-    const cohortName = clusterQueue.spec?.cohortName;
+    const cohortName = getCohortName(clusterQueue.spec);
 
     if (!cohortName) {
       continue;

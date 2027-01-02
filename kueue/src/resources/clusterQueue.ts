@@ -17,6 +17,7 @@
 import { KubeObject, KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 import { kueueApiVersions } from '../utils/kueueApi';
 import { kueueRoutePaths } from '../utils/kueueRoutes';
+import { getCohortName } from './clusterQueueCompat';
 import {
   getUniqueFlavorNames,
   normalizeAdmissionChecksStrategy,
@@ -488,6 +489,13 @@ export interface ClusterQueueSpec {
    */
   cohortName?: string;
   /**
+   * Cohort name this ClusterQueue belongs to. Only in v1beta1, which v1beta2
+   * replaced with cohortName.
+   *
+   * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta1/#kueue-x-k8s-io-v1beta1-ClusterQueueSpec
+   */
+  cohort?: string;
+  /**
    * Queueing strategy for workloads across queues in this ClusterQueue.
    *
    * @see https://kueue.sigs.k8s.io/docs/reference/kueue.v1beta2/#clusterqueuespec
@@ -691,7 +699,7 @@ export class ClusterQueue extends KubeObject<KubeClusterQueue> {
   }
 
   get cohortName() {
-    return this.spec.cohortName || '-';
+    return getCohortName(this.spec) || '-';
   }
 
   get queueingStrategy() {
