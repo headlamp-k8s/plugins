@@ -14,23 +14,20 @@
  * limitations under the License.
  */
 
-import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { K8s, useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   HoverInfoLabel,
   Link,
   SectionBox,
   ShowHideLabel,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
-import K8s from '@kinvolk/headlamp-plugin/lib/k8s';
-import Event from '@kinvolk/headlamp-plugin/lib/K8s/event';
-import { KubeObject, KubeObjectClass } from '@kinvolk/headlamp-plugin/lib/lib/k8s/cluster';
 import { localeDate, timeAgo } from '@kinvolk/headlamp-plugin/lib/Utils';
 import React, { useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import Table from '../common/Table';
 import { PluralName } from './pluralName';
 
-export function getSourceNameAndPluralKind(item: KubeObject): {
+export function getSourceNameAndPluralKind(item: K8s.cluster.KubeObject): {
   name: string;
   pluralKind: string;
   namespace: string | undefined;
@@ -41,9 +38,12 @@ export function getSourceNameAndPluralKind(item: KubeObject): {
   let namespace: string | undefined;
 
   if (itemKind === 'Kustomization' || itemKind === 'Terraform') {
-    pluralKind = PluralName(item.jsonData.spec.sourceRef.kind);
-    name = item.jsonData.spec?.sourceRef?.name;
-    namespace = item.jsonData.spec.sourceRef.namespace;
+    const sourceRef = item?.jsonData?.spec?.sourceRef;
+    if (sourceRef) {
+      pluralKind = PluralName(sourceRef.kind);
+      name = sourceRef.name;
+      namespace = sourceRef.namespace;
+    }
   } else if (itemKind === 'HelmRelease') {
     const refToCheck =
       item?.jsonData?.spec?.chartRef ?? item?.jsonData?.spec?.chart?.spec?.sourceRef;
@@ -63,11 +63,11 @@ export function getSourceNameAndPluralKind(item: KubeObject): {
 export function ObjectEvents(props: {
   name: string;
   namespace: string;
-  resourceClass: KubeObjectClass;
+  resourceClass: K8s.cluster.KubeObjectClass;
 }) {
   const { name, namespace, resourceClass } = props;
 
-  const [events] = Event.useList({
+  const [events] = K8s.event.default.useList({
     namespace,
     fieldSelector: `involvedObject.name=${name},involvedObject.kind=${resourceClass.kind}`,
   });
@@ -78,7 +78,7 @@ export function ObjectEvents(props: {
   return <ObjectEventsRenderer events={events} />;
 }
 
-export function ObjectEventsRenderer(props: { events?: Event[] }) {
+export function ObjectEventsRenderer(props: { events?: K8s.event.default[] }) {
   const { events } = props;
   const { t } = useTranslation();
 
@@ -196,7 +196,7 @@ export function parseDuration(duration) {
   return totalMilliseconds;
 }
 
-export function NameLink(resourceClass: KubeObjectClass, t?: (key: string) => string) {
+export function NameLink(resourceClass: K8s.cluster.KubeObjectClass, t?: (key: string) => string) {
   const apiVersion = new String(resourceClass.apiVersion); // explicit String cast is needed for string methods
   const slashIndex = apiVersion.lastIndexOf('/');
   const groupName = slashIndex > 0 ? apiVersion.substring(0, slashIndex) : apiVersion;
