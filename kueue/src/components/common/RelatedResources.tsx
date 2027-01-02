@@ -29,6 +29,7 @@ import {
   renderAdmissionCheckFlavors,
 } from '../../resources/admissionCheckFormatters';
 import { ClusterQueue } from '../../resources/clusterQueue';
+import { getCohortName } from '../../resources/clusterQueueCompat';
 import { renderFlavorNominalQuota } from '../../resources/clusterQueueFormatters';
 import { LocalQueue } from '../../resources/localQueue';
 import { AdmissionCheckState, Workload } from '../../resources/workload';
@@ -189,7 +190,8 @@ export function FlavorClusterQueuesSection({
           },
           {
             label: 'Cohort',
-            getter: (clusterQueue: ClusterQueue) => renderCohortLink(clusterQueue.spec.cohortName),
+            getter: (clusterQueue: ClusterQueue) =>
+              renderCohortLink(getCohortName(clusterQueue.spec)),
           },
           {
             label: 'Status',

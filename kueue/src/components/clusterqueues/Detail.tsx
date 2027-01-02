@@ -27,6 +27,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { AdmissionCheck } from '../../resources/admissionCheck';
 import { ClusterQueue, FlavorUsage } from '../../resources/clusterQueue';
+import { getCohortName } from '../../resources/clusterQueueCompat';
 import {
   getClusterQueueInactiveCauses,
   getResourceGroupRows,
@@ -412,7 +413,7 @@ export default function ClusterQueueDetail(props: { name?: string; cluster?: str
             ? [
                 {
                   name: 'Cohort',
-                  value: renderCohortLink(clusterQueue.spec.cohortName, clusterQueue.cluster),
+                  value: renderCohortLink(getCohortName(clusterQueue.spec), clusterQueue.cluster),
                 },
                 {
                   name: 'Queueing Strategy',

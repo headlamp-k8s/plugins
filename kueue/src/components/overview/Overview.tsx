@@ -16,6 +16,7 @@
 
 import { ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { ClusterQueue } from '../../resources/clusterQueue';
+import { getCohortName } from '../../resources/clusterQueueCompat';
 import { Workload } from '../../resources/workload';
 import KueueAdminResourceAccess, {
   KueueInstallationGate,
@@ -78,7 +79,7 @@ export default function KueueOverview() {
               label: 'Cohort',
               getValue: (clusterQueue: ClusterQueue) => clusterQueue.cohortName,
               render: (clusterQueue: ClusterQueue) =>
-                renderCohortLink(clusterQueue.spec.cohortName),
+                renderCohortLink(getCohortName(clusterQueue.spec)),
             },
             {
               id: 'pendingWorkloads',

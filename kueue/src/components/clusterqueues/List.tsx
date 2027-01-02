@@ -16,6 +16,7 @@
 
 import { ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { ClusterQueue } from '../../resources/clusterQueue';
+import { getCohortName } from '../../resources/clusterQueueCompat';
 import KueueAdminResourceAccess from '../common/KueueAdminResourceAccess';
 import { renderCohortLink } from '../common/KueueResourceLinks';
 
@@ -35,7 +36,8 @@ export default function ClusterQueueList() {
             id: 'cohort',
             label: 'Cohort',
             getValue: (clusterQueue: ClusterQueue) => clusterQueue.cohortName,
-            render: (clusterQueue: ClusterQueue) => renderCohortLink(clusterQueue.spec.cohortName),
+            render: (clusterQueue: ClusterQueue) =>
+              renderCohortLink(getCohortName(clusterQueue.spec)),
           },
           {
             id: 'queueingStrategy',

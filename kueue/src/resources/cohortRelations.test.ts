@@ -60,6 +60,12 @@ describe('Cohort relationship helpers', () => {
     ).toHaveLength(1);
   });
 
+  it('matches v1beta1 ClusterQueues that name their cohort in spec.cohort', () => {
+    const clusterQueue = { spec: { cohort: 'default' } };
+
+    expect(getCohortClusterQueues([clusterQueue], 'default')).toEqual([clusterQueue]);
+  });
+
   it('groups child Cohorts by parentName', () => {
     const childA = { spec: { parentName: 'default' } };
     const childB = { spec: { parentName: 'default' } };
@@ -74,6 +80,21 @@ describe('Cohort relationship helpers', () => {
   it('groups ClusterQueues by cohortName', () => {
     const clusterQueueA = { spec: { cohortName: 'default' } };
     const clusterQueueB = { spec: { cohortName: 'default' } };
+    const standaloneClusterQueue = { spec: {} };
+
+    const groups = groupClusterQueuesByCohort([
+      clusterQueueA,
+      clusterQueueB,
+      standaloneClusterQueue,
+    ]);
+
+    expect(groups.get('default')).toEqual([clusterQueueA, clusterQueueB]);
+    expect(groups.has('')).toBe(false);
+  });
+
+  it('groups v1beta1 ClusterQueues that name their cohort in spec.cohort', () => {
+    const clusterQueueA = { spec: { cohort: 'default' } };
+    const clusterQueueB = { spec: { cohort: 'default' } };
     const standaloneClusterQueue = { spec: {} };
 
     const groups = groupClusterQueuesByCohort([

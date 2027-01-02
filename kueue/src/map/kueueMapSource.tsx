@@ -25,6 +25,7 @@ import LocalQueueDetail from '../components/localqueues/Detail';
 import ResourceFlavorDetail from '../components/resourceflavors/Detail';
 import WorkloadDetail from '../components/workloads/Detail';
 import { ClusterQueue } from '../resources/clusterQueue';
+import { getCohortName } from '../resources/clusterQueueCompat';
 import { Cohort } from '../resources/cohort';
 import { LocalQueue } from '../resources/localQueue';
 import { ResourceFlavor } from '../resources/resourceFlavor';
@@ -143,7 +144,7 @@ const clusterQueueSource = {
         nodes: makeNodes(clusterQueues, clusterQueueDetails),
         edges: [
           ...getReferenceEdges(clusterQueues, cohorts ?? [], clusterQueue => [
-            clusterQueue.spec.cohortName,
+            getCohortName(clusterQueue.spec),
           ]),
           ...getReferenceEdges(
             clusterQueues,
