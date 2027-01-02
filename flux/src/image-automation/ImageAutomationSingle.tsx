@@ -67,6 +67,75 @@ export function FluxImageAutomationDetailView() {
   );
 }
 
+export interface ImageRepositoryRefResource {
+  jsonData?: {
+    metadata?: {
+      name?: string;
+      namespace?: string;
+    } | null;
+    spec?: {
+      imageRepositoryRef?: {
+        name?: string;
+        namespace?: string;
+      } | null;
+    } | null;
+  } | null;
+  metadata?: {
+    name?: string;
+    namespace?: string;
+  } | null;
+}
+
+function isValidRouteParam(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+export function imageRepositoryLink(resource?: ImageRepositoryRefResource | null): ReactNode {
+  const ref = resource?.jsonData?.spec?.imageRepositoryRef;
+  const repoName = ref?.name;
+  const rawRefNamespace = ref?.namespace;
+  const repoNamespace =
+    rawRefNamespace === undefined || rawRefNamespace === null || rawRefNamespace === ''
+      ? resource?.jsonData?.metadata?.namespace || resource?.metadata?.namespace
+      : rawRefNamespace;
+
+  if (isValidRouteParam(repoName) && isValidRouteParam(repoNamespace)) {
+    return (
+      <HeadlampLink
+        routeName="image"
+        params={{
+          name: repoName,
+          namespace: repoNamespace,
+          pluralName: 'imagerepositories',
+        }}
+      >
+        {repoName}
+      </HeadlampLink>
+    );
+  }
+
+  return isValidRouteParam(repoName) ? repoName : '-';
+}
+
+export function policyNameLink(name?: string, namespace?: string): ReactNode {
+  if (isValidRouteParam(name) && isValidRouteParam(namespace)) {
+    return (
+      <HeadlampLink
+        routeName="image"
+        params={{
+          name,
+          namespace,
+          pluralName: 'imagepolicies',
+        }}
+      >
+        {name}
+      </HeadlampLink>
+    );
+  }
+
+  return isValidRouteParam(name) ? name : '-';
+}
+
 function CustomResourceDetails(props) {
   const { name, namespace, resourceClass } = props;
   const { t } = useTranslation();
@@ -86,19 +155,19 @@ function CustomResourceDetails(props) {
       },
     ];
 
-    if (resource.jsonData.kind === 'ImageRepository') {
+    if (resource.jsonData?.kind === 'ImageRepository') {
       extraInfo.push({
         name: t('Image'),
-        value: <Link url={resource.jsonData.spec?.image} />,
+        value: resource.jsonData?.spec?.image ? <Link url={resource.jsonData.spec.image} /> : '-',
       });
       extraInfo.push({
         name: t('Provider'),
-        value: resource.jsonData.spec?.provider || t('None'),
+        value: resource.jsonData?.spec?.provider || t('None'),
       });
       extraInfo.push({
         name: t('Exclusion List'),
-        value: resource.jsonData.spec?.exclusionList
-          ? resource.jsonData.spec?.exclusionList.join(', ')
+        value: resource.jsonData?.spec?.exclusionList
+          ? resource.jsonData.spec.exclusionList.join(', ')
           : t('None'),
       });
       extraInfo.push({
@@ -107,31 +176,18 @@ function CustomResourceDetails(props) {
       });
     }
 
-    if (resource.jsonData.kind === 'ImagePolicy') {
+    if (resource.jsonData?.kind === 'ImagePolicy') {
       extraInfo.push({
         name: t('Image Repository'),
-        value: (
-          <HeadlampLink
-            routeName="image"
-            params={{
-              name: resource.jsonData.spec?.imageRepositoryRef.name,
-              namespace:
-                resource.jsonData.spec.imageRepositoryRef.namespace ??
-                resource.jsonData.metadata.namespace,
-              pluralName: 'imagerepositories',
-            }}
-          >
-            {resource.jsonData.spec?.imageRepositoryRef.name}
-          </HeadlampLink>
-        ),
+        value: imageRepositoryLink(resource),
       });
       extraInfo.push({
         name: t('Policy'),
-        value: resource?.jsonData.spec?.policy && (
+        value: resource.jsonData?.spec?.policy && (
           <Editor
             theme={themeName === 'dark' ? 'vs-dark' : 'light'}
             language="yaml"
-            value={YAML.stringify(resource?.jsonData.spec?.policy)}
+            value={YAML.stringify(resource.jsonData.spec.policy)}
             height={150}
             options={{
               // no lines
@@ -142,14 +198,14 @@ function CustomResourceDetails(props) {
       });
     }
 
-    if (resource.jsonData.kind === 'ImageUpdateAutomation') {
+    if (resource.jsonData?.kind === 'ImageUpdateAutomation') {
       extraInfo.push({
         name: t('Git'),
-        value: resource.jsonData.spec?.git && (
+        value: resource.jsonData?.spec?.git && (
           <Editor
             theme={themeName === 'dark' ? 'vs-dark' : 'light'}
             language="yaml"
-            value={YAML.stringify(resource.jsonData.spec?.git)}
+            value={YAML.stringify(resource.jsonData.spec.git)}
             height={200}
             options={{
               // no lines
@@ -160,12 +216,12 @@ function CustomResourceDetails(props) {
       });
     }
 
-    if (resource.jsonData.kind !== 'ImagePolicy') {
+    if (resource.jsonData && resource.jsonData.kind !== 'ImagePolicy') {
       extraInfo.push({
         name: t('Suspend'),
         value: resource.jsonData.spec?.suspend ? t('True') : t('False'),
       });
-      if (resource.jsonData?.spec?.interval) {
+      if (resource.jsonData.spec?.interval) {
         extraInfo.push({
           name: t('Interval'),
           value: resource.jsonData.spec.interval,
@@ -238,7 +294,8 @@ function Policies(props: { resource }) {
   const { resource } = props;
   const { t } = useTranslation();
 
-  const policies: any = Object.entries(resource?.status?.observedPolicies || {});
+  const policies: Array<[string, { name?: string; tag?: string } | null | undefined]> =
+    Object.entries(resource?.status?.observedPolicies || {});
 
   return (
     <SectionBox title={t('Policies')}>
@@ -248,26 +305,15 @@ function Policies(props: { resource }) {
           {
             header: t('Policy'),
             accessorFn: item => item[0],
-            Cell: ({ cell }) => (
-              <HeadlampLink
-                routeName="image"
-                params={{
-                  name: cell.getValue(),
-                  namespace: resource.metadata.namespace,
-                  pluralName: 'imagepolicies',
-                }}
-              >
-                {cell.getValue()}
-              </HeadlampLink>
-            ),
+            Cell: ({ cell }) => policyNameLink(cell.getValue(), resource?.metadata?.namespace),
           },
           {
             header: t('Image'),
-            accessorFn: item => item[1].name,
+            accessorFn: item => item[1]?.name,
           },
           {
             header: t('Tag'),
-            accessorFn: item => item[1].tag,
+            accessorFn: item => item[1]?.tag,
           },
         ]}
       />
